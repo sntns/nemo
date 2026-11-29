@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.18.0](https://github.com/sntns/nemo/compare/v0.17.0...v0.18.0) (2026-11-29)
+
+
+### Features
+
+* an install cleans every machine of the bundle's other versions, a purge of its images and volumes ([d4fbef1](https://github.com/sntns/nemo/commit/d4fbef13be830e8f4536b892b575d26586b2566d))
+* gill clean removes from a machine the images and volumes nothing needs any more ([50c5070](https://github.com/sntns/nemo/commit/50c5070d07676cabe15ed75516ad8457fcc26935))
+
 ## [0.17.0](https://github.com/sntns/nemo/compare/v0.16.0...v0.17.0) (2026-11-29)
 
 
