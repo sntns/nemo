@@ -229,7 +229,7 @@ func up() *cobra.Command {
 	}
 	command.Flags().StringVarP(&file, "file", "f", "", "a stack's manifest, instead of a stack nemo keeps")
 	command.Flags().StringVar(&name, "stack", "", "a stack nemo keeps (default: the current one)")
-	command.Flags().BoolVar(&purge, "purge", false, "also remove the volumes of the bundles the stack no longer has")
+	command.Flags().BoolVar(&purge, "purge", false, "also remove the volumes and the images of the bundles the stack no longer has")
 	command.Flags().BoolVarP(&all, "all", "a", false, "show the services of every installation at work, not only of those in trouble")
 	command.Flags().BoolVar(&force, "force", false, "write a stack another tool manages, Terraform: its next run undoes it")
 	command.Flags().Bool("json", false, "print the record of the runs as JSON on stdout")
@@ -274,7 +274,7 @@ func down() *cobra.Command {
 	}
 	command.Flags().StringVarP(&file, "file", "f", "", "a stack's manifest")
 	command.Flags().StringVar(&name, "stack", "", "name of the stack (default: the current one)")
-	command.Flags().BoolVar(&purge, "purge", false, "also remove the volumes")
+	command.Flags().BoolVar(&purge, "purge", false, "also remove the volumes and the images")
 	command.Flags().BoolVarP(&all, "all", "a", false, "show the services of every installation at work, not only of those in trouble")
 	command.Flags().BoolVar(&force, "force", false, "write a stack another tool manages, Terraform: its next run undoes it")
 	command.Flags().Bool("json", false, "print the record of the runs as JSON on stdout")

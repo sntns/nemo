@@ -166,6 +166,7 @@ type fakeOrchestrator struct {
 	installed *Project
 	removed   *Installation
 	purge     bool
+	cleanings []Cleaning
 	closed    bool
 }
 
@@ -177,6 +178,10 @@ func (fake *fakeOrchestrator) Install(ctx context.Context, project *Project, opt
 }
 func (fake *fakeOrchestrator) Uninstall(ctx context.Context, project *Project, opts UninstallOptions) error {
 	fake.removed, fake.purge = &project.Installation, opts.RemoveVolumes
+	return nil
+}
+func (fake *fakeOrchestrator) Clean(ctx context.Context, project *Project, cleaning Cleaning, purge bool, events progress.Sink) error {
+	fake.cleanings = append(fake.cleanings, cleaning)
 	return nil
 }
 func (fake *fakeOrchestrator) Close() error {
@@ -282,6 +287,20 @@ func TestRun(t *testing.T) {
 		require.NotNil(t, swarm.removed)
 		assert.Equal(t, "demo", swarm.removed.Stack)
 		assert.True(t, swarm.purge)
+		require.Len(t, swarm.cleanings, 1, "a purge cleans the machines")
+		assert.Empty(t, swarm.cleanings[0].Keep, "of every image of the bundle")
+	})
+
+	t.Run("an install cleans the machines, an uninstall without purge does not", func(t *testing.T) {
+		t.Parallel()
+		target := newTarget()
+		operation := read(t, testBundle(withParameters), map[string]string{"NEMO_ORCHESTRATOR": "compose"})
+		require.NoError(t, Run(context.Background(), operation, target.Orchestrators(), progress.Discard))
+		assert.Len(t, target.orchestrators["compose"].cleanings, 1)
+
+		operation = read(t, testBundle(withParameters), map[string]string{EnvAction: cnab.ActionUninstall, "NEMO_ORCHESTRATOR": "swarm"})
+		require.NoError(t, Run(context.Background(), operation, target.Orchestrators(), progress.Discard))
+		assert.Empty(t, target.orchestrators["swarm"].cleanings, "down keeps the images, as it keeps the volumes")
 	})
 
 	t.Run("undeclared action", func(t *testing.T) {

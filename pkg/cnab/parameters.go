@@ -8,7 +8,7 @@ const (
 	ParameterOrchestrator = "nemo-orchestrator"
 	// ParameterTimeout bounds the action, as a Go duration.
 	ParameterTimeout = "nemo-timeout"
-	// ParameterPurge also removes the volumes on uninstall.
+	// ParameterPurge also removes the volumes and the images on uninstall.
 	ParameterPurge = "nemo-purge"
 	// ParameterVolumes holds the volume types of the target, as JSON.
 	ParameterVolumes = "nemo-volumes"

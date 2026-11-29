@@ -23,7 +23,7 @@ nemo up [INSTALLATION...] [flags]
       --force          write a stack another tool manages, Terraform: its next run undoes it
   -h, --help           help for up
       --json           print the record of the runs as JSON on stdout
-      --purge          also remove the volumes of the bundles the stack no longer has
+      --purge          also remove the volumes and the images of the bundles the stack no longer has
       --stack string   a stack nemo keeps (default: the current one)
 ```
 

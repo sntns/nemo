@@ -52,15 +52,22 @@ func Run(ctx context.Context, operation Operation, orchestrators Orchestrators, 
 		if err = orchestrator.Install(ctx, project, opts); err != nil {
 			return err
 		}
+		clean(ctx, orchestrator, project, operation.cleaning(false), false, events)
 		return operation.writeOutputs()
 	case cnab.ActionValidate:
 		return orchestrator.Validate(project)
 	case cnab.ActionUninstall:
-		opts := UninstallOptions{
+		uninstall := UninstallOptions{
 			Events:        events,
 			RemoveVolumes: opts.Purge,
 		}
-		return orchestrator.Uninstall(ctx, project, opts)
+		if err = orchestrator.Uninstall(ctx, project, uninstall); err != nil {
+			return err
+		}
+		if opts.Purge {
+			clean(ctx, orchestrator, project, operation.cleaning(true), true, events)
+		}
+		return nil
 	default:
 		return fmt.Errorf("action %s: %w", operation.Action, ErrUnsupported)
 	}

@@ -153,7 +153,7 @@ curl localhost:8080             # hello from nemo in eu6
 nemo down --purge
 ```
 
-`nemo down` uninstalls every installation, `whoami` first since it depends on `nginx`. `--purge` also removes their volumes; without it, the data stays for the next `nemo up`.
+`nemo down` uninstalls every installation, `whoami` first since it depends on `nginx`. `--purge` also removes their volumes and their images; without it, the data and the images stay for the next `nemo up`.
 
 ## Next steps
 

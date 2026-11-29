@@ -248,11 +248,11 @@ A bundle declares the bundles it requires, with version ranges. When the stack l
 
 ```bash
 nemo down                 # the current stack
-nemo down --purge         # and its volumes
+nemo down --purge         # and its volumes and images
 nemo down --stack shop
 ```
 
-`nemo down` uninstalls every installation of the stack, dependants first. It reads what to remove from nemo's records, so it needs no manifest and no bundle at hand. An installation whose install failed is uninstalled too, since it may have left part of its services on the target. Volumes stay unless `--purge`: the next `nemo up` finds the data where it was.
+`nemo down` uninstalls every installation of the stack, dependants first. It reads what to remove from nemo's records, so it needs no manifest and no bundle at hand. An installation whose install failed is uninstalled too, since it may have left part of its services on the target. Volumes and images stay unless `--purge`: the next `nemo up` finds the data where it was, and the images on every machine.
 
 ## Reading what happened
 

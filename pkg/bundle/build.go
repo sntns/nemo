@@ -503,7 +503,7 @@ func nemoParameters() map[string]bundle.Parameter {
 	return map[string]bundle.Parameter{
 		cnab.ParameterOrchestrator: {Definition: cnab.ParameterOrchestrator, Required: true, Description: "The orchestrator of the target: compose or swarm", Destination: &bundle.Location{EnvironmentVariable: "NEMO_ORCHESTRATOR"}},
 		cnab.ParameterTimeout:      {Definition: cnab.ParameterTimeout, Description: "How long the action may take, as a Go duration", Destination: &bundle.Location{EnvironmentVariable: "NEMO_TIMEOUT"}},
-		cnab.ParameterPurge:        {Definition: cnab.ParameterPurge, ApplyTo: []string{cnab.ActionUninstall}, Description: "Also remove the volumes", Destination: &bundle.Location{EnvironmentVariable: "NEMO_PURGE"}},
+		cnab.ParameterPurge:        {Definition: cnab.ParameterPurge, ApplyTo: []string{cnab.ActionUninstall}, Description: "Also remove the volumes and the images", Destination: &bundle.Location{EnvironmentVariable: "NEMO_PURGE"}},
 		cnab.ParameterVolumes:      {Definition: cnab.ParameterVolumes, Description: "The volume types of the target, as JSON", Destination: &bundle.Location{EnvironmentVariable: "NEMO_VOLUMES"}},
 		cnab.ParameterRegistryAuth: {Definition: cnab.ParameterRegistryAuth, ApplyTo: []string{cnab.ActionInstall, cnab.ActionUpgrade}, Description: "The credentials of the registries the images are pulled from, as JSON by domain", Destination: &bundle.Location{EnvironmentVariable: "NEMO_REGISTRY_AUTH"}},
 		cnab.ParameterOverride:     {Definition: cnab.ParameterOverride, Description: "A compose document fused into the bundle's, last, as YAML: the override the stack gives the installation", Destination: &bundle.Location{EnvironmentVariable: "NEMO_OVERRIDE"}},
