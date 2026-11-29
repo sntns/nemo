@@ -74,13 +74,15 @@ The plan alone, without the actions, is what the Terraform provider works out at
   - Both then remove what the installation no longer declares: its services, configs and secrets, and the networks it created, once nothing uses them.
 - nemo records the run: the claim (what ran, with which bundle and parameters), its result, and its outputs.
 
+Once an install or an upgrade went through, gill removes from every machine of the target the images of the bundle's other versions: the images of the repositories the bundle's images are in, but those of the version installed. On Swarm, it runs itself once on each machine, as a global job given the machine's Docker, and waits for every machine. What a container uses stays, Swarm's stopped tasks included, and a repository one of whose images the bundle gives without its digest is left alone. A machine left uncleaned is a warning: the action went through.
+
 Once an action fails, `nemo up` starts no other, lets those under way end, and shows gill's error. Otherwise it then uninstalls the installations of the stack that the manifest no longer lists, as `nemo down` does. One that shares a volume with an installation the stack keeps keeps its volumes, even with `--purge`.
 
 Nothing of this is in the bundles: a bundle is a CNAB bundle, which Porter or another CNAB runtime installs alone, its gill creating what it needs.
 
 ## Taking it down
 
-`nemo down` uninstalls every installation of the stack from nemo's records: it needs no manifest. An installation goes once those that depend on it are gone, and a shared object's installation once its users are gone, several at once. For each one, gill finds the objects the compose project declares by their names, and removes those that carry the stack's labels, and the configs and secrets its services used, once nothing else uses them. An object with the same name that nemo did not create is left alone, with a warning, and so is a shared object, which its own installation removes once its users are gone. Volumes are kept unless you ask for `--purge`. A network another installation still uses is kept; one nothing uses any more is removed once Swarm released it, which gill waits for, up to 30 seconds.
+`nemo down` uninstalls every installation of the stack from nemo's records: it needs no manifest. An installation goes once those that depend on it are gone, and a shared object's installation once its users are gone, several at once. For each one, gill finds the objects the compose project declares by their names, and removes those that carry the stack's labels, and the configs and secrets its services used, once nothing else uses them. An object with the same name that nemo did not create is left alone, with a warning, and so is a shared object, which its own installation removes once its users are gone. Volumes and images are kept unless you ask for `--purge`, which removes them from every machine of the target, once the installation's containers there are gone. A network another installation still uses is kept; one nothing uses any more is removed once Swarm released it, which gill waits for, up to 30 seconds.
 
 ## Labels and ownership
 

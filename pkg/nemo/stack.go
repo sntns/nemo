@@ -26,7 +26,7 @@ type UpRequest struct {
 	// installed yet; empty, all of the stack's.
 	// Up then leaves alone the others, and what the stack no longer has.
 	Only []string
-	// Purge also removes the volumes of the bundles the stack no longer has.
+	// Purge also removes the volumes and the images of the bundles the stack no longer has.
 	Purge bool
 	// Progress receives the events of the actions: first each installation
 	// pending, then what each action does.
@@ -39,7 +39,7 @@ type DownRequest struct {
 	// Manifest is the stack's, when nemo does not keep it: it says where
 	// the records of its installations are.
 	Manifest *stack.Stack
-	// Purge also removes the volumes.
+	// Purge also removes the volumes and the images.
 	Purge    bool
 	Progress progress.Sink
 }

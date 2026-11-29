@@ -27,6 +27,12 @@ type Orchestrator interface {
 	// Uninstall removes everything the installation created.
 	Uninstall(ctx context.Context, project *Project, opts UninstallOptions) error
 
+	// Clean removes from every machine of the target what the cleaning names,
+	// but what a container uses: after an install, the images of the bundle's
+	// other versions; after a purge, all its images, and its volumes on the
+	// machines the uninstall does not reach.
+	Clean(ctx context.Context, project *Project, cleaning Cleaning, purge bool, events progress.Sink) error
+
 	// Close releases the connection to the target.
 	Close() error
 }

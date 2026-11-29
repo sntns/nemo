@@ -1,8 +1,13 @@
 package installer
 
 import (
+	"context"
 	"maps"
 	"slices"
+
+	"github.com/cnabio/cnab-go/bundle"
+	"github.com/distribution/reference"
+	"github.com/opencontainers/go-digest"
 
 	"github.com/sntns/nemo/pkg/progress"
 )
@@ -56,6 +61,69 @@ func (cleaning Cleaning) Args() []string {
 // it, and the volumes it kept because they are another's.
 type Cleaned struct {
 	Removed, InUse, NotOwned []string
+}
+
+// cleaning names what the machines of the target hold of the bundle that the
+// installation no longer runs: the images of the bundle's repositories but
+// those of this version, and with purge all of them. A repository is left
+// alone when one of the bundle's images in it comes without its digest: its
+// current version can't be told from the others.
+func (operation Operation) cleaning(purge bool) Cleaning {
+	images := []bundle.BaseImage{}
+	if len(operation.Bundle.InvocationImages) > 0 {
+		images = append(images, operation.Bundle.InvocationImages[0].BaseImage)
+	}
+	for _, key := range slices.Sorted(maps.Keys(operation.Bundle.Images)) {
+		images = append(images, operation.Bundle.Images[key].BaseImage)
+	}
+
+	current := map[string][]string{}
+	undigested := map[string]bool{}
+	for _, image := range images {
+		name := image.Image
+		if relocated, ok := operation.Relocation[name]; ok {
+			name = relocated
+		}
+		named, err := reference.ParseNormalizedNamed(name)
+		if err != nil {
+			continue
+		}
+		repository := named.Name()
+		digested, ok := named.(reference.Digested)
+		switch {
+		case ok:
+			current[repository] = append(current[repository], reference.TrimNamed(named).Name()+"@"+digested.Digest().String())
+		case image.Digest != "":
+			pinned, err := reference.WithDigest(reference.TrimNamed(named), digest.Digest(image.Digest))
+			if err != nil {
+				undigested[repository] = true
+				continue
+			}
+			current[repository] = append(current[repository], pinned.String())
+		default:
+			undigested[repository] = true
+		}
+	}
+
+	var cleaning Cleaning
+	for _, repository := range slices.Sorted(maps.Keys(current)) {
+		if undigested[repository] {
+			continue
+		}
+		cleaning.Repositories = append(cleaning.Repositories, repository)
+		if !purge {
+			cleaning.Keep = append(cleaning.Keep, current[repository]...)
+		}
+	}
+	return cleaning
+}
+
+// clean has the orchestrator clean the machines of the target. A machine left
+// uncleaned is a warning: the action itself went through.
+func clean(ctx context.Context, orchestrator Orchestrator, project *Project, cleaning Cleaning, purge bool, events progress.Sink) {
+	if err := orchestrator.Clean(ctx, project, cleaning, purge, events); err != nil {
+		events.Emit(progress.Event{Group: "clean", State: progress.Warning, Message: err.Error()})
+	}
 }
 
 // ReportCleaned emits an event for each image and volume a machine removed,

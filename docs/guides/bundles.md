@@ -258,7 +258,7 @@ porter install shop-web --reference registry.example.com/shop/web:v1.4.0 \
 - `--allow-docker-host-access`: gill deploys on the Docker that runs it, which the bundle declares with the `io.cnab.docker` extension.
 - Porter keeps the value of a sensitive parameter in a secrets plugin, and `nemo-registry-auth` is one: give Porter a plugin that stores them, `PORTER_DEFAULT_SECRETS_PLUGIN=filesystem` on a developer's machine.
 
-`porter upgrade`, `porter invoke --action validate` and `porter uninstall` work as nemo's actions do; an override is the `nemo-override` parameter (`--param nemo-override="$(cat override.yaml)"`), and `nemo-purge=true` removes the volumes on uninstall. What nemo adds on top of CNAB stays with nemo: stacks, records on the target, status and logs.
+`porter upgrade`, `porter invoke --action validate` and `porter uninstall` work as nemo's actions do; an override is the `nemo-override` parameter (`--param nemo-override="$(cat override.yaml)"`), and `nemo-purge=true` removes the volumes and the images on uninstall. What nemo adds on top of CNAB stays with nemo: stacks, records on the target, status and logs.
 
 ## Reference
 
