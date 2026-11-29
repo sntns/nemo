@@ -1,0 +1,12 @@
+x-nemo-bundle:
+  name: spread
+services:
+  # On every machine of a swarm, each with its volume.
+  spread:
+    image: busybox:1.37
+    command: ["sh", "-c", "exec sleep 3600"]
+    volumes: [data:/data]
+    deploy:
+      mode: global
+volumes:
+  data: {}
