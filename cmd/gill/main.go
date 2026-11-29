@@ -1,7 +1,13 @@
-// Command gill is the entrypoint of nemo's invocation image,
-// /cnab/app/run: it performs the CNAB action the runtime hands to the
-// container. gill clean cleans the Docker of the machine it runs on, as
-// nemo asks of each machine of a target once a stack changed.
+// Command gill is the entrypoint of nemo's invocation image, /cnab/app/run.
+// It has two roles:
+//
+//   - Run by a CNAB runtime, nemo or Porter, without arguments, it performs
+//     the action of the bundle the runtime hands to the container: install,
+//     upgrade, uninstall or validate.
+//   - Run by itself on each machine of a swarm, as gill clean, it cleans the
+//     Docker of that machine for an installation: the images of its
+//     bundle's other versions, and on a purge its images and volumes, which
+//     no manager reaches.
 package main
 
 import (
@@ -39,9 +45,18 @@ func main() {
 func run(events progress.Sink) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if len(os.Args) > 1 && os.Args[1] == "clean" {
+	switch {
+	case len(os.Args) == 1:
+		return perform(ctx, events)
+	case os.Args[1] == "clean":
 		return clean(ctx, os.Args[2:], events)
+	default:
+		return fmt.Errorf("gill takes no arguments, as a CNAB runtime runs it, or clean: not %s", os.Args[1])
 	}
+}
+
+// perform performs the CNAB action the runtime hands to the container.
+func perform(ctx context.Context, events progress.Sink) error {
 	operation, err := installer.ReadOperation(installer.Container{LookupEnv: os.LookupEnv, FS: os.DirFS("/"), WriteFile: writeFile})
 	if err != nil {
 		return err
@@ -58,36 +73,16 @@ func writeFile(path string, data []byte) error {
 	return os.WriteFile(path, data, 0o600)
 }
 
-// clean removes from the Docker of the machine the images of the
-// repositories but those to keep, and the volumes, each flag repeated.
+// clean cleans the Docker of the machine: the images of the repositories
+// but those to keep, and the volumes, each flag repeated.
 func clean(ctx context.Context, args []string, events progress.Sink) error {
 	var cleaning installer.Cleaning
 	flags := flag.NewFlagSet("gill clean", flag.ContinueOnError)
 	flags.Func("repository", "a repository whose images go, but those to keep", appendTo(&cleaning.Repositories))
 	flags.Func("keep", "an image to keep, as repository@digest", appendTo(&cleaning.Keep))
 	flags.Func("volume", "a volume to remove, with its data", appendTo(&cleaning.Volumes))
-	flags.Func("volume-label", "a label key=value the volumes to remove carry", func(value string) error {
-		key, label, ok := strings.Cut(value, "=")
-		if !ok {
-			return fmt.Errorf("%s is no key=value", value)
-		}
-		if cleaning.VolumeLabels == nil {
-			cleaning.VolumeLabels = map[string]string{}
-		}
-		cleaning.VolumeLabels[key] = label
-		return nil
-	})
-	flags.Func("gone-label", "a label key=value of the containers to wait for the end of first", func(value string) error {
-		key, label, ok := strings.Cut(value, "=")
-		if !ok {
-			return fmt.Errorf("%s is no key=value", value)
-		}
-		if cleaning.Gone == nil {
-			cleaning.Gone = map[string]string{}
-		}
-		cleaning.Gone[key] = label
-		return nil
-	})
+	flags.Func("volume-label", "a label key=value the volumes to remove carry", setIn(&cleaning.VolumeLabels))
+	flags.Func("gone-label", "a label key=value of the containers to wait for the end of first", setIn(&cleaning.Gone))
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -104,6 +99,20 @@ func clean(ctx context.Context, args []string, events progress.Sink) error {
 func appendTo(values *[]string) func(string) error {
 	return func(value string) error {
 		*values = append(*values, value)
+		return nil
+	}
+}
+
+func setIn(labels *map[string]string) func(string) error {
+	return func(value string) error {
+		key, label, ok := strings.Cut(value, "=")
+		if !ok {
+			return fmt.Errorf("%s is no key=value", value)
+		}
+		if *labels == nil {
+			*labels = map[string]string{}
+		}
+		(*labels)[key] = label
 		return nil
 	}
 }
