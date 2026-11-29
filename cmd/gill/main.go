@@ -1,16 +1,20 @@
 // Command gill is the entrypoint of nemo's invocation image,
 // /cnab/app/run: it performs the CNAB action the runtime hands to the
-// container.
+// container. gill clean cleans the Docker of the machine it runs on, as
+// nemo asks of each machine of a target once a stack changed.
 package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 
+	"github.com/sntns/nemo/pkg/docker"
 	"github.com/sntns/nemo/pkg/installer"
 	"github.com/sntns/nemo/pkg/installer/compose"
 	"github.com/sntns/nemo/pkg/installer/swarm"
@@ -35,6 +39,9 @@ func main() {
 func run(events progress.Sink) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if len(os.Args) > 1 && os.Args[1] == "clean" {
+		return clean(ctx, os.Args[2:], events)
+	}
 	operation, err := installer.ReadOperation(installer.Container{LookupEnv: os.LookupEnv, FS: os.DirFS("/"), WriteFile: writeFile})
 	if err != nil {
 		return err
@@ -49,4 +56,54 @@ func writeFile(path string, data []byte) error {
 		return err
 	}
 	return os.WriteFile(path, data, 0o600)
+}
+
+// clean removes from the Docker of the machine the images of the
+// repositories but those to keep, and the volumes, each flag repeated.
+func clean(ctx context.Context, args []string, events progress.Sink) error {
+	var cleaning installer.Cleaning
+	flags := flag.NewFlagSet("gill clean", flag.ContinueOnError)
+	flags.Func("repository", "a repository whose images go, but those to keep", appendTo(&cleaning.Repositories))
+	flags.Func("keep", "an image to keep, as repository@digest", appendTo(&cleaning.Keep))
+	flags.Func("volume", "a volume to remove, with its data", appendTo(&cleaning.Volumes))
+	flags.Func("volume-label", "a label key=value the volumes to remove carry", func(value string) error {
+		key, label, ok := strings.Cut(value, "=")
+		if !ok {
+			return fmt.Errorf("%s is no key=value", value)
+		}
+		if cleaning.VolumeLabels == nil {
+			cleaning.VolumeLabels = map[string]string{}
+		}
+		cleaning.VolumeLabels[key] = label
+		return nil
+	})
+	flags.Func("gone-label", "a label key=value of the containers to wait for the end of first", func(value string) error {
+		key, label, ok := strings.Cut(value, "=")
+		if !ok {
+			return fmt.Errorf("%s is no key=value", value)
+		}
+		if cleaning.Gone == nil {
+			cleaning.Gone = map[string]string{}
+		}
+		cleaning.Gone[key] = label
+		return nil
+	})
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	client, err := docker.Connect(ctx)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	cleaned, err := client.Clean(ctx, cleaning)
+	installer.ReportCleaned(events, cleaned)
+	return err
+}
+
+func appendTo(values *[]string) func(string) error {
+	return func(value string) error {
+		*values = append(*values, value)
+		return nil
+	}
 }
