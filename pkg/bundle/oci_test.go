@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/opencontainers/go-digest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -93,4 +94,31 @@ func TestCopy(t *testing.T) {
 	assert.Equal(t, "1.4.0", pulled.Definition.Version)
 	_, err = os.Stat(newLayout(published.Path).blob(domainDigest))
 	require.NoError(t, err, "the images came along, from the layout they were in")
+}
+
+func TestPushReadsNothingTheDestinationHas(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	directory := t.TempDir()
+	composeFile := filepath.Join(directory, "docker-compose.yaml")
+	require.NoError(t, os.WriteFile(composeFile, []byte(compose), 0o644))
+	domain, installer := filepath.Join(directory, "domain.oci"), filepath.Join(directory, "gill.oci")
+	testimage.Write(t, domain)
+	testimage.Write(t, installer)
+	request := BuildRequest{
+		ComposeFiles: []string{composeFile},
+		Images:       map[string]string{"sntns-cloud-service-faas-domain:latest": "oci:" + domain},
+		Installer:    "oci:" + installer,
+	}
+	built, err := Build(ctx, request)
+	require.NoError(t, err)
+	sources, err := request.Sources()
+	require.NoError(t, err)
+	destination := Location{Transport: Layout, Path: filepath.Join(directory, "published.oci")}
+	_, err = Push(ctx, built, sources, destination)
+	require.NoError(t, err)
+
+	require.NoError(t, os.Remove(newLayout(domain).blob(digest.FromBytes([]byte("layer of "+domain)))))
+	_, err = Push(ctx, built, sources, destination)
+	require.NoError(t, err, "an image the destination has is skipped whole: its layer is not read")
 }
