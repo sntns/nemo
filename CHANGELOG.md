@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/sntns/nemo/compare/v0.16.0...v0.17.0) (2026-11-29)
+
+
+### Features
+
+* bundle copy and push send only what the registry lacks ([423fc93](https://github.com/sntns/nemo/commit/423fc93ff83fa2031500e185129316823d9facd1))
+
 ## [0.16.0](https://github.com/sntns/nemo/compare/v0.15.0...v0.16.0) (2026-11-24)
 
 
