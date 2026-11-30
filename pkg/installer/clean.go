@@ -65,9 +65,12 @@ type Cleaned struct {
 
 // cleaning names what the machines of the target hold of the bundle that the
 // installation no longer runs: the images of the bundle's repositories but
-// those of this version, and with purge all of them. A repository is left
-// alone when one of the bundle's images in it comes without its digest: its
-// current version can't be told from the others.
+// those of this version, and with purge all of them. The bundle's images are
+// those nemo copied with it, where its relocation map puts them: an image it
+// names where nemo did not copy it, a public one, is not the bundle's, and
+// another installation may run it. A repository is left alone when one of the
+// bundle's images in it comes without its digest: its current version can't
+// be told from the others.
 func (operation Operation) cleaning(purge bool) Cleaning {
 	images := []bundle.BaseImage{}
 	if len(operation.Bundle.InvocationImages) > 0 {
@@ -80,9 +83,9 @@ func (operation Operation) cleaning(purge bool) Cleaning {
 	current := map[string][]string{}
 	undigested := map[string]bool{}
 	for _, image := range images {
-		name := image.Image
-		if relocated, ok := operation.Relocation[name]; ok {
-			name = relocated
+		name, ok := operation.Relocation[image.Image]
+		if !ok {
+			continue
 		}
 		named, err := reference.ParseNormalizedNamed(name)
 		if err != nil {
