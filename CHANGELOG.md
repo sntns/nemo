@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.2](https://github.com/sntns/nemo/compare/v0.18.1...v0.18.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* **installer:** accept on Swarm the restart that deploy.restart_policy sets ([ff02647](https://github.com/sntns/nemo/commit/ff02647306a84387682ce7a6e581f4b42699021a))
+
 ## [0.18.1](https://github.com/sntns/nemo/compare/v0.18.0...v0.18.1) (2026-11-30)
 
 
