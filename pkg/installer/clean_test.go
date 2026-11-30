@@ -40,20 +40,33 @@ func TestCleaningKeepsTheImagesOfTheBundleWhereTheyWereRelocated(t *testing.T) {
 	assert.Equal(t, Cleaning{Repositories: []string{"localhost:5000/ci/app"}}, operation.cleaning(true), "a purge keeps none")
 }
 
-func TestCleaningPinsAnImageNotRelocatedByItsDigest(t *testing.T) {
-	operation := operationWith(map[string]bundle.Image{"web": {BaseImage: bundle.BaseImage{Image: "nginx:1.29", Digest: digestWeb}}}, nil)
+func TestCleaningPinsAnImageRelocatedByTagByItsDigest(t *testing.T) {
+	operation := operationWith(
+		map[string]bundle.Image{"web": {BaseImage: bundle.BaseImage{Image: "nginx:1.29", Digest: digestWeb}}},
+		relocation.ImageRelocationMap{"nginx:1.29": "localhost:5000/ci/web:1.29"},
+	)
 	assert.Equal(t, Cleaning{
-		Repositories: []string{"docker.io/library/nginx", "ghcr.io/sntns/gill"},
-		Keep:         []string{"docker.io/library/nginx@" + digestWeb, "ghcr.io/sntns/gill@" + digestGill},
+		Repositories: []string{"localhost:5000/ci/web"},
+		Keep:         []string{"localhost:5000/ci/web@" + digestWeb},
 	}, operation.cleaning(false))
+}
+
+func TestCleaningLeavesTheImagesNotRelocated(t *testing.T) {
+	operation := operationWith(map[string]bundle.Image{"web": {BaseImage: bundle.BaseImage{Image: "busybox:1.37", Digest: digestWeb}}}, nil)
+	assert.Equal(t, Cleaning{}, operation.cleaning(false), "public images another installation may run")
+	assert.Equal(t, Cleaning{}, operation.cleaning(true), "not even with purge")
 }
 
 func TestCleaningLeavesARepositoryWhoseCurrentVersionCantBeTold(t *testing.T) {
 	operation := operationWith(map[string]bundle.Image{
 		"web":    {BaseImage: bundle.BaseImage{Image: "nginx:1.29", Digest: digestWeb}},
 		"worker": {BaseImage: bundle.BaseImage{Image: "nginx:latest"}},
-	}, nil)
-	assert.Equal(t, []string{"ghcr.io/sntns/gill"}, operation.cleaning(false).Repositories, "nginx has an image without its digest")
+	}, relocation.ImageRelocationMap{
+		"ghcr.io/sntns/gill:0.17.0": "localhost:5000/ci/gill@" + digestGill,
+		"nginx:1.29":                "localhost:5000/ci/nginx@" + digestWeb,
+		"nginx:latest":              "localhost:5000/ci/nginx:latest",
+	})
+	assert.Equal(t, []string{"localhost:5000/ci/gill"}, operation.cleaning(false).Repositories, "nginx has an image without its digest")
 }
 
 func TestCleaningArgsAreThoseOfGillClean(t *testing.T) {
