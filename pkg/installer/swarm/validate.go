@@ -72,7 +72,11 @@ func validateServices(problems installer.Problems, project *types.Project) {
 }
 
 func validateServiceOptions(problems installer.Problems, service types.ServiceConfig) {
-	problems.At("restart").AddIf(service.Restart != "", useRestartPolicy)
+	// compose-go fills restart from deploy.restart_policy, which Swarm applies.
+	problems.At("restart").AddIf(
+		service.Restart != "" && (service.Deploy == nil || service.Deploy.RestartPolicy == nil),
+		useRestartPolicy,
+	)
 
 	problems.At("container_name").AddIf(
 		service.ContainerName != "",
