@@ -2,11 +2,11 @@ name: CI
 
 # Pull requests, main and a weekly run, in three stages, each once the
 # previous one passed: the static checks, then the tests, then what a release
-# publishes. The label ci/validate-only keeps a pull request to the static
-# checks. The CI job alone is required.
+# publishes. A release pull request keeps to the static checks, and so does
+# one labelled ci/validate-only from its next push. The CI job alone is
+# required.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [main]
   schedule:
@@ -91,7 +91,7 @@ jobs:
   test:
     name: Unit tests
     needs: [lint, reference, govulncheck, workflows]
-    if: ${{ !contains(github.event.pull_request.labels.*.name, 'ci/validate-only') }}
+    if: ${{ !startsWith(github.head_ref, 'release-please--') && !contains(github.event.pull_request.labels.*.name, 'ci/validate-only') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -105,7 +105,7 @@ jobs:
   integration:
     name: Integration tests
     needs: [lint, reference, govulncheck, workflows]
-    if: ${{ !contains(github.event.pull_request.labels.*.name, 'ci/validate-only') }}
+    if: ${{ !startsWith(github.head_ref, 'release-please--') && !contains(github.event.pull_request.labels.*.name, 'ci/validate-only') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -162,7 +162,7 @@ jobs:
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
-      - name: Every job passed, or was left out by ci/validate-only
+      - name: Every job passed, or was left out for a release or by ci/validate-only
         if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
         run: exit 1
       - run: echo "CI passed"
