@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.1](https://github.com/sntns/nemo/compare/v0.18.0...v0.18.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **installer:** clean only the images nemo copied with the bundle ([774538a](https://github.com/sntns/nemo/commit/774538a11e37e54ad5f1063c97676319124fabc2))
+
 ## [0.18.0](https://github.com/sntns/nemo/compare/v0.17.0...v0.18.0) (2026-11-29)
 
 
