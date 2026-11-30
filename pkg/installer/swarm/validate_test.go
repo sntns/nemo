@@ -26,3 +26,30 @@ func TestValidate_errors(t *testing.T) {
 	assert.Contains(t, err.Error(), "configs.page.template_driver")
 	assert.Empty(t, validate(project).Warnings())
 }
+
+func TestValidate_restart(t *testing.T) {
+	t.Parallel()
+
+	attempts := uint64(3)
+	for _, tc := range []struct {
+		name    string
+		deploy  *types.DeployConfig
+		refused bool
+	}{
+		{"alone", nil, true},
+		{"carried from deploy.restart_policy", &types.DeployConfig{RestartPolicy: &types.RestartPolicy{Condition: "on-failure", MaxAttempts: &attempts}}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			api := types.ServiceConfig{Name: "api", Restart: "on-failure:3", Deploy: tc.deploy}
+			api.Image = "nginx"
+			err := validate(&types.Project{Name: "demo", Services: types.Services{"api": api}}).Err()
+			if tc.refused {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), "services.api.restart")
+			} else {
+				assert.NoError(t, err)
+			}
+		})
+	}
+}
