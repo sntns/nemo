@@ -11,48 +11,48 @@ import (
 
 	"github.com/spf13/cobra"
 
-	cliflags "github.com/sntns/nemo/cli/flags"
+	"github.com/sntns/nemo/cli/command"
 	"github.com/sntns/nemo/pkg/nemo"
 )
 
 // installationRead is a command that reads what nemo keeps of the
 // installations of a stack, --stack else the current one, and prints it
 // as text, or as JSON with --json.
-func installationRead(options *cliflags.ClientOptions, use, short string, arguments cobra.PositionalArgs, read func(api *nemo.Nemo, command *cobra.Command, stack string, arguments []string) (any, func(io.Writer), error)) *cobra.Command {
-	command := &cobra.Command{
+func installationRead(nemoCli command.Cli, use, short string, arguments cobra.PositionalArgs, read func(api *nemo.Nemo, cmd *cobra.Command, stack string, arguments []string) (any, func(io.Writer), error)) *cobra.Command {
+	cmd := &cobra.Command{
 		Use:               use,
 		Short:             short,
 		Args:              arguments,
-		ValidArgsFunction: completeInstallations(options),
-		RunE: func(command *cobra.Command, arguments []string) error {
-			stack, err := stackName(options, "")
+		ValidArgsFunction: completeInstallations(nemoCli),
+		RunE: func(cmd *cobra.Command, arguments []string) error {
+			stack, err := nemoCli.StackName("")
 			if err != nil {
 				return err
 			}
-			api, err := nemo.New(nemo.Options{Home: options.Home})
+			api, err := nemoCli.API(nemo.Options{})
 			if err != nil {
 				return err
 			}
-			record, text, err := read(api, command, stack, arguments)
+			record, text, err := read(api, cmd, stack, arguments)
 			if err != nil {
 				return err
 			}
-			if asJSON, _ := command.Flags().GetBool("json"); asJSON {
-				return render(command, record, nil)
+			if asJSON, _ := cmd.Flags().GetBool("json"); asJSON {
+				return render(cmd, record, nil)
 			}
-			table := tabwriter.NewWriter(command.OutOrStdout(), 0, 0, 3, ' ', 0)
+			table := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 3, ' ', 0)
 			text(table)
 			return table.Flush()
 		},
 	}
-	command.Flags().Bool("json", false, "print it as JSON on stdout")
-	return command
+	cmd.Flags().Bool("json", false, "print it as JSON on stdout")
+	return cmd
 }
 
-func installationList(options *cliflags.ClientOptions) *cobra.Command {
-	return installationRead(options, "list", "List the installations of a stack", cobra.NoArgs,
-		func(api *nemo.Nemo, command *cobra.Command, stack string, _ []string) (any, func(io.Writer), error) {
-			installations, err := api.Installations(command.Context(), stack)
+func installationList(nemoCli command.Cli) *cobra.Command {
+	return installationRead(nemoCli, "list", "List the installations of a stack", cobra.NoArgs,
+		func(api *nemo.Nemo, cmd *cobra.Command, stack string, _ []string) (any, func(io.Writer), error) {
+			installations, err := api.Installations(cmd.Context(), stack)
 			return installations, func(output io.Writer) {
 				fmt.Fprintln(output, "NAME\tVERSION\tSTATE\tMODIFIED")
 				now := time.Now()
@@ -64,10 +64,10 @@ func installationList(options *cliflags.ClientOptions) *cobra.Command {
 		})
 }
 
-func installationShow(options *cliflags.ClientOptions) *cobra.Command {
-	return installationRead(options, "show INSTALLATION", "Show an installation: its bundle, target, parameters and credential sources", cobra.ExactArgs(1),
-		func(api *nemo.Nemo, command *cobra.Command, stack string, arguments []string) (any, func(io.Writer), error) {
-			installation, err := api.Installation(command.Context(), stack, arguments[0])
+func installationShow(nemoCli command.Cli) *cobra.Command {
+	return installationRead(nemoCli, "show INSTALLATION", "Show an installation: its bundle, target, parameters and credential sources", cobra.ExactArgs(1),
+		func(api *nemo.Nemo, cmd *cobra.Command, stack string, arguments []string) (any, func(io.Writer), error) {
+			installation, err := api.Installation(cmd.Context(), stack, arguments[0])
 			return installation, func(output io.Writer) {
 				status := installation.Status
 				fmt.Fprintf(output, "Name:\t%s\n", installation.Name)
@@ -96,10 +96,10 @@ func installationShow(options *cliflags.ClientOptions) *cobra.Command {
 		})
 }
 
-func installationRuns(options *cliflags.ClientOptions) *cobra.Command {
-	return installationRead(options, "runs INSTALLATION", "List the actions run on an installation, oldest first", cobra.ExactArgs(1),
-		func(api *nemo.Nemo, command *cobra.Command, stack string, arguments []string) (any, func(io.Writer), error) {
-			runs, err := api.Runs(command.Context(), stack, arguments[0])
+func installationRuns(nemoCli command.Cli) *cobra.Command {
+	return installationRead(nemoCli, "runs INSTALLATION", "List the actions run on an installation, oldest first", cobra.ExactArgs(1),
+		func(api *nemo.Nemo, cmd *cobra.Command, stack string, arguments []string) (any, func(io.Writer), error) {
+			runs, err := api.Runs(cmd.Context(), stack, arguments[0])
 			return runs, func(output io.Writer) {
 				fmt.Fprintln(output, "STARTED\tACTION\tVERSION\tSTATUS\tDURATION")
 				for _, run := range runs {
@@ -113,10 +113,10 @@ func installationRuns(options *cliflags.ClientOptions) *cobra.Command {
 		})
 }
 
-func installationOutputs(options *cliflags.ClientOptions) *cobra.Command {
-	return installationRead(options, "outputs INSTALLATION [OUTPUT]", "List the outputs of an installation, the last value of each, or print one", cobra.RangeArgs(1, 2),
-		func(api *nemo.Nemo, command *cobra.Command, stack string, arguments []string) (any, func(io.Writer), error) {
-			runs, err := api.Runs(command.Context(), stack, arguments[0])
+func installationOutputs(nemoCli command.Cli) *cobra.Command {
+	return installationRead(nemoCli, "outputs INSTALLATION [OUTPUT]", "List the outputs of an installation, the last value of each, or print one", cobra.RangeArgs(1, 2),
+		func(api *nemo.Nemo, cmd *cobra.Command, stack string, arguments []string) (any, func(io.Writer), error) {
+			runs, err := api.Runs(cmd.Context(), stack, arguments[0])
 			outputs := map[string]string{}
 			for _, run := range runs {
 				maps.Copy(outputs, run.Outputs)
@@ -126,7 +126,7 @@ func installationOutputs(options *cliflags.ClientOptions) *cobra.Command {
 				if !ok && err == nil {
 					err = fmt.Errorf("installation %s has no output %s", arguments[0], arguments[1])
 				}
-				return value, func(io.Writer) { fmt.Fprintln(command.OutOrStdout(), value) }, err
+				return value, func(io.Writer) { fmt.Fprintln(cmd.OutOrStdout(), value) }, err
 			}
 			return outputs, func(output io.Writer) {
 				fmt.Fprintln(output, "NAME\tVALUE")

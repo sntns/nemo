@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	cliflags "github.com/sntns/nemo/cli/flags"
+	"github.com/sntns/nemo/cli/command"
 	"github.com/sntns/nemo/pkg/stack"
 	"github.com/sntns/nemo/pkg/storage"
 	"github.com/sntns/nemo/pkg/target"
@@ -16,7 +16,7 @@ import (
 
 func TestCompleteStacks(t *testing.T) {
 	t.Setenv("NEMO_HOME", t.TempDir())
-	store, _, err := stackStore(cliflags.NewClientOptions())
+	store, err := command.NewNemoCli().StackStore()
 	require.NoError(t, err)
 	for _, name := range []string{"staging", "prod"} {
 		require.NoError(t, store.Save(stack.Stack{
@@ -28,12 +28,10 @@ func TestCompleteStacks(t *testing.T) {
 	}
 
 	complete := func(arguments ...string) string {
-		command := root()
 		var output bytes.Buffer
-		command.SetOut(&output)
-		command.SetErr(io.Discard)
-		command.SetArgs(append([]string{"__complete"}, arguments...))
-		require.NoError(t, command.Execute())
+		cmd := newNemoCommand(command.NewNemoCli(command.WithOutputStream(&output), command.WithErrorStream(io.Discard)))
+		cmd.SetArgs(append([]string{"__complete"}, arguments...))
+		require.NoError(t, cmd.Execute())
 		return output.String()
 	}
 	assert.Equal(t, "prod\nstaging\n:4\n", complete("stack", "use", ""), "the stacks nemo keeps")

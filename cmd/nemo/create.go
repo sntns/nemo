@@ -6,16 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
-	"golang.org/x/term"
 
-	cliflags "github.com/sntns/nemo/cli/flags"
+	"github.com/sntns/nemo/cli/command"
 	"github.com/sntns/nemo/pkg/bundle"
 	"github.com/sntns/nemo/pkg/cnab"
 	"github.com/sntns/nemo/pkg/installer"
@@ -25,9 +23,9 @@ import (
 // projectName is what Compose and Swarm accept as a stack's name.
 var projectName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 
-func stackCreate(options *cliflags.ClientOptions) *cobra.Command {
+func stackCreate(nemoCli command.Cli) *cobra.Command {
 	var format string
-	command := &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "create [NAME]",
 		Short: "Create a stack in the editor: its bundles, its target, and the parameters and credentials they declare",
 		Long: `Create a stack in the editor, and make it the current one. The bundles come
@@ -35,46 +33,46 @@ from a directory of OCI layouts or from a registry; the editor then asks for
 the target, the volume types they use, and the parameters and the credentials
 they declare, one at a time, and reviews the stack before saving it.`,
 		Args: cobra.MaximumNArgs(1),
-		RunE: func(command *cobra.Command, arguments []string) error {
-			if err := interactive("nemo stack create", "write the manifest and nemo stack import it"); err != nil {
+		RunE: func(cmd *cobra.Command, arguments []string) error {
+			if err := interactive(nemoCli, "nemo stack create", "write the manifest and nemo stack import it"); err != nil {
 				return err
 			}
-			store, _, err := stackStore(options)
+			store, err := nemoCli.StackStore()
 			if err != nil {
 				return err
 			}
-			created, saved, err := editStack(command.Context(), store, stack.Stack{Name: optional(arguments)}, modeCreate)
+			created, saved, err := editStack(cmd.Context(), store, stack.Stack{Name: optional(arguments)}, modeCreate)
 			if err != nil || !saved {
 				return cmp.Or(err, errors.New("stack not created"))
 			}
-			return keep(command, store, created, format, "written")
+			return keep(cmd, store, created, format, "written")
 		},
 	}
-	command.Flags().StringVar(&format, "format", stack.YAML, "format to keep it in, yaml or json")
-	return command
+	cmd.Flags().StringVar(&format, "format", stack.YAML, "format to keep it in, yaml or json")
+	return cmd
 }
 
-func stackEdit(options *cliflags.ClientOptions) *cobra.Command {
+func stackEdit(nemoCli command.Cli) *cobra.Command {
 	return &cobra.Command{
 		Use:               "edit [NAME]",
-		ValidArgsFunction: completeStacks(options),
+		ValidArgsFunction: completeStacks(nemoCli),
 		Short:             "Change a stack in the editor, the current one by default",
 		Long: `Open a stack in the editor, on its review: what is missing is marked, and
 each line opens the step that changes it.`,
 		Args: cobra.MaximumNArgs(1),
-		RunE: func(command *cobra.Command, arguments []string) error {
-			if err := interactive("nemo stack edit", "use nemo stack set"); err != nil {
+		RunE: func(cmd *cobra.Command, arguments []string) error {
+			if err := interactive(nemoCli, "nemo stack edit", "use nemo stack set"); err != nil {
 				return err
 			}
-			edited, err := chosenStack(options, "", optional(arguments))
+			edited, err := nemoCli.Stack("", optional(arguments))
 			if err != nil {
 				return err
 			}
-			store, _, err := stackStore(options)
+			store, err := nemoCli.StackStore()
 			if err != nil {
 				return err
 			}
-			changed, saved, err := editStack(command.Context(), store, edited, modeEdit)
+			changed, saved, err := editStack(cmd.Context(), store, edited, modeEdit)
 			if err != nil || !saved {
 				return cmp.Or(err, errors.New("stack not changed"))
 			}
@@ -82,22 +80,22 @@ each line opens the step that changes it.`,
 				return err
 			}
 			path, err := store.Path(changed.Name)
-			fmt.Fprintf(command.ErrOrStderr(), "Stack %s written to %s\n", changed.Name, path)
+			fmt.Fprintf(cmd.ErrOrStderr(), "Stack %s written to %s\n", changed.Name, path)
 			return err
 		},
 	}
 }
 
 // interactive refuses to open the editor without a terminal, and says what to do instead.
-func interactive(name, instead string) error {
-	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
+func interactive(streams command.Streams, name, instead string) error {
+	if !streams.In().IsTerminal() || !streams.Out().IsTerminal() {
 		return fmt.Errorf("%s opens an editor in a terminal: in a script, %s", name, instead)
 	}
 	return nil
 }
 
 // keep saves the stack in nemo's home, and makes it the current one.
-func keep(command *cobra.Command, store *stack.Store, kept stack.Stack, format, done string) error {
+func keep(cmd *cobra.Command, store *stack.Store, kept stack.Stack, format, done string) error {
 	if err := store.Save(kept, format); err != nil {
 		return err
 	}
@@ -105,7 +103,7 @@ func keep(command *cobra.Command, store *stack.Store, kept stack.Stack, format, 
 		return err
 	}
 	path, err := store.Path(kept.Name)
-	fmt.Fprintf(command.ErrOrStderr(), "Stack %s %s to %s, now the current one: nemo up\n", kept.Name, done, path)
+	fmt.Fprintf(cmd.ErrOrStderr(), "Stack %s %s to %s, now the current one: nemo up\n", kept.Name, done, path)
 	return err
 }
 
