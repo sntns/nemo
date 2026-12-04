@@ -11,25 +11,25 @@ import (
 
 	"github.com/spf13/cobra"
 
+	cliflags "github.com/sntns/nemo/cli/flags"
 	"github.com/sntns/nemo/pkg/nemo"
 )
 
 // installationRead is a command that reads what nemo keeps of the
 // installations of a stack, --stack else the current one, and prints it
 // as text, or as JSON with --json.
-func installationRead(use, short string, arguments cobra.PositionalArgs, read func(api *nemo.Nemo, command *cobra.Command, stack string, arguments []string) (any, func(io.Writer), error)) *cobra.Command {
-	var name string
+func installationRead(options *cliflags.ClientOptions, use, short string, arguments cobra.PositionalArgs, read func(api *nemo.Nemo, command *cobra.Command, stack string, arguments []string) (any, func(io.Writer), error)) *cobra.Command {
 	command := &cobra.Command{
 		Use:               use,
 		Short:             short,
 		Args:              arguments,
-		ValidArgsFunction: completeInstallations,
+		ValidArgsFunction: completeInstallations(options),
 		RunE: func(command *cobra.Command, arguments []string) error {
-			stack, err := stackName(name)
+			stack, err := stackName(options, "")
 			if err != nil {
 				return err
 			}
-			api, err := nemo.New(nemo.Options{})
+			api, err := nemo.New(nemo.Options{Home: options.Home})
 			if err != nil {
 				return err
 			}
@@ -45,13 +45,12 @@ func installationRead(use, short string, arguments cobra.PositionalArgs, read fu
 			return table.Flush()
 		},
 	}
-	command.Flags().StringVar(&name, "stack", "", "name of the stack (default: the current one)")
 	command.Flags().Bool("json", false, "print it as JSON on stdout")
 	return command
 }
 
-func installationList() *cobra.Command {
-	return installationRead("list", "List the installations of a stack", cobra.NoArgs,
+func installationList(options *cliflags.ClientOptions) *cobra.Command {
+	return installationRead(options, "list", "List the installations of a stack", cobra.NoArgs,
 		func(api *nemo.Nemo, command *cobra.Command, stack string, _ []string) (any, func(io.Writer), error) {
 			installations, err := api.Installations(command.Context(), stack)
 			return installations, func(output io.Writer) {
@@ -65,8 +64,8 @@ func installationList() *cobra.Command {
 		})
 }
 
-func installationShow() *cobra.Command {
-	return installationRead("show INSTALLATION", "Show an installation: its bundle, target, parameters and credential sources", cobra.ExactArgs(1),
+func installationShow(options *cliflags.ClientOptions) *cobra.Command {
+	return installationRead(options, "show INSTALLATION", "Show an installation: its bundle, target, parameters and credential sources", cobra.ExactArgs(1),
 		func(api *nemo.Nemo, command *cobra.Command, stack string, arguments []string) (any, func(io.Writer), error) {
 			installation, err := api.Installation(command.Context(), stack, arguments[0])
 			return installation, func(output io.Writer) {
@@ -97,8 +96,8 @@ func installationShow() *cobra.Command {
 		})
 }
 
-func installationRuns() *cobra.Command {
-	return installationRead("runs INSTALLATION", "List the actions run on an installation, oldest first", cobra.ExactArgs(1),
+func installationRuns(options *cliflags.ClientOptions) *cobra.Command {
+	return installationRead(options, "runs INSTALLATION", "List the actions run on an installation, oldest first", cobra.ExactArgs(1),
 		func(api *nemo.Nemo, command *cobra.Command, stack string, arguments []string) (any, func(io.Writer), error) {
 			runs, err := api.Runs(command.Context(), stack, arguments[0])
 			return runs, func(output io.Writer) {
@@ -114,8 +113,8 @@ func installationRuns() *cobra.Command {
 		})
 }
 
-func installationOutputs() *cobra.Command {
-	return installationRead("outputs INSTALLATION [OUTPUT]", "List the outputs of an installation, the last value of each, or print one", cobra.RangeArgs(1, 2),
+func installationOutputs(options *cliflags.ClientOptions) *cobra.Command {
+	return installationRead(options, "outputs INSTALLATION [OUTPUT]", "List the outputs of an installation, the last value of each, or print one", cobra.RangeArgs(1, 2),
 		func(api *nemo.Nemo, command *cobra.Command, stack string, arguments []string) (any, func(io.Writer), error) {
 			runs, err := api.Runs(command.Context(), stack, arguments[0])
 			outputs := map[string]string{}

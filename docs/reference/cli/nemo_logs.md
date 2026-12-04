@@ -17,16 +17,18 @@ nemo logs [INSTALLATION [SERVICE]] [flags]
 ### Options
 
 ```
-  -f, --follow         follow the logs, until interrupted
-  -h, --help           help for logs
-      --stack string   name of the stack (default: the current one)
-  -n, --tail string    how many lines of each service to start with: a number, or all (default "all")
+  -f, --follow        follow the logs, until interrupted
+  -h, --help          help for logs
+  -n, --tail string   how many lines of each service to start with: a number, or all (default "all")
 ```
 
 ### Options inherited from parent commands
 
 ```
-      --log-level string   Set the logging level (debug, info, warn, error) (default "warn")
+  -D, --debug              enable debug mode
+      --home string        where nemo keeps its files (default: NEMO_HOME, else ~/.nemo)
+  -l, --log-level string   set the logging level ("debug", "info", "warn", "error", "fatal") (default "warn")
+      --stack string       name of the stack (default: the current one, set with "nemo stack use")
 ```
 
 ### SEE ALSO

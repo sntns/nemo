@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
+	cliflags "github.com/sntns/nemo/cli/flags"
 	"github.com/sntns/nemo/pkg/bundle"
 	"github.com/sntns/nemo/pkg/cnab"
 	"github.com/sntns/nemo/pkg/installer"
@@ -24,7 +25,7 @@ import (
 // projectName is what Compose and Swarm accept as a stack's name.
 var projectName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 
-func stackCreate() *cobra.Command {
+func stackCreate(options *cliflags.ClientOptions) *cobra.Command {
 	var format string
 	command := &cobra.Command{
 		Use:   "create [NAME]",
@@ -38,7 +39,7 @@ they declare, one at a time, and reviews the stack before saving it.`,
 			if err := interactive("nemo stack create", "write the manifest and nemo stack import it"); err != nil {
 				return err
 			}
-			store, _, err := stackStore()
+			store, _, err := stackStore(options)
 			if err != nil {
 				return err
 			}
@@ -53,10 +54,10 @@ they declare, one at a time, and reviews the stack before saving it.`,
 	return command
 }
 
-func stackEdit() *cobra.Command {
+func stackEdit(options *cliflags.ClientOptions) *cobra.Command {
 	return &cobra.Command{
 		Use:               "edit [NAME]",
-		ValidArgsFunction: completeStacks,
+		ValidArgsFunction: completeStacks(options),
 		Short:             "Change a stack in the editor, the current one by default",
 		Long: `Open a stack in the editor, on its review: what is missing is marked, and
 each line opens the step that changes it.`,
@@ -65,11 +66,11 @@ each line opens the step that changes it.`,
 			if err := interactive("nemo stack edit", "use nemo stack set"); err != nil {
 				return err
 			}
-			edited, err := chosenStack("", optional(arguments))
+			edited, err := chosenStack(options, "", optional(arguments))
 			if err != nil {
 				return err
 			}
-			store, _, err := stackStore()
+			store, _, err := stackStore(options)
 			if err != nil {
 				return err
 			}

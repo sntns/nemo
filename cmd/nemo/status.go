@@ -13,17 +13,18 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/spf13/cobra"
 
+	cliflags "github.com/sntns/nemo/cli/flags"
 	"github.com/sntns/nemo/pkg/cnab"
 	"github.com/sntns/nemo/pkg/nemo"
 	"github.com/sntns/nemo/pkg/storage"
 )
 
-// stackName is the stack given, else the current one.
-func stackName(given string) (string, error) {
-	if given != "" {
+// stackName is the stack given, else --stack, else the current one.
+func stackName(options *cliflags.ClientOptions, given string) (string, error) {
+	if given = cmp.Or(given, options.Stack); given != "" {
 		return given, nil
 	}
-	store, _, err := stackStore()
+	store, _, err := stackStore(options)
 	if err != nil {
 		return "", err
 	}
@@ -39,85 +40,85 @@ func stackName(given string) (string, error) {
 
 // completeInstallations completes the first argument with the installations
 // nemo keeps of the stack of --stack, else of the current one.
-func completeInstallations(command *cobra.Command, arguments []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
-	given, _ := command.Flags().GetString("stack")
-	name, err := stackName(given)
-	if len(arguments) > 0 || err != nil {
-		return nil, cobra.ShellCompDirectiveNoFileComp
+func completeInstallations(options *cliflags.ClientOptions) cobra.CompletionFunc {
+	return func(command *cobra.Command, arguments []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
+		name, err := stackName(options, "")
+		if len(arguments) > 0 || err != nil {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+		api, err := nemo.New(nemo.Options{Home: options.Home})
+		if err != nil {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+		installations, _ := api.Installations(command.Context(), name)
+		names := make([]cobra.Completion, 0, len(installations))
+		for _, installation := range installations {
+			names = append(names, installation.Name)
+		}
+		return names, cobra.ShellCompDirectiveNoFileComp
 	}
-	api, err := nemo.New(nemo.Options{})
-	if err != nil {
-		return nil, cobra.ShellCompDirectiveNoFileComp
-	}
-	installations, _ := api.Installations(command.Context(), name)
-	names := make([]cobra.Completion, 0, len(installations))
-	for _, installation := range installations {
-		names = append(names, installation.Name)
-	}
-	return names, cobra.ShellCompDirectiveNoFileComp
 }
 
 // completeServices completes the first argument with the installations of
 // the stack, the second with the services of the installation.
-func completeServices(command *cobra.Command, arguments []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
-	if len(arguments) != 1 {
-		return completeInstallations(command, arguments, toComplete)
-	}
-	given, _ := command.Flags().GetString("stack")
-	name, err := stackName(given)
-	if err != nil {
-		return nil, cobra.ShellCompDirectiveNoFileComp
-	}
-	api, err := nemo.New(nemo.Options{})
-	if err != nil {
-		return nil, cobra.ShellCompDirectiveNoFileComp
-	}
-	current, _ := api.Status(command.Context(), name)
-	var names []cobra.Completion
-	for _, installation := range current.Installations {
-		if installation.Name == arguments[0] {
-			for _, service := range installation.Services {
-				names = append(names, service.Name)
+func completeServices(options *cliflags.ClientOptions) cobra.CompletionFunc {
+	return func(command *cobra.Command, arguments []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
+		if len(arguments) != 1 {
+			return completeInstallations(options)(command, arguments, toComplete)
+		}
+		name, err := stackName(options, "")
+		if err != nil {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+		api, err := nemo.New(nemo.Options{Home: options.Home})
+		if err != nil {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+		current, _ := api.Status(command.Context(), name)
+		var names []cobra.Completion
+		for _, installation := range current.Installations {
+			if installation.Name == arguments[0] {
+				for _, service := range installation.Services {
+					names = append(names, service.Name)
+				}
 			}
 		}
+		return names, cobra.ShellCompDirectiveNoFileComp
 	}
-	return names, cobra.ShellCompDirectiveNoFileComp
 }
 
 // completeManifestInstallations completes with the installations of the
 // stack's manifest not given yet.
-func completeManifestInstallations(command *cobra.Command, arguments []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
-	file, _ := command.Flags().GetString("file")
-	given, _ := command.Flags().GetString("stack")
-	loaded, err := chosenStack(file, given)
-	if err != nil {
-		return nil, cobra.ShellCompDirectiveNoFileComp
-	}
-	var names []cobra.Completion
-	for _, installation := range loaded.Installations {
-		if !slices.Contains(arguments, installation.Name) {
-			names = append(names, installation.Name)
+func completeManifestInstallations(options *cliflags.ClientOptions) cobra.CompletionFunc {
+	return func(command *cobra.Command, arguments []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
+		file, _ := command.Flags().GetString("file")
+		loaded, err := chosenStack(options, file, options.Stack)
+		if err != nil {
+			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
+		var names []cobra.Completion
+		for _, installation := range loaded.Installations {
+			if !slices.Contains(arguments, installation.Name) {
+				names = append(names, installation.Name)
+			}
+		}
+		return names, cobra.ShellCompDirectiveNoFileComp
 	}
-	return names, cobra.ShellCompDirectiveNoFileComp
 }
 
-func status() *cobra.Command {
-	var (
-		name string
-		all  bool
-	)
+func status(options *cliflags.ClientOptions) *cobra.Command {
+	var all bool
 	command := &cobra.Command{
 		Use:     "status",
 		Short:   "Show where a stack stands: its installations, and the services they run",
 		Example: "  nemo status                   # the current stack\n  nemo status --stack demo --all",
 		Args:    cobra.NoArgs,
 		RunE: func(command *cobra.Command, arguments []string) error {
-			stack, err := stackName(name)
+			stack, err := stackName(options, "")
 			if err != nil {
 				return err
 			}
-			api, err := nemo.New(nemo.Options{})
+			api, err := nemo.New(nemo.Options{Home: options.Home})
 			if err != nil {
 				return err
 			}
@@ -132,7 +133,6 @@ func status() *cobra.Command {
 			return err
 		},
 	}
-	command.Flags().StringVar(&name, "stack", "", "name of the stack (default: the current one)")
 	command.Flags().BoolVarP(&all, "all", "a", false, "show the services of every installation, not only of those not ready")
 	command.Flags().Bool("json", false, "print the status as JSON on stdout")
 	return command
@@ -301,7 +301,7 @@ func ago(then, now time.Time) string {
 // logColors tell the services apart in the logs, as Compose does.
 var logColors = []string{"6", "3", "2", "5", "4", "14", "11", "10", "13", "12"}
 
-func logs() *cobra.Command {
+func logs(options *cliflags.ClientOptions) *cobra.Command {
 	request := nemo.LogsRequest{}
 	command := &cobra.Command{
 		Use:   "logs [INSTALLATION [SERVICE]]",
@@ -310,10 +310,10 @@ func logs() *cobra.Command {
   nemo logs api --tail 100
   nemo logs database postgres -f`,
 		Args:              cobra.MaximumNArgs(2),
-		ValidArgsFunction: completeServices,
+		ValidArgsFunction: completeServices(options),
 		RunE: func(command *cobra.Command, arguments []string) error {
 			var err error
-			if request.Stack, err = stackName(request.Stack); err != nil {
+			if request.Stack, err = stackName(options, ""); err != nil {
 				return err
 			}
 			if len(arguments) > 0 {
@@ -322,7 +322,7 @@ func logs() *cobra.Command {
 			if len(arguments) > 1 {
 				request.Service = arguments[1]
 			}
-			api, err := nemo.New(nemo.Options{})
+			api, err := nemo.New(nemo.Options{Home: options.Home})
 			if err != nil {
 				return err
 			}
@@ -355,7 +355,6 @@ func logs() *cobra.Command {
 			return api.Logs(command.Context(), request)
 		},
 	}
-	command.Flags().StringVar(&request.Stack, "stack", "", "name of the stack (default: the current one)")
 	command.Flags().BoolVarP(&request.Follow, "follow", "f", false, "follow the logs, until interrupted")
 	command.Flags().StringVarP(&request.Tail, "tail", "n", "all", "how many lines of each service to start with: a number, or all")
 	return command
