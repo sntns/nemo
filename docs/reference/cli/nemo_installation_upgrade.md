@@ -29,14 +29,16 @@ nemo installation upgrade [INSTALLATION] [flags]
       --kubernetes-namespace string   namespace of the Job, with --driver kubernetes
       --orchestrator string           how the installer deploys the bundle on the target: compose or swarm (default: the installation's)
       --param stringArray             parameter value, NAME=VALUE, over the installation's (repeatable)
-      --stack string                  stack the installation belongs to (default: the current one)
       --volumes string                JSON file of the target's volume types, which make the volumes of a bundle with an x-nemo-volume type (default: the installation's)
 ```
 
 ### Options inherited from parent commands
 
 ```
-      --log-level string   Set the logging level (debug, info, warn, error) (default "warn")
+  -D, --debug              enable debug mode
+      --home string        where nemo keeps its files (default: NEMO_HOME, else ~/.nemo)
+  -l, --log-level string   set the logging level ("debug", "info", "warn", "error", "fatal") (default "warn")
+      --stack string       name of the stack (default: the current one, set with "nemo stack use")
 ```
 
 ### SEE ALSO

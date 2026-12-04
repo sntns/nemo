@@ -11,34 +11,38 @@ import (
 	"github.com/cnabio/cnab-go/valuesource"
 	"github.com/spf13/cobra"
 
+	cliflags "github.com/sntns/nemo/cli/flags"
 	"github.com/sntns/nemo/pkg/credentials"
 	"github.com/sntns/nemo/pkg/stack"
 	"github.com/sntns/nemo/pkg/storage/file"
 )
 
 // stackStore is the store of the stacks of nemo's home.
-func stackStore() (*stack.Store, string, error) {
-	root, err := file.DefaultRoot()
-	if err != nil {
-		return nil, "", err
+func stackStore(options *cliflags.ClientOptions) (*stack.Store, string, error) {
+	root := options.Home
+	if root == "" {
+		var err error
+		if root, err = file.DefaultRoot(); err != nil {
+			return nil, "", err
+		}
 	}
 	return stack.NewStore(root), root, nil
 }
 
 // chosenStack is the stack of the file given, else the stored stack of
 // that name, else the current one.
-func chosenStack(path, name string) (stack.Stack, error) {
+func chosenStack(options *cliflags.ClientOptions, path, name string) (stack.Stack, error) {
 	if path != "" && name != "" {
 		return stack.Stack{}, errors.New("give the stack file or the stack's name, not both")
 	}
 	if path != "" {
 		return stack.Load(path)
 	}
-	name, err := stackName(name)
+	name, err := stackName(options, name)
 	if err != nil {
 		return stack.Stack{}, err
 	}
-	store, _, err := stackStore()
+	store, _, err := stackStore(options)
 	if err != nil {
 		return stack.Stack{}, err
 	}
@@ -47,13 +51,15 @@ func chosenStack(path, name string) (stack.Stack, error) {
 
 // completeStacks completes the first argument with the names of the stacks
 // nemo keeps.
-func completeStacks(_ *cobra.Command, arguments []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
-	store, _, err := stackStore()
-	if len(arguments) > 0 || err != nil {
-		return nil, cobra.ShellCompDirectiveNoFileComp
+func completeStacks(options *cliflags.ClientOptions) cobra.CompletionFunc {
+	return func(_ *cobra.Command, arguments []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
+		store, _, err := stackStore(options)
+		if len(arguments) > 0 || err != nil {
+			return nil, cobra.ShellCompDirectiveNoFileComp
+		}
+		names, _ := store.List()
+		return names, cobra.ShellCompDirectiveNoFileComp
 	}
-	names, _ := store.List()
-	return names, cobra.ShellCompDirectiveNoFileComp
 }
 
 // optional is the argument given, or nothing.
@@ -65,13 +71,13 @@ func optional(arguments []string) string {
 }
 
 // stackCommand groups the commands on the stacks nemo keeps.
-func stackCommand() *cobra.Command {
+func stackCommand(options *cliflags.ClientOptions) *cobra.Command {
 	command := &cobra.Command{Use: "stack", Short: "Keep stacks: their manifests, in nemo's home, and the current one"}
-	command.AddCommand(stackCreate(), stackEdit(), stackImport(), stackUse(), stackList(), stackInspect(), stackSet(), stackRemove())
+	command.AddCommand(stackCreate(options), stackEdit(options), stackImport(options), stackUse(options), stackList(options), stackInspect(options), stackSet(options), stackRemove(options))
 	return command
 }
 
-func stackImport() *cobra.Command {
+func stackImport(options *cliflags.ClientOptions) *cobra.Command {
 	var name, format, remote string
 	var yes bool
 	command := &cobra.Command{
@@ -103,7 +109,7 @@ marked, and can be completed before the stack is kept. --yes keeps it as it is.`
 					format = stack.JSON
 				}
 			}
-			store, _, err := stackStore()
+			store, _, err := stackStore(options)
 			if err != nil {
 				return err
 			}
@@ -123,14 +129,14 @@ marked, and can be completed before the stack is kept. --yes keeps it as it is.`
 	return command
 }
 
-func stackUse() *cobra.Command {
+func stackUse(options *cliflags.ClientOptions) *cobra.Command {
 	return &cobra.Command{
 		Use:               "use NAME",
-		ValidArgsFunction: completeStacks,
+		ValidArgsFunction: completeStacks(options),
 		Short:             "Make a stack the current one, which up and down act on",
 		Args:              cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, arguments []string) error {
-			store, _, err := stackStore()
+			store, _, err := stackStore(options)
 			if err != nil {
 				return err
 			}
@@ -139,13 +145,13 @@ func stackUse() *cobra.Command {
 	}
 }
 
-func stackList() *cobra.Command {
+func stackList(options *cliflags.ClientOptions) *cobra.Command {
 	return &cobra.Command{
 		Use:   "list",
 		Short: "List the stacks, the current one marked",
 		Args:  cobra.NoArgs,
 		RunE: func(command *cobra.Command, arguments []string) error {
-			store, _, err := stackStore()
+			store, _, err := stackStore(options)
 			if err != nil {
 				return err
 			}
@@ -166,20 +172,20 @@ func stackList() *cobra.Command {
 	}
 }
 
-func stackInspect() *cobra.Command {
+func stackInspect(options *cliflags.ClientOptions) *cobra.Command {
 	var format string
 	command := &cobra.Command{
 		Use:               "inspect [NAME]",
-		ValidArgsFunction: completeStacks,
+		ValidArgsFunction: completeStacks(options),
 		Short:             "Print the manifest of a stack, the current one by default",
 		Args:              cobra.MaximumNArgs(1),
 		RunE: func(command *cobra.Command, arguments []string) error {
-			inspected, err := chosenStack("", optional(arguments))
+			inspected, err := chosenStack(options, "", optional(arguments))
 			if err != nil {
 				return err
 			}
 			if format == "" {
-				store, _, err := stackStore()
+				store, _, err := stackStore(options)
 				if err != nil {
 					return err
 				}
@@ -201,7 +207,7 @@ func stackInspect() *cobra.Command {
 	return command
 }
 
-func stackSet() *cobra.Command {
+func stackSet(options *cliflags.ClientOptions) *cobra.Command {
 	var (
 		remote          string
 		parameters      []string
@@ -209,12 +215,12 @@ func stackSet() *cobra.Command {
 	)
 	command := &cobra.Command{
 		Use:               "set [NAME]",
-		ValidArgsFunction: completeStacks,
+		ValidArgsFunction: completeStacks(options),
 		Short:             "Change a stack, the current one by default",
 		Example:           `  nemo stack set --remote "oci:$PWD/build/bundles/{{ .Component }}.oci" --param region=eu6 --credential token=env:TOKEN`,
 		Args:              cobra.MaximumNArgs(1),
 		RunE: func(command *cobra.Command, arguments []string) error {
-			changed, err := chosenStack("", optional(arguments))
+			changed, err := chosenStack(options, "", optional(arguments))
 			if err != nil {
 				return err
 			}
@@ -247,7 +253,7 @@ func stackSet() *cobra.Command {
 				changed.Credentials = slices.DeleteFunc(changed.Credentials, func(given valuesource.Strategy) bool { return given.Name == name })
 				changed.Credentials = append(changed.Credentials, credentials.Absolute(strategy, workingDirectory))
 			}
-			store, _, err := stackStore()
+			store, _, err := stackStore(options)
 			if err != nil {
 				return err
 			}
@@ -260,15 +266,15 @@ func stackSet() *cobra.Command {
 	return command
 }
 
-func stackRemove() *cobra.Command {
+func stackRemove(options *cliflags.ClientOptions) *cobra.Command {
 	return &cobra.Command{
 		Use:               "remove NAME",
-		ValidArgsFunction: completeStacks,
+		ValidArgsFunction: completeStacks(options),
 		Short:             "Forget a stack, its manifest and its installations' records, once nothing of it is installed",
 		Args:              cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, arguments []string) error {
 			name := arguments[0]
-			store, root, err := stackStore()
+			store, root, err := stackStore(options)
 			if err != nil {
 				return err
 			}

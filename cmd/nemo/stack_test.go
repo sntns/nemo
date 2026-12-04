@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	cliflags "github.com/sntns/nemo/cli/flags"
 	"github.com/sntns/nemo/pkg/stack"
 	"github.com/sntns/nemo/pkg/storage"
 	"github.com/sntns/nemo/pkg/target"
@@ -15,7 +16,7 @@ import (
 
 func TestCompleteStacks(t *testing.T) {
 	t.Setenv("NEMO_HOME", t.TempDir())
-	store, _, err := stackStore()
+	store, _, err := stackStore(cliflags.NewClientOptions())
 	require.NoError(t, err)
 	for _, name := range []string{"staging", "prod"} {
 		require.NoError(t, store.Save(stack.Stack{
