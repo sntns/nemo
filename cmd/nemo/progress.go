@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"io"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -12,7 +11,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"golang.org/x/term"
+	"github.com/docker/cli/cli/streams"
 
 	"github.com/sntns/nemo/pkg/progress"
 )
@@ -181,8 +180,8 @@ func past(action string) string {
 // newRenderer returns the sink that shows the events on output, and the
 // function that ends it with the error of what it showed: a view redrawn in
 // place on a terminal, else a line for each change.
-func newRenderer(output *os.File, title string, all bool) (progress.Sink, func(error) error) {
-	if !term.IsTerminal(int(output.Fd())) {
+func newRenderer(output *streams.Out, title string, all bool) (progress.Sink, func(error) error) {
+	if !output.IsTerminal() {
 		lines := &lines{output: output}
 		return lines, func(err error) error { return shown(err, &lines.mutex, &lines.views) }
 	}
@@ -269,7 +268,7 @@ func (lines *lines) Emit(event progress.Event) {
 // live redraws the installations in place, those at work unfolded.
 type live struct {
 	mutex  sync.Mutex
-	output *os.File
+	output *streams.Out
 	title  string
 	// all shows the services of every installation at work, not only of
 	// the only one, or of those in trouble.
@@ -327,8 +326,9 @@ var spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "�
 // terminal's width, so that the lines to go back over are the lines
 // written. lipgloss brings the colors down to what the terminal shows.
 func (live *live) draw() {
-	width, height, err := term.GetSize(int(live.output.Fd()))
-	if err != nil || width <= 0 {
+	rows, columns := live.output.GetTtySize()
+	width, height := int(columns), int(rows)
+	if width <= 0 {
 		width, height = 120, 0
 	}
 	live.mutex.Lock()

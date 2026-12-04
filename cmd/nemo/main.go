@@ -19,6 +19,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/cobra/doc"
 
+	"github.com/sntns/nemo/cli/command"
 	cliflags "github.com/sntns/nemo/cli/flags"
 	"github.com/sntns/nemo/pkg/bundle"
 	"github.com/sntns/nemo/pkg/credentials"
@@ -30,31 +31,32 @@ import (
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := root().ExecuteContext(ctx); err != nil {
+	nemoCli := command.NewNemoCli()
+	if err := newNemoCommand(nemoCli).ExecuteContext(ctx); err != nil {
 		if shown := (shownError{}); !errors.As(err, &shown) {
-			_, _ = lipgloss.Fprintln(os.Stderr, red.Render("error:"), err)
+			_, _ = lipgloss.Fprintln(nemoCli.Err(), red.Render("error:"), err)
 		}
 		os.Exit(1)
 	}
 }
 
-func root() *cobra.Command {
-	command := &cobra.Command{
+func newNemoCommand(nemoCli *command.NemoCli) *cobra.Command {
+	cmd := &cobra.Command{
 		Use:           "nemo",
 		Short:         "Deploy CNAB bundles to Docker, with Compose or Swarm",
 		Version:       version(),
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	options := cliflags.NewClientOptions()
-	options.InstallFlags(command.PersistentFlags())
-	command.PersistentPreRunE = func(*cobra.Command, []string) error {
-		if options.Debug {
-			options.LogLevel = "debug"
-		}
-		return cliflags.SetLogLevel(options.LogLevel)
+	cmd.SetIn(nemoCli.In())
+	cmd.SetOut(nemoCli.Out())
+	cmd.SetErr(nemoCli.Err())
+	opts := cliflags.NewClientOptions()
+	opts.InstallFlags(cmd.PersistentFlags())
+	cmd.PersistentPreRunE = func(*cobra.Command, []string) error {
+		return nemoCli.Initialize(opts)
 	}
-	command.AddGroup(
+	cmd.AddGroup(
 		&cobra.Group{ID: "stacks", Title: "Stacks:"},
 		&cobra.Group{ID: "installations", Title: "Installations:"},
 		&cobra.Group{ID: "bundles", Title: "Bundles:"},
@@ -64,18 +66,18 @@ func root() *cobra.Command {
 		id       string
 		commands []*cobra.Command
 	}{
-		{"stacks", []*cobra.Command{up(options), down(options), status(options), logs(options), stackCommand(options)}},
-		{"installations", []*cobra.Command{installationCommand(options)}},
+		{"stacks", []*cobra.Command{up(nemoCli), down(nemoCli), status(nemoCli), logs(nemoCli), stackCommand(nemoCli)}},
+		{"installations", []*cobra.Command{installationCommand(nemoCli)}},
 		{"bundles", []*cobra.Command{bundleCommand()}},
 	} {
 		for _, child := range group.commands {
 			child.GroupID = group.id
-			command.AddCommand(child)
+			cmd.AddCommand(child)
 		}
 	}
-	command.AddCommand(reference())
-	_ = command.RegisterFlagCompletionFunc("stack", completeStacks(options))
-	return command
+	cmd.AddCommand(reference())
+	_ = cmd.RegisterFlagCompletionFunc("stack", completeStacks(nemoCli))
+	return cmd
 }
 
 // stamped is the version a release stamps: -X main.stamped=1.2.0.
@@ -109,24 +111,24 @@ func defaultInstaller() string {
 
 // installationCommand groups the commands on one installation: what nemo
 // remembers of it, and the CNAB actions on it, without a stack's manifest.
-func installationCommand(options *cliflags.ClientOptions) *cobra.Command {
-	command := &cobra.Command{Use: "installation", Short: "What nemo remembers of an installation, and the CNAB actions on one, without a manifest"}
-	command.AddCommand(
-		installationList(options), installationShow(options), installationRuns(options), installationOutputs(options),
-		action(options, "install", "Install a bundle", `  nemo installation install -f docker://registry.example.com/hello/nginx:1.0.0 --stack demo \
+func installationCommand(nemoCli command.Cli) *cobra.Command {
+	cmd := &cobra.Command{Use: "installation", Short: "What nemo remembers of an installation, and the CNAB actions on one, without a manifest"}
+	cmd.AddCommand(
+		installationList(nemoCli), installationShow(nemoCli), installationRuns(nemoCli), installationOutputs(nemoCli),
+		action(nemoCli, "install", "Install a bundle", `  nemo installation install -f docker://registry.example.com/hello/nginx:1.0.0 --stack demo \
     --orchestrator compose --param region=eu5 --credential token=env:HELLO_TOKEN`, (*nemo.Nemo).Install),
-		action(options, "upgrade", "Upgrade an installation, to a new bundle or its own", `  nemo installation upgrade nginx --param region=eu6
+		action(nemoCli, "upgrade", "Upgrade an installation, to a new bundle or its own", `  nemo installation upgrade nginx --param region=eu6
   nemo installation upgrade -f nginx-1.1.0/bundle.json`, (*nemo.Nemo).Upgrade),
-		action(options, "uninstall", "Uninstall an installation", `  nemo installation uninstall nginx`, (*nemo.Nemo).Uninstall),
+		action(nemoCli, "uninstall", "Uninstall an installation", `  nemo installation uninstall nginx`, (*nemo.Nemo).Uninstall),
 	)
-	return command
+	return cmd
 }
 
 // bundleCommand groups the commands on bundles.
 func bundleCommand() *cobra.Command {
-	command := &cobra.Command{Use: "bundle", Short: "Build and copy bundles"}
-	command.AddCommand(build(), copyBundle())
-	return command
+	cmd := &cobra.Command{Use: "bundle", Short: "Build and copy bundles"}
+	cmd.AddCommand(build(), copyBundle())
+	return cmd
 }
 
 // copyBundle copies a bundle and its images, as porter copy does.
@@ -137,7 +139,7 @@ func copyBundle() *cobra.Command {
 		Example: `  nemo bundle copy oci:build/api.oci docker://registry.example.com/shop/api:1.4.0
   nemo bundle copy docker://registry.example.com/shop/api:1.4.0 oci:/media/usb/api.oci`,
 		Args: cobra.ExactArgs(2),
-		RunE: func(command *cobra.Command, arguments []string) error {
+		RunE: func(cmd *cobra.Command, arguments []string) error {
 			source, err := bundle.ParseLocation(arguments[0])
 			if err != nil {
 				return err
@@ -146,7 +148,7 @@ func copyBundle() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			_, err = bundle.Copy(command.Context(), source, destination)
+			_, err = bundle.Copy(cmd.Context(), source, destination)
 			return err
 		},
 	}
@@ -159,7 +161,7 @@ func build() *cobra.Command {
 		images  []string
 		output  string
 	)
-	command := &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "build",
 		Short: "Build a bundle from compose files with x-nemo-bundle",
 		Example: `  nemo bundle build -f compose.yaml --image nginx:1.27-alpine=docker://nginx:1.27-alpine
@@ -167,7 +169,7 @@ func build() *cobra.Command {
     --image shop-api:latest=oci:build/images/shop-api.oci \
     -o docker://registry.example.com/shop/api`,
 		Args: cobra.NoArgs,
-		RunE: func(command *cobra.Command, arguments []string) error {
+		RunE: func(cmd *cobra.Command, arguments []string) error {
 			var err error
 			if request.Images, err = pairs("--image", images); err != nil {
 				return err
@@ -175,7 +177,7 @@ func build() *cobra.Command {
 			if request.Installer == "" {
 				return errors.New("give the invocation image with --installer, or set NEMO_INSTALLER: a development build of nemo has no gill of its own")
 			}
-			built, err := bundle.Build(command.Context(), request)
+			built, err := bundle.Build(cmd.Context(), request)
 			if err != nil {
 				return err
 			}
@@ -187,29 +189,29 @@ func build() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			_, err = bundle.Push(command.Context(), built, sources, destination)
+			_, err = bundle.Push(cmd.Context(), built, sources, destination)
 			return err
 		},
 	}
-	flags := command.Flags()
+	flags := cmd.Flags()
 	flags.StringArrayVarP(&request.ComposeFiles, "file", "f", nil, "compose file, merged in order; one has x-nemo-bundle (repeatable)")
 	flags.StringVar(&request.Version, "version", "", "version of the bundle, over x-nemo-bundle's")
 	flags.StringArrayVar(&images, "image", nil, "where an image of the compose is built, NAME=docker://REFERENCE or NAME=oci:PATH (repeatable)")
 	flags.StringVar(&request.Installer, "installer", defaultInstaller(), "the invocation image, gill: docker://REFERENCE or oci:PATH to carry it with the bundle, or an image name (NEMO_INSTALLER, else the gill of this nemo's version)")
 	flags.StringVarP(&output, "output", "o", "bundle.json", "a bundle.json to write, or where to push the bundle and its images: docker://REFERENCE or oci:PATH")
-	_ = command.MarkFlagRequired("file")
-	return command
+	_ = cmd.MarkFlagRequired("file")
+	return cmd
 }
 
 // up brings a stack to its manifest.
-func up(options *cliflags.ClientOptions) *cobra.Command {
+func up(nemoCli command.Cli) *cobra.Command {
 	var (
 		file  string
 		purge bool
 		force bool
 		all   bool
 	)
-	command := &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "up [INSTALLATION...]",
 		Short: "Bring a stack to its manifest: install, upgrade, and uninstall what it no longer has",
 		Example: `  nemo up                  # the current stack
@@ -217,81 +219,81 @@ func up(options *cliflags.ClientOptions) *cobra.Command {
   nemo up --stack staging
   nemo up -f manifest.yaml`,
 		Args:              cobra.ArbitraryArgs,
-		ValidArgsFunction: completeManifestInstallations(options),
-		RunE: func(command *cobra.Command, arguments []string) error {
-			loaded, err := chosenStack(options, file, options.Stack)
+		ValidArgsFunction: completeManifestInstallations(nemoCli),
+		RunE: func(cmd *cobra.Command, arguments []string) error {
+			loaded, err := nemoCli.Stack(file, "")
 			if err != nil {
 				return err
 			}
-			if err = ensureSwarm(command.Context(), loaded.Target, command.ErrOrStderr()); err != nil {
+			if err = ensureSwarm(cmd.Context(), loaded.Target, cmd.ErrOrStderr()); err != nil {
 				return err
 			}
-			api, err := nemo.New(nemo.Options{Home: options.Home, Force: force})
+			api, err := nemoCli.API(nemo.Options{Force: force})
 			if err != nil {
 				return err
 			}
-			events, stop := newRenderer(os.Stderr, loaded.Name+" · "+loaded.Target.Orchestrator, all)
-			result, err := api.Up(command.Context(), nemo.UpRequest{Stack: loaded, Only: arguments, Purge: purge, Progress: events})
-			return render(command, result, stop(err))
+			events, stop := newRenderer(nemoCli.Err(), loaded.Name+" · "+loaded.Target.Orchestrator, all)
+			result, err := api.Up(cmd.Context(), nemo.UpRequest{Stack: loaded, Only: arguments, Purge: purge, Progress: events})
+			return render(cmd, result, stop(err))
 		},
 	}
-	command.Flags().StringVarP(&file, "file", "f", "", "a stack's manifest, instead of a stack nemo keeps")
-	command.Flags().BoolVar(&purge, "purge", false, "also remove the volumes and the images of the bundles the stack no longer has")
-	command.Flags().BoolVarP(&all, "all", "a", false, "show the services of every installation at work, not only of those in trouble")
-	command.Flags().BoolVar(&force, "force", false, "write a stack another tool manages, Terraform: its next run undoes it")
-	command.Flags().Bool("json", false, "print the record of the runs as JSON on stdout")
-	return command
+	cmd.Flags().StringVarP(&file, "file", "f", "", "a stack's manifest, instead of a stack nemo keeps")
+	cmd.Flags().BoolVar(&purge, "purge", false, "also remove the volumes and the images of the bundles the stack no longer has")
+	cmd.Flags().BoolVarP(&all, "all", "a", false, "show the services of every installation at work, not only of those in trouble")
+	cmd.Flags().BoolVar(&force, "force", false, "write a stack another tool manages, Terraform: its next run undoes it")
+	cmd.Flags().Bool("json", false, "print the record of the runs as JSON on stdout")
+	return cmd
 }
 
 // down removes a stack: it needs only its name, given, read from its
 // manifest, or the current one's.
-func down(options *cliflags.ClientOptions) *cobra.Command {
+func down(nemoCli command.Cli) *cobra.Command {
 	var (
 		file  string
 		purge bool
 		force bool
 		all   bool
 	)
-	command := &cobra.Command{
+	cmd := &cobra.Command{
 		Use:     "down",
 		Short:   "Uninstall every installation of a stack",
 		Example: "  nemo down                     # the current stack\n  nemo down --stack demo --purge\n  nemo down -f manifest.yaml",
 		Args:    cobra.NoArgs,
-		RunE: func(command *cobra.Command, arguments []string) error {
-			name := options.Stack
+		RunE: func(cmd *cobra.Command, arguments []string) error {
+			name := nemoCli.Options().Stack
 			if file != "" && name != "" {
 				return errors.New("give the stack file or the stack's name, not both")
 			}
 			var manifest *stack.Stack
 			if file != "" || name == "" {
-				loaded, err := chosenStack(options, file, "")
+				loaded, err := nemoCli.Stack(file, "")
 				if err != nil {
 					return err
 				}
 				name, manifest = loaded.Name, &loaded
 			}
-			api, err := nemo.New(nemo.Options{Home: options.Home, Force: force})
+			api, err := nemoCli.API(nemo.Options{Force: force})
 			if err != nil {
 				return err
 			}
-			events, stop := newRenderer(os.Stderr, name, all)
-			result, err := api.Down(command.Context(), nemo.DownRequest{Name: name, Manifest: manifest, Purge: purge, Progress: events})
-			return render(command, result, stop(err))
+			events, stop := newRenderer(nemoCli.Err(), name, all)
+			result, err := api.Down(cmd.Context(), nemo.DownRequest{Name: name, Manifest: manifest, Purge: purge, Progress: events})
+			return render(cmd, result, stop(err))
 		},
 	}
-	command.Flags().StringVarP(&file, "file", "f", "", "a stack's manifest")
-	command.Flags().BoolVar(&purge, "purge", false, "also remove the volumes and the images")
-	command.Flags().BoolVarP(&all, "all", "a", false, "show the services of every installation at work, not only of those in trouble")
-	command.Flags().BoolVar(&force, "force", false, "write a stack another tool manages, Terraform: its next run undoes it")
-	command.Flags().Bool("json", false, "print the record of the runs as JSON on stdout")
-	return command
+	cmd.Flags().StringVarP(&file, "file", "f", "", "a stack's manifest")
+	cmd.Flags().BoolVar(&purge, "purge", false, "also remove the volumes and the images")
+	cmd.Flags().BoolVarP(&all, "all", "a", false, "show the services of every installation at work, not only of those in trouble")
+	cmd.Flags().BoolVar(&force, "force", false, "write a stack another tool manages, Terraform: its next run undoes it")
+	cmd.Flags().Bool("json", false, "print the record of the runs as JSON on stdout")
+	return cmd
 }
 
 // render prints the record of the runs as JSON on stdout with --json, even
 // when one failed: the progress on stderr is for people, this for scripts.
-func render(command *cobra.Command, record any, err error) error {
-	if asJSON, _ := command.Flags().GetBool("json"); asJSON {
-		encoder := json.NewEncoder(command.OutOrStdout())
+func render(cmd *cobra.Command, record any, err error) error {
+	if asJSON, _ := cmd.Flags().GetBool("json"); asJSON {
+		encoder := json.NewEncoder(cmd.OutOrStdout())
 		encoder.SetIndent("", "  ")
 		if encodeErr := encoder.Encode(record); encodeErr != nil && err == nil {
 			err = encodeErr
@@ -303,7 +305,7 @@ func render(command *cobra.Command, record any, err error) error {
 // action is the command of one action on one installation. What it leaves
 // out comes from the installation, when nemo knows it. Its progress goes
 // to stderr, and with --json, the record of the run to stdout.
-func action(options *cliflags.ClientOptions, name, short, example string, call func(*nemo.Nemo, context.Context, nemo.ActionRequest) (nemo.Run, error)) *cobra.Command {
+func action(nemoCli command.Cli, name, short, example string, call func(*nemo.Nemo, context.Context, nemo.ActionRequest) (nemo.Run, error)) *cobra.Command {
 	var (
 		request         nemo.ActionRequest
 		parameters      []string
@@ -313,18 +315,18 @@ func action(options *cliflags.ClientOptions, name, short, example string, call f
 		kubeconfig      string
 		volumes         string
 	)
-	command := &cobra.Command{
+	cmd := &cobra.Command{
 		Use:               name + " [INSTALLATION]",
-		ValidArgsFunction: completeInstallations(options),
+		ValidArgsFunction: completeInstallations(nemoCli),
 		Short:             short,
 		Example:           example,
 		Args:              cobra.MaximumNArgs(1),
-		RunE: func(command *cobra.Command, arguments []string) error {
+		RunE: func(cmd *cobra.Command, arguments []string) error {
 			if len(arguments) == 1 {
 				request.Name = arguments[0]
 			}
 			var err error
-			if request.Stack, err = stackName(options, ""); err != nil {
+			if request.Stack, err = nemoCli.StackName(""); err != nil {
 				return err
 			}
 			if request.Parameters, err = pairs("--param", parameters); err != nil {
@@ -357,21 +359,21 @@ func action(options *cliflags.ClientOptions, name, short, example string, call f
 			if request.Installer.Driver == target.DriverKubernetes {
 				request.Installer.Kubernetes = &target.Kubernetes{Namespace: namespace, Kubeconfig: kubeconfig}
 			}
-			api, err := nemo.New(nemo.Options{Home: options.Home, Force: force})
+			api, err := nemoCli.API(nemo.Options{Force: force})
 			if err != nil {
 				return err
 			}
-			events, stop := newRenderer(os.Stderr, request.Stack, false)
+			events, stop := newRenderer(nemoCli.Err(), request.Stack, false)
 			request.Progress = events
-			run, err := call(api, command.Context(), request)
+			run, err := call(api, cmd.Context(), request)
 			err = stop(err)
 			if run.Revision == "" {
 				return err
 			}
-			return render(command, run, err)
+			return render(cmd, run, err)
 		},
 	}
-	flags := command.Flags()
+	flags := cmd.Flags()
 	flags.Bool("json", false, "print the record of the run as JSON on stdout")
 	flags.StringVarP(&request.BundleSource, "file", "f", "", "the bundle: a bundle.json, or where it was pushed, docker://REFERENCE or oci:PATH (default: the installation's)")
 	flags.StringVar(&request.Target.Host, "host", "", "address of the target's Docker: unix://, tcp:// or ssh://user@host (default: the installation's, else the environment's)")
@@ -385,7 +387,7 @@ func action(options *cliflags.ClientOptions, name, short, example string, call f
 	flags.StringArrayVar(&parameters, "param", nil, "parameter value, NAME=VALUE, over the installation's (repeatable)")
 	flags.BoolVar(&force, "force", false, "write a stack another tool manages, Terraform: its next run undoes it")
 	flags.StringArrayVar(&credentialFlags, "credential", nil, "credential source, NAME=KEY:VALUE with KEY a CNAB source, path, env, command or value, over the installation's (repeatable)")
-	return command
+	return cmd
 }
 
 // pairs parses NAME=VALUE flags.
@@ -408,8 +410,8 @@ func reference() *cobra.Command {
 		Use:    "reference DIRECTORY",
 		Hidden: true,
 		Args:   cobra.ExactArgs(1),
-		RunE: func(command *cobra.Command, arguments []string) error {
-			root := command.Root()
+		RunE: func(cmd *cobra.Command, arguments []string) error {
+			root := cmd.Root()
 			root.DisableAutoGenTag = true
 			return doc.GenMarkdownTree(root, arguments[0])
 		},
