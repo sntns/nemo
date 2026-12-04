@@ -16,6 +16,7 @@ import (
 	"syscall"
 
 	"charm.land/lipgloss/v2"
+	"github.com/containerd/log"
 	"github.com/spf13/cobra"
 	"github.com/spf13/cobra/doc"
 
@@ -44,6 +45,10 @@ func root() *cobra.Command {
 		Version:       version(),
 		SilenceUsage:  true,
 		SilenceErrors: true,
+	}
+	logLevel := command.PersistentFlags().String("log-level", "warn", "Set the logging level (debug, info, warn, error)")
+	command.PersistentPreRunE = func(*cobra.Command, []string) error {
+		return log.SetLevel(*logLevel)
 	}
 	command.AddGroup(
 		&cobra.Group{ID: "stacks", Title: "Stacks:"},

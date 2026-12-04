@@ -19,6 +19,12 @@ nemo bundle copy SOURCE DESTINATION [flags]
   -h, --help   help for copy
 ```
 
+### Options inherited from parent commands
+
+```
+      --log-level string   Set the logging level (debug, info, warn, error) (default "warn")
+```
+
 ### SEE ALSO
 
 * [nemo bundle](nemo_bundle.md)	 - Build and copy bundles

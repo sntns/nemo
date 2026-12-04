@@ -23,6 +23,12 @@ nemo logs [INSTALLATION [SERVICE]] [flags]
   -n, --tail string    how many lines of each service to start with: a number, or all (default "all")
 ```
 
+### Options inherited from parent commands
+
+```
+      --log-level string   Set the logging level (debug, info, warn, error) (default "warn")
+```
+
 ### SEE ALSO
 
 * [nemo](nemo.md)	 - Deploy CNAB bundles to Docker, with Compose or Swarm

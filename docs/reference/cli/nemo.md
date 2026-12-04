@@ -5,7 +5,8 @@ Deploy CNAB bundles to Docker, with Compose or Swarm
 ### Options
 
 ```
-  -h, --help   help for nemo
+  -h, --help               help for nemo
+      --log-level string   Set the logging level (debug, info, warn, error) (default "warn")
 ```
 
 ### SEE ALSO

@@ -26,6 +26,12 @@ nemo bundle build [flags]
       --version string      version of the bundle, over x-nemo-bundle's
 ```
 
+### Options inherited from parent commands
+
+```
+      --log-level string   Set the logging level (debug, info, warn, error) (default "warn")
+```
+
 ### SEE ALSO
 
 * [nemo bundle](nemo_bundle.md)	 - Build and copy bundles

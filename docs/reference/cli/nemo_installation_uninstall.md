@@ -32,6 +32,12 @@ nemo installation uninstall [INSTALLATION] [flags]
       --volumes string                JSON file of the target's volume types, which make the volumes of a bundle with an x-nemo-volume type (default: the installation's)
 ```
 
+### Options inherited from parent commands
+
+```
+      --log-level string   Set the logging level (debug, info, warn, error) (default "warn")
+```
+
 ### SEE ALSO
 
 * [nemo installation](nemo_installation.md)	 - What nemo remembers of an installation, and the CNAB actions on one, without a manifest

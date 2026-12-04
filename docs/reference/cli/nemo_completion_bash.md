@@ -37,6 +37,12 @@ nemo completion bash
       --no-descriptions   disable completion descriptions
 ```
 
+### Options inherited from parent commands
+
+```
+      --log-level string   Set the logging level (debug, info, warn, error) (default "warn")
+```
+
 ### SEE ALSO
 
 * [nemo completion](nemo_completion.md)	 - Generate the autocompletion script for the specified shell
