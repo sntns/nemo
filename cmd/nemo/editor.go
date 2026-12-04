@@ -21,6 +21,7 @@ import (
 	"github.com/cnabio/cnab-go/valuesource"
 	"github.com/docker/cli/opts"
 
+	"github.com/sntns/nemo/cli/command/formatter"
 	"github.com/sntns/nemo/pkg/bundle"
 	"github.com/sntns/nemo/pkg/cnab"
 	"github.com/sntns/nemo/pkg/credentials"
@@ -1187,26 +1188,26 @@ var (
 // room left shows the lines around its cursor.
 func (e *editor) View() tea.View {
 	var top strings.Builder
-	fmt.Fprintf(&top, " %s%s\n", bold.Render("nemo"), faint.Render(" · stack "+cmp.Or(e.stack.Name, "new")))
+	fmt.Fprintf(&top, " %s%s\n", formatter.Bold.Render("nemo"), formatter.Faint.Render(" · stack "+cmp.Or(e.stack.Name, "new")))
 	top.WriteString(" " + e.stepBar() + "\n\n")
 
 	screen := e.screen()
 	heading, description := e.heading(screen)
 	top.WriteString(" " + title.Render(heading) + "\n")
 	if description != "" {
-		top.WriteString(lipgloss.NewStyle().Width(max(20, e.width-2)).PaddingLeft(1).Render(faint.Render(description)) + "\n")
+		top.WriteString(lipgloss.NewStyle().Width(max(20, e.width-2)).PaddingLeft(1).Render(formatter.Faint.Render(description)) + "\n")
 	}
 	top.WriteString("\n")
 
 	bottom := "\n"
 	if e.problem != "" {
-		bottom += "\n " + red.Render("! "+e.problem) + "\n"
+		bottom += "\n " + formatter.Red.Render("! "+e.problem) + "\n"
 	}
-	bottom += "\n " + faint.Render(e.help(screen)) + "\n"
+	bottom += "\n " + formatter.Faint.Render(e.help(screen)) + "\n"
 
 	lines, row := e.body(screen)
 	room := e.height - strings.Count(top.String(), "\n") - strings.Count(bottom, "\n")
-	view := tea.NewView(top.String() + strings.Join(window(lines, row, room), "\n") + bottom)
+	view := tea.NewView(top.String() + strings.Join(formatter.Window(lines, row, room), "\n") + bottom)
 	view.AltScreen = true
 	return view
 }
@@ -1225,16 +1226,16 @@ func (e *editor) stepBar() string {
 		case s == current:
 			parts = append(parts, accent.Render("● "+label))
 		case s == stepReview:
-			parts = append(parts, faint.Render("○ "+label))
+			parts = append(parts, formatter.Faint.Render("○ "+label))
 		case len(e.problems(s)) == 0 && e.visited[s]:
-			parts = append(parts, green.Render("✓")+" "+label)
+			parts = append(parts, formatter.Green.Render("✓")+" "+label)
 		case e.visited[s]:
-			parts = append(parts, red.Render("!")+" "+label)
+			parts = append(parts, formatter.Red.Render("!")+" "+label)
 		default:
-			parts = append(parts, faint.Render("○ "+label))
+			parts = append(parts, formatter.Faint.Render("○ "+label))
 		}
 	}
-	return strings.Join(parts, faint.Render("  ›  "))
+	return strings.Join(parts, formatter.Faint.Render("  ›  "))
 }
 
 type count struct{ at, total int }
@@ -1323,20 +1324,20 @@ func (e *editor) body(screen screen) ([]string, int) {
 	case screenSource, screenDocker, screenOrchestrator, screenImages:
 		var lines []string
 		for i, option := range e.options(screen) {
-			lines = append(lines, e.optionLine(i, fmt.Sprintf("%-28s", option.label)+faint.Render(option.help)))
+			lines = append(lines, e.optionLine(i, fmt.Sprintf("%-28s", option.label)+formatter.Faint.Render(option.help)))
 		}
 		return lines, e.cursor
 	case screenLayouts:
 		if e.failure != "" && len(e.found) == 0 {
-			return []string{" " + red.Render(e.failure)}, 0
+			return []string{" " + formatter.Red.Render(e.failure)}, 0
 		}
 		var lines []string
 		for i, name := range slices.Sorted(maps.Keys(e.found)) {
 			check := "[ ]"
 			if e.chosen[name] {
-				check = "[" + green.Render("x") + "]"
+				check = "[" + formatter.Green.Render("x") + "]"
 			}
-			lines = append(lines, e.optionLine(i, check+" "+name+" "+faint.Render(e.found[name].Version)))
+			lines = append(lines, e.optionLine(i, check+" "+name+" "+formatter.Faint.Render(e.found[name].Version)))
 		}
 		return lines, e.cursor
 	case screenVersion:
@@ -1354,7 +1355,7 @@ func (e *editor) body(screen screen) ([]string, int) {
 			if kind == e.kinds[screen] {
 				kind = accent.Render("[ " + kind + " ]")
 			} else {
-				kind = faint.Render("  " + kind + "  ")
+				kind = formatter.Faint.Render("  " + kind + "  ")
 			}
 			kinds = append(kinds, kind)
 		}
@@ -1366,7 +1367,7 @@ func (e *editor) body(screen screen) ([]string, int) {
 		}
 		input := e.input.View()
 		if e.field == 0 {
-			input = faint.Render("  " + cmp.Or(e.input.Value(), "…"))
+			input = formatter.Faint.Render("  " + cmp.Or(e.input.Value(), "…"))
 		}
 		label, titles := "Source", sourceTitles
 		if screen.kind == screenVolume {
@@ -1399,7 +1400,7 @@ func (e *editor) review() ([]string, int) {
 			cursor = accent.Render("> ")
 		}
 		if line.problem {
-			mark = red.Render("! ")
+			mark = formatter.Red.Render("! ")
 		}
 		label := line.label
 		width := 14
@@ -1418,7 +1419,7 @@ func (e *editor) review() ([]string, int) {
 		}
 		value = ansi.Truncate(value, max(10, e.width-6-lipgloss.Width(label)), "…")
 		if line.problem {
-			value = red.Render(value)
+			value = formatter.Red.Render(value)
 		}
 		if i == e.cursor {
 			row = len(lines)

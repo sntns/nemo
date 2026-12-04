@@ -1,13 +1,13 @@
-package main
+package formatter
 
 import (
 	"fmt"
 	"slices"
 )
 
-// window keeps the lines that fit in room, the cursor's row among them,
+// Window keeps the lines that fit in room, the cursor's row among them,
 // and says how many it leaves out above and below.
-func window(lines []string, row, room int) []string {
+func Window(lines []string, row, room int) []string {
 	if len(lines) <= room {
 		return lines
 	}
@@ -18,7 +18,7 @@ func window(lines []string, row, room int) []string {
 		if count == 0 {
 			return ""
 		}
-		return faint.Render(fmt.Sprintf("   %s %d more", arrow, count))
+		return Faint.Render(fmt.Sprintf("   %s %d more", arrow, count))
 	}
 	return slices.Concat([]string{more(first, "↑")}, lines[first:last], []string{more(len(lines)-last, "↓")})
 }

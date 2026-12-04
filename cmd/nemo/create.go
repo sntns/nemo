@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sntns/nemo/cli/command"
+	"github.com/sntns/nemo/cli/command/completion"
 	"github.com/sntns/nemo/pkg/bundle"
 	"github.com/sntns/nemo/pkg/cnab"
 	"github.com/sntns/nemo/pkg/installer"
@@ -55,7 +56,7 @@ they declare, one at a time, and reviews the stack before saving it.`,
 func stackEdit(nemoCli command.Cli) *cobra.Command {
 	return &cobra.Command{
 		Use:               "edit [NAME]",
-		ValidArgsFunction: completeStacks(nemoCli),
+		ValidArgsFunction: completion.Stacks(nemoCli),
 		Short:             "Change a stack in the editor, the current one by default",
 		Long: `Open a stack in the editor, on its review: what is missing is marked, and
 each line opens the step that changes it.`,

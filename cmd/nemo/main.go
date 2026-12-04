@@ -10,9 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"regexp"
-	"runtime/debug"
 	"slices"
-	"strings"
 	"syscall"
 
 	"charm.land/lipgloss/v2"
@@ -20,7 +18,12 @@ import (
 	"github.com/spf13/cobra/doc"
 
 	"github.com/sntns/nemo/cli/command"
+	"github.com/sntns/nemo/cli/command/completion"
+	"github.com/sntns/nemo/cli/command/formatter"
+	"github.com/sntns/nemo/cli/command/progress"
 	cliflags "github.com/sntns/nemo/cli/flags"
+	"github.com/sntns/nemo/cli/version"
+	"github.com/sntns/nemo/opts"
 	"github.com/sntns/nemo/pkg/bundle"
 	"github.com/sntns/nemo/pkg/credentials"
 	"github.com/sntns/nemo/pkg/nemo"
@@ -33,8 +36,8 @@ func main() {
 	defer stop()
 	nemoCli := command.NewNemoCli()
 	if err := newNemoCommand(nemoCli).ExecuteContext(ctx); err != nil {
-		if shown := (shownError{}); !errors.As(err, &shown) {
-			_, _ = lipgloss.Fprintln(nemoCli.Err(), red.Render("error:"), err)
+		if shown := (progress.ShownError{}); !errors.As(err, &shown) {
+			_, _ = lipgloss.Fprintln(nemoCli.Err(), formatter.Red.Render("error:"), err)
 		}
 		os.Exit(1)
 	}
@@ -44,7 +47,7 @@ func newNemoCommand(nemoCli *command.NemoCli) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "nemo",
 		Short:         "Deploy CNAB bundles to Docker, with Compose or Swarm",
-		Version:       version(),
+		Version:       version.Version(),
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
@@ -76,23 +79,8 @@ func newNemoCommand(nemoCli *command.NemoCli) *cobra.Command {
 		}
 	}
 	cmd.AddCommand(reference())
-	_ = cmd.RegisterFlagCompletionFunc("stack", completeStacks(nemoCli))
+	_ = cmd.RegisterFlagCompletionFunc("stack", completion.Stacks(nemoCli))
 	return cmd
-}
-
-// stamped is the version a release stamps: -X main.stamped=1.2.0.
-var stamped string
-
-// version is nemo's version: the release's, else the module's as go install
-// stamps it.
-func version() string {
-	if stamped != "" {
-		return stamped
-	}
-	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
-		return strings.TrimPrefix(info.Main.Version, "v")
-	}
-	return "dev"
 }
 
 var release = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
@@ -103,8 +91,8 @@ func defaultInstaller() string {
 	if installer := os.Getenv("NEMO_INSTALLER"); installer != "" {
 		return installer
 	}
-	if release.MatchString(version()) {
-		return "docker://ghcr.io/sntns/gill:" + version()
+	if release.MatchString(version.Version()) {
+		return "docker://ghcr.io/sntns/gill:" + version.Version()
 	}
 	return ""
 }
@@ -171,7 +159,7 @@ func build() *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, arguments []string) error {
 			var err error
-			if request.Images, err = pairs("--image", images); err != nil {
+			if request.Images, err = opts.KeyValues("--image", images); err != nil {
 				return err
 			}
 			if request.Installer == "" {
@@ -219,7 +207,7 @@ func up(nemoCli command.Cli) *cobra.Command {
   nemo up --stack staging
   nemo up -f manifest.yaml`,
 		Args:              cobra.ArbitraryArgs,
-		ValidArgsFunction: completeManifestInstallations(nemoCli),
+		ValidArgsFunction: completion.ManifestInstallations(nemoCli),
 		RunE: func(cmd *cobra.Command, arguments []string) error {
 			loaded, err := nemoCli.Stack(file, "")
 			if err != nil {
@@ -232,9 +220,9 @@ func up(nemoCli command.Cli) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			events, stop := newRenderer(nemoCli.Err(), loaded.Name+" · "+loaded.Target.Orchestrator, all)
+			events, stop := progress.NewRenderer(nemoCli.Err(), loaded.Name+" · "+loaded.Target.Orchestrator, all)
 			result, err := api.Up(cmd.Context(), nemo.UpRequest{Stack: loaded, Only: arguments, Purge: purge, Progress: events})
-			return render(cmd, result, stop(err))
+			return formatter.Render(cmd, result, stop(err))
 		},
 	}
 	cmd.Flags().StringVarP(&file, "file", "f", "", "a stack's manifest, instead of a stack nemo keeps")
@@ -276,9 +264,9 @@ func down(nemoCli command.Cli) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			events, stop := newRenderer(nemoCli.Err(), name, all)
+			events, stop := progress.NewRenderer(nemoCli.Err(), name, all)
 			result, err := api.Down(cmd.Context(), nemo.DownRequest{Name: name, Manifest: manifest, Purge: purge, Progress: events})
-			return render(cmd, result, stop(err))
+			return formatter.Render(cmd, result, stop(err))
 		},
 	}
 	cmd.Flags().StringVarP(&file, "file", "f", "", "a stack's manifest")
@@ -287,19 +275,6 @@ func down(nemoCli command.Cli) *cobra.Command {
 	cmd.Flags().BoolVar(&force, "force", false, "write a stack another tool manages, Terraform: its next run undoes it")
 	cmd.Flags().Bool("json", false, "print the record of the runs as JSON on stdout")
 	return cmd
-}
-
-// render prints the record of the runs as JSON on stdout with --json, even
-// when one failed: the progress on stderr is for people, this for scripts.
-func render(cmd *cobra.Command, record any, err error) error {
-	if asJSON, _ := cmd.Flags().GetBool("json"); asJSON {
-		encoder := json.NewEncoder(cmd.OutOrStdout())
-		encoder.SetIndent("", "  ")
-		if encodeErr := encoder.Encode(record); encodeErr != nil && err == nil {
-			err = encodeErr
-		}
-	}
-	return err
 }
 
 // action is the command of one action on one installation. What it leaves
@@ -317,7 +292,7 @@ func action(nemoCli command.Cli, name, short, example string, call func(*nemo.Ne
 	)
 	cmd := &cobra.Command{
 		Use:               name + " [INSTALLATION]",
-		ValidArgsFunction: completeInstallations(nemoCli),
+		ValidArgsFunction: completion.Installations(nemoCli),
 		Short:             short,
 		Example:           example,
 		Args:              cobra.MaximumNArgs(1),
@@ -329,10 +304,10 @@ func action(nemoCli command.Cli, name, short, example string, call func(*nemo.Ne
 			if request.Stack, err = nemoCli.StackName(""); err != nil {
 				return err
 			}
-			if request.Parameters, err = pairs("--param", parameters); err != nil {
+			if request.Parameters, err = opts.KeyValues("--param", parameters); err != nil {
 				return err
 			}
-			sources, err := pairs("--credential", credentialFlags)
+			sources, err := opts.KeyValues("--credential", credentialFlags)
 			if err != nil {
 				return err
 			}
@@ -363,14 +338,14 @@ func action(nemoCli command.Cli, name, short, example string, call func(*nemo.Ne
 			if err != nil {
 				return err
 			}
-			events, stop := newRenderer(nemoCli.Err(), request.Stack, false)
+			events, stop := progress.NewRenderer(nemoCli.Err(), request.Stack, false)
 			request.Progress = events
 			run, err := call(api, cmd.Context(), request)
 			err = stop(err)
 			if run.Revision == "" {
 				return err
 			}
-			return render(cmd, run, err)
+			return formatter.Render(cmd, run, err)
 		},
 	}
 	flags := cmd.Flags()
@@ -388,19 +363,6 @@ func action(nemoCli command.Cli, name, short, example string, call func(*nemo.Ne
 	flags.BoolVar(&force, "force", false, "write a stack another tool manages, Terraform: its next run undoes it")
 	flags.StringArrayVar(&credentialFlags, "credential", nil, "credential source, NAME=KEY:VALUE with KEY a CNAB source, path, env, command or value, over the installation's (repeatable)")
 	return cmd
-}
-
-// pairs parses NAME=VALUE flags.
-func pairs(flag string, values []string) (map[string]string, error) {
-	result := map[string]string{}
-	for _, pair := range values {
-		name, value, ok := strings.Cut(pair, "=")
-		if !ok || name == "" {
-			return nil, fmt.Errorf("%s %q: expected NAME=VALUE", flag, pair)
-		}
-		result[name] = value
-	}
-	return result, nil
 }
 
 // reference writes the reference of the commands, a Markdown page each, for

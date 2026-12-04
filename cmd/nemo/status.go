@@ -13,78 +13,12 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sntns/nemo/cli/command"
+	"github.com/sntns/nemo/cli/command/completion"
+	"github.com/sntns/nemo/cli/command/formatter"
 	"github.com/sntns/nemo/pkg/cnab"
 	"github.com/sntns/nemo/pkg/nemo"
 	"github.com/sntns/nemo/pkg/storage"
 )
-
-// completeInstallations completes the first argument with the installations
-// nemo keeps of the stack of --stack, else of the current one.
-func completeInstallations(nemoCli command.Cli) cobra.CompletionFunc {
-	return func(cmd *cobra.Command, arguments []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
-		name, err := nemoCli.StackName("")
-		if len(arguments) > 0 || err != nil {
-			return nil, cobra.ShellCompDirectiveNoFileComp
-		}
-		api, err := nemoCli.API(nemo.Options{})
-		if err != nil {
-			return nil, cobra.ShellCompDirectiveNoFileComp
-		}
-		installations, _ := api.Installations(cmd.Context(), name)
-		names := make([]cobra.Completion, 0, len(installations))
-		for _, installation := range installations {
-			names = append(names, installation.Name)
-		}
-		return names, cobra.ShellCompDirectiveNoFileComp
-	}
-}
-
-// completeServices completes the first argument with the installations of
-// the stack, the second with the services of the installation.
-func completeServices(nemoCli command.Cli) cobra.CompletionFunc {
-	return func(cmd *cobra.Command, arguments []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
-		if len(arguments) != 1 {
-			return completeInstallations(nemoCli)(cmd, arguments, toComplete)
-		}
-		name, err := nemoCli.StackName("")
-		if err != nil {
-			return nil, cobra.ShellCompDirectiveNoFileComp
-		}
-		api, err := nemoCli.API(nemo.Options{})
-		if err != nil {
-			return nil, cobra.ShellCompDirectiveNoFileComp
-		}
-		current, _ := api.Status(cmd.Context(), name)
-		var names []cobra.Completion
-		for _, installation := range current.Installations {
-			if installation.Name == arguments[0] {
-				for _, service := range installation.Services {
-					names = append(names, service.Name)
-				}
-			}
-		}
-		return names, cobra.ShellCompDirectiveNoFileComp
-	}
-}
-
-// completeManifestInstallations completes with the installations of the
-// stack's manifest not given yet.
-func completeManifestInstallations(nemoCli command.Cli) cobra.CompletionFunc {
-	return func(cmd *cobra.Command, arguments []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
-		file, _ := cmd.Flags().GetString("file")
-		loaded, err := nemoCli.Stack(file, "")
-		if err != nil {
-			return nil, cobra.ShellCompDirectiveNoFileComp
-		}
-		var names []cobra.Completion
-		for _, installation := range loaded.Installations {
-			if !slices.Contains(arguments, installation.Name) {
-				names = append(names, installation.Name)
-			}
-		}
-		return names, cobra.ShellCompDirectiveNoFileComp
-	}
-}
 
 func status(nemoCli command.Cli) *cobra.Command {
 	var all bool
@@ -107,7 +41,7 @@ func status(nemoCli command.Cli) *cobra.Command {
 				return err
 			}
 			if asJSON, _ := cmd.Flags().GetBool("json"); asJSON {
-				return render(cmd, current, nil)
+				return formatter.Render(cmd, current, nil)
 			}
 			_, err = lipgloss.Fprint(cmd.OutOrStdout(), statusText(current, all, time.Now()))
 			return err
@@ -126,7 +60,7 @@ func statusText(current nemo.StackStatus, all bool, now time.Time) string {
 	if where := cmp.Or(current.Target.Host, current.Target.Context); where != "" {
 		title = append(title, where)
 	}
-	fmt.Fprintf(&text, "%s%s\n\n", bold.Render(current.Name), faint.Render(" · "+strings.Join(title, " · ")))
+	fmt.Fprintf(&text, "%s%s\n\n", formatter.Bold.Render(current.Name), formatter.Faint.Render(" · "+strings.Join(title, " · ")))
 
 	var rows []row
 	for _, installation := range current.Installations {
@@ -140,17 +74,17 @@ func statusText(current nemo.StackStatus, all bool, now time.Time) string {
 		if len(installation.Services) > 0 {
 			count = fmt.Sprintf("%d/%d services", ready, len(installation.Services))
 		}
-		line := row{cells: [4]string{installation.Name, installation.Version, lastAction(installation.Action, installation.Result) + " " + ago(installation.Modified, now), count}}
+		line := row{cells: [4]string{installation.Name, installation.Version, formatter.LastAction(installation.Action, installation.Result) + " " + formatter.Ago(installation.Modified, now), count}}
 		unfold := true
 		switch {
 		case installation.Result == cnab.StatusFailed || installation.Result == cnab.StatusCanceled:
-			line.icon, line.styles = red.Render("✖"), [4]lipgloss.Style{bold, plain, red, plain}
+			line.icon, line.styles = formatter.Red.Render("✖"), [4]lipgloss.Style{formatter.Bold, formatter.Plain, formatter.Red, formatter.Plain}
 		case !installation.Installed:
-			line.icon, line.styles, unfold = faint.Render("·"), [4]lipgloss.Style{faint, faint, faint, faint}, false
+			line.icon, line.styles, unfold = formatter.Faint.Render("·"), [4]lipgloss.Style{formatter.Faint, formatter.Faint, formatter.Faint, formatter.Faint}, false
 		case installation.Result != cnab.StatusSucceeded || ready < len(installation.Services):
-			line.icon, line.styles = yellow.Render("◌"), [4]lipgloss.Style{bold, plain, yellow, yellow}
+			line.icon, line.styles = formatter.Yellow.Render("◌"), [4]lipgloss.Style{formatter.Bold, formatter.Plain, formatter.Yellow, formatter.Yellow}
 		default:
-			line.icon, line.styles, unfold = green.Render("✔"), [4]lipgloss.Style{plain, faint, faint, faint}, all
+			line.icon, line.styles, unfold = formatter.Green.Render("✔"), [4]lipgloss.Style{formatter.Plain, formatter.Faint, formatter.Faint, formatter.Faint}, all
 		}
 		rows = append(rows, line)
 		if unfold {
@@ -204,8 +138,6 @@ func writeRows(text *strings.Builder, rows []row) {
 	}
 }
 
-var plain = lipgloss.NewStyle()
-
 // row is a line of the status: an installation, or one of its services
 // below it, with its name, version, state and count of what runs.
 type row struct {
@@ -226,56 +158,31 @@ func objectRow(object storage.ObjectUse) row {
 	default:
 		users = fmt.Sprintf("used by %d installations", len(object.Users))
 	}
-	return row{icon: faint.Render("▪"), cells: [4]string{object.Kind + " " + object.Name, users}, styles: [4]lipgloss.Style{plain, faint}}
+	return row{icon: formatter.Faint.Render("▪"), cells: [4]string{object.Kind + " " + object.Name, users}, styles: [4]lipgloss.Style{formatter.Plain, formatter.Faint}}
 }
 
 // serviceRow is the line of a service: green once ready, red when its
 // containers stopped or are unhealthy, yellow on their way; its state is
 // said only when it is not ready.
 func serviceRow(service nemo.ServiceState) row {
-	icon, style, state, count := "◌", yellow, service.State, yellow
+	icon, style, state, count := "◌", formatter.Yellow, service.State, formatter.Yellow
 	switch {
 	case serviceReady(service):
-		icon, style, state, count = "✔", green, "", faint
+		icon, style, state, count = "✔", formatter.Green, "", formatter.Faint
 	case slices.Contains([]string{"exited", "dead", "unhealthy"}, service.State):
-		icon, style, count = "✖", red, red
+		icon, style, count = "✖", formatter.Red, formatter.Red
 	}
 	return row{
 		indent: 2,
 		icon:   style.Render(icon),
 		cells:  [4]string{service.Name, "", state, fmt.Sprintf("%d/%d", service.Running, service.Desired)},
-		styles: [4]lipgloss.Style{plain, plain, style, count},
+		styles: [4]lipgloss.Style{formatter.Plain, formatter.Plain, style, count},
 	}
 }
 
 // serviceReady reports whether all the tasks or containers of the service run.
 func serviceReady(service nemo.ServiceState) bool {
 	return service.Running >= service.Desired && (service.State == "running" || service.State == "healthy")
-}
-
-// lastAction is how the last action went: installed, upgrade failed…
-func lastAction(action, result string) string {
-	if result == cnab.StatusSucceeded {
-		return cmp.Or(past(action), action)
-	}
-	return action + " " + result
-}
-
-// ago is how long ago the time was, roughly.
-func ago(then, now time.Time) string {
-	elapsed := now.Sub(then)
-	switch {
-	case then.IsZero():
-		return ""
-	case elapsed < time.Minute:
-		return "just now"
-	case elapsed < time.Hour:
-		return fmt.Sprintf("%dm ago", int(elapsed.Minutes()))
-	case elapsed < 48*time.Hour:
-		return fmt.Sprintf("%dh ago", int(elapsed.Hours()))
-	default:
-		return fmt.Sprintf("%dd ago", int(elapsed.Hours()/24))
-	}
 }
 
 // logColors tell the services apart in the logs, as Compose does.
@@ -290,7 +197,7 @@ func logs(nemoCli command.Cli) *cobra.Command {
   nemo logs api --tail 100
   nemo logs database postgres -f`,
 		Args:              cobra.MaximumNArgs(2),
-		ValidArgsFunction: completeServices(nemoCli),
+		ValidArgsFunction: completion.Services(nemoCli),
 		RunE: func(cmd *cobra.Command, arguments []string) error {
 			var err error
 			if request.Stack, err = nemoCli.StackName(""); err != nil {

@@ -1,4 +1,4 @@
-package main
+package progress
 
 import (
 	"fmt"
@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/docker/cli/cli/streams"
 
+	"github.com/sntns/nemo/cli/command/formatter"
 	"github.com/sntns/nemo/pkg/progress"
 )
 
@@ -172,15 +173,10 @@ func plural(count int, name string) string {
 	return fmt.Sprintf("%d %ss", count, name)
 }
 
-// past is how an action reads once done.
-func past(action string) string {
-	return map[string]string{"install": "installed", "upgrade": "upgraded", "uninstall": "uninstalled"}[action]
-}
-
-// newRenderer returns the sink that shows the events on output, and the
+// NewRenderer returns the sink that shows the events on output, and the
 // function that ends it with the error of what it showed: a view redrawn in
 // place on a terminal, else a line for each change.
-func newRenderer(output *streams.Out, title string, all bool) (progress.Sink, func(error) error) {
+func NewRenderer(output *streams.Out, title string, all bool) (progress.Sink, func(error) error) {
 	if !output.IsTerminal() {
 		lines := &lines{output: output}
 		return lines, func(err error) error { return shown(err, &lines.mutex, &lines.views) }
@@ -194,11 +190,11 @@ func newRenderer(output *streams.Out, title string, all bool) (progress.Sink, fu
 	}
 }
 
-// shownError is an error the progress showed: main exits without printing
+// ShownError is an error the progress showed: main exits without printing
 // it again.
-type shownError struct{ error }
+type ShownError struct{ error }
 
-func (shown shownError) Unwrap() error { return shown.error }
+func (shown ShownError) Unwrap() error { return shown.error }
 
 // shown marks the error as shown when the progress showed an installation
 // failing: up and down stop at the first that fails, with its error.
@@ -206,7 +202,7 @@ func shown(err error, mutex *sync.Mutex, views *views) error {
 	mutex.Lock()
 	defer mutex.Unlock()
 	if err != nil && slices.ContainsFunc(views.ordered, func(view *installationView) bool { return view.state == progress.Error }) {
-		return shownError{err}
+		return ShownError{err}
 	}
 	return err
 }
@@ -243,7 +239,7 @@ func (lines *lines) Emit(event progress.Event) {
 	case event.Group == progress.Installation && event.State == progress.Working:
 		say("%s", event.Message)
 	case event.Group == progress.Installation && event.State == progress.Done:
-		say("%s in %s · %s", past(event.Message), elapsed(view), summary(view))
+		say("%s in %s · %s", formatter.Past(event.Message), elapsed(view), summary(view))
 	case event.Group == progress.Installation && event.State == progress.Error:
 		say("%s failed: %s", view.action, event.Message)
 	case event.Group == progress.Images && event.State == progress.Working && event.Current == 0:
@@ -311,15 +307,6 @@ func (live *live) stop() {
 	_, _ = io.WriteString(live.output, "\033[?25h")
 }
 
-var (
-	green  = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
-	red    = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
-	yellow = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
-	cyan   = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
-	faint  = lipgloss.NewStyle().Faint(true)
-	bold   = lipgloss.NewStyle().Bold(true)
-)
-
 var spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 
 // draw writes the frame over the previous one, each line wrapped to the
@@ -372,7 +359,7 @@ func (live *live) lines(width, height int) []string {
 	if live.ended || height <= 0 || len(lines) < height {
 		return lines
 	}
-	return window(wrapped(live.render(true)), 0, height-1)
+	return formatter.Window(wrapped(live.render(true)), 0, height-1)
 }
 
 // wrap cuts the line into lines of the width, the next ones indented as the
@@ -398,7 +385,7 @@ func wrap(line string, width int) []string {
 // all. Folded, the
 // services ready are left to their installation's count.
 func (live *live) render(folded bool) []string {
-	frame := []string{bold.Render(live.title) + faint.Render(" · "+live.tally()), ""}
+	frame := []string{formatter.Bold.Render(live.title) + formatter.Faint.Render(" · "+live.tally()), ""}
 	working := 0
 	for _, view := range live.views.ordered {
 		if view.kind == "" && view.state == progress.Working {
@@ -435,7 +422,7 @@ func (live *live) render(folded bool) []string {
 		if view.state == progress.Error {
 			for _, line := range view.output {
 				if !view.repeats(line) {
-					frame = append(frame, faint.Render("    "+line))
+					frame = append(frame, formatter.Faint.Render("    "+line))
 				}
 			}
 		}
@@ -487,7 +474,7 @@ type frameRow struct {
 
 // row says where the installation or the shared object stands.
 func (live *live) row(view *installationView) frameRow {
-	line := frameRow{name: view.name, action: view.action, nameStyle: plain, actionStyle: faint, detailStyle: faint, otherStyles: faint}
+	line := frameRow{name: view.name, action: view.action, nameStyle: formatter.Plain, actionStyle: formatter.Faint, detailStyle: formatter.Faint, otherStyles: formatter.Faint}
 	if view.kind != "" {
 		line.action = view.kind
 	}
@@ -497,22 +484,22 @@ func (live *live) row(view *installationView) frameRow {
 	}
 	switch view.state {
 	case progress.Pending:
-		line.icon, line.nameStyle, line.detail = faint.Render("·"), faint, waiting
+		line.icon, line.nameStyle, line.detail = formatter.Faint.Render("·"), formatter.Faint, waiting
 		if view.kind != "" {
 			line.detail = view.users
 		}
 	case progress.Done:
-		line.icon, line.detail = green.Render("✔"), summary(view)
+		line.icon, line.detail = formatter.Green.Render("✔"), summary(view)
 		if view.kind != "" {
 			line.detail = sharedText(view)
 		} else {
 			line.elapsed = elapsed(view).String()
 		}
 	case progress.Error:
-		line.icon, line.nameStyle, line.actionStyle, line.detailStyle = red.Render("✖"), bold, plain, red
+		line.icon, line.nameStyle, line.actionStyle, line.detailStyle = formatter.Red.Render("✖"), formatter.Bold, formatter.Plain, formatter.Red
 		line.detail = view.message
 	default:
-		line.icon, line.nameStyle, line.actionStyle, line.detailStyle = cyan.Render(spinnerFrames[live.frame%len(spinnerFrames)]), bold, plain, plain
+		line.icon, line.nameStyle, line.actionStyle, line.detailStyle = formatter.Cyan.Render(spinnerFrames[live.frame%len(spinnerFrames)]), formatter.Bold, formatter.Plain, formatter.Plain
 		if view.kind != "" {
 			line.detail = view.message
 		} else {
@@ -555,7 +542,7 @@ func inTrouble(task progress.Event) bool {
 func doing(view *installationView) (string, string) {
 	if view.images.State == progress.Working {
 		loaded := int(view.images.Current)
-		cells, colored := meter([]int{loaded, int(view.images.Total) - loaded}, []lipgloss.Style{green, faint})
+		cells, colored := meter([]int{loaded, int(view.images.Total) - loaded}, []lipgloss.Style{formatter.Green, formatter.Faint})
 		text := fmt.Sprintf("%d/%d images loaded", loaded, view.images.Total)
 		return cells + "  " + text, colored + "  " + text
 	}
@@ -580,7 +567,7 @@ func doing(view *installationView) (string, string) {
 		}
 	}
 	counts[4] = total - len(view.services)
-	cells, colored := meter(counts, []lipgloss.Style{green, cyan, yellow, red, faint})
+	cells, colored := meter(counts, []lipgloss.Style{formatter.Green, formatter.Cyan, formatter.Yellow, formatter.Red, formatter.Faint})
 	state := "services ready"
 	if view.action == "uninstall" {
 		state = "services removed"
@@ -658,20 +645,20 @@ func services(view *installationView, names []string, width int) []string {
 	var rendered []string
 	for _, name := range names {
 		task := view.tasks[name]
-		icon, style := "◌", yellow
+		icon, style := "◌", formatter.Yellow
 		switch {
 		case task.State == progress.Done:
-			icon, style = "✔", green
+			icon, style = "✔", formatter.Green
 		case task.State == progress.Error:
-			icon, style = "✖", red
+			icon, style = "✖", formatter.Red
 		case task.Message == "verifying" || task.Message == "checking health":
-			style = cyan
+			style = formatter.Cyan
 		}
 		tasks := ""
 		// A service being removed has no tasks to count.
 		if task.Total > 0 {
 			filled := int(min(task.Current, 8))
-			bar := style.Render(strings.Repeat("▰", filled)) + faint.Render(strings.Repeat("▱", max(0, int(min(task.Total, 8))-filled)))
+			bar := style.Render(strings.Repeat("▰", filled)) + formatter.Faint.Render(strings.Repeat("▱", max(0, int(min(task.Total, 8))-filled)))
 			tasks = bar + strings.Repeat(" ", max(0, 8-int(min(task.Total, 8)))) + fmt.Sprintf(" %-5s ", fmt.Sprintf("%d/%d", task.Current, task.Total))
 		}
 		rendered = append(rendered, fmt.Sprintf("    %s %-*s  %s%s", style.Render(icon), width, name, tasks, style.Render(task.Message)))
@@ -683,7 +670,7 @@ func services(view *installationView, names []string, width int) []string {
 func warnings(view *installationView) []string {
 	lines := make([]string, len(view.warnings))
 	for i, warning := range view.warnings {
-		lines[i] = yellow.Render("    ! " + warning)
+		lines[i] = formatter.Yellow.Render("    ! " + warning)
 	}
 	return lines
 }

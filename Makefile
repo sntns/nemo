@@ -3,7 +3,7 @@
 VERSION ?=
 GILL ?= gill:dev
 
-LDFLAGS := -s -w $(if $(VERSION),-X main.stamped=$(VERSION))
+LDFLAGS := -s -w $(if $(VERSION),-X github.com/sntns/nemo/cli/version.stamped=$(VERSION))
 
 .PHONY: all build install test integration lint gill gill-oci reference clean help
 
