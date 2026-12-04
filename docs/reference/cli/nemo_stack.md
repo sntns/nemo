@@ -8,6 +8,12 @@ Keep stacks: their manifests, in nemo's home, and the current one
   -h, --help   help for stack
 ```
 
+### Options inherited from parent commands
+
+```
+      --log-level string   Set the logging level (debug, info, warn, error) (default "warn")
+```
+
 ### SEE ALSO
 
 * [nemo](nemo.md)	 - Deploy CNAB bundles to Docker, with Compose or Swarm

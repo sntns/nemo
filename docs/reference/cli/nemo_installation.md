@@ -8,6 +8,12 @@ What nemo remembers of an installation, and the CNAB actions on one, without a m
   -h, --help   help for installation
 ```
 
+### Options inherited from parent commands
+
+```
+      --log-level string   Set the logging level (debug, info, warn, error) (default "warn")
+```
+
 ### SEE ALSO
 
 * [nemo](nemo.md)	 - Deploy CNAB bundles to Docker, with Compose or Swarm
