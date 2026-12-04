@@ -1,4 +1,4 @@
-package main
+package editor
 
 import (
 	"context"
@@ -36,7 +36,7 @@ func shopBundle(name, version string) cnab.BundleReference {
 	}}}
 }
 
-func shopEditor(edited stack.Stack, mode editMode, taken bool) *editor {
+func shopEditor(edited stack.Stack, mode Mode, taken bool) *editor {
 	e := newEditor(context.Background(), edited, mode, func(string) bool { return taken })
 	e.tags = func(context.Context, cnab.OCIReference) ([]string, error) {
 		return []string{"1.0.0", "1.1.0", "latest"}, nil
@@ -98,7 +98,7 @@ func drain(e *editor, cmd tea.Cmd) {
 
 func TestEditor_createFromARegistry(t *testing.T) {
 	t.Parallel()
-	e := shopEditor(stack.Stack{Name: "shop"}, modeCreate, false)
+	e := shopEditor(stack.Stack{Name: "shop"}, ModeCreate, false)
 	drain(e, e.Init())
 	assert.Equal(t, screenSource, e.screen().kind, "the name was given")
 
@@ -139,7 +139,7 @@ func TestEditor_importOpensTheReview(t *testing.T) {
 		Credentials:   []valuesource.Strategy{{Name: "token", Source: valuesource.Source{Key: "env", Value: "TOKEN"}}},
 		Installations: []storage.InstallationSpec{{Name: "web", Stack: "shop", Bundle: storage.BundleReference{Version: "1.1.0"}}},
 	}
-	e := shopEditor(imported, modeImport, false)
+	e := shopEditor(imported, ModeImport, false)
 	drain(e, e.Init())
 	require.Equal(t, screenReview, e.screen().kind)
 	assert.Equal(t, []string{"region is required"}, e.problems(stepParameters), "the manifest misses it")
@@ -156,7 +156,7 @@ func TestEditor_importOpensTheReview(t *testing.T) {
 
 func TestEditor_aNameTaken(t *testing.T) {
 	t.Parallel()
-	e := shopEditor(stack.Stack{Name: "shop"}, modeCreate, true)
+	e := shopEditor(stack.Stack{Name: "shop"}, ModeCreate, true)
 	require.Equal(t, screenName, e.screen().kind, "the name given is taken: it is asked")
 	press(e, "enter")
 	assert.Equal(t, "shop exists: nemo stack edit shop changes it", e.problem)
@@ -171,7 +171,7 @@ func TestEditor_paste(t *testing.T) {
 		Parameters:    map[string]string{"region": "eu5"},
 		Installations: []storage.InstallationSpec{{Name: "web", Stack: "shop", Bundle: storage.BundleReference{Version: "1.1.0"}}},
 	}
-	e := shopEditor(imported, modeImport, false)
+	e := shopEditor(imported, ModeImport, false)
 	drain(e, e.Init())
 	press(e, "enter")
 	require.Equal(t, screenCredential, e.screen().kind, "the credential is missing")
@@ -184,7 +184,7 @@ func TestEditor_paste(t *testing.T) {
 
 func TestEditor_quitAsks(t *testing.T) {
 	t.Parallel()
-	e := shopEditor(stack.Stack{Name: "shop"}, modeCreate, false)
+	e := shopEditor(stack.Stack{Name: "shop"}, ModeCreate, false)
 	press(e, "esc")
 	assert.True(t, e.quitting)
 	press(e, "n")
@@ -206,7 +206,7 @@ func TestEditor_targetDocker(t *testing.T) {
 		Credentials:   []valuesource.Strategy{{Name: "token", Source: valuesource.Source{Key: "env", Value: "TOKEN"}}},
 		Installations: []storage.InstallationSpec{{Name: "web", Stack: "shop", Bundle: storage.BundleReference{Version: "1.1.0"}}},
 	}
-	e := shopEditor(imported, modeEdit, true)
+	e := shopEditor(imported, ModeEdit, true)
 	drain(e, e.Init())
 	e.at, e.reviewed = screen{kind: screenDocker, step: stepTarget}, true
 	e.enter()
@@ -237,7 +237,7 @@ func TestEditor_reviewFitsTheTerminal(t *testing.T) {
 		imported.Installations = append(imported.Installations, storage.InstallationSpec{Name: name, Stack: "shop", Bundle: storage.BundleReference{Version: "1.1.0"}})
 	}
 	imported.Credentials = []valuesource.Strategy{{Name: "token", Source: valuesource.Source{Key: "env", Value: "TOKEN"}}}
-	e := shopEditor(imported, modeEdit, true)
+	e := shopEditor(imported, ModeEdit, true)
 	drain(e, e.Init())
 	e.Update(tea.WindowSizeMsg{Width: 80, Height: 14})
 	require.Equal(t, screenReview, e.screen().kind)
@@ -265,7 +265,7 @@ func TestEditor_reviewShowsTheInstallationsValues(t *testing.T) {
 			Credentials: []valuesource.Strategy{{Name: "token", Source: valuesource.Source{Key: "value", Value: "secret"}}},
 		}},
 	}
-	e := shopEditor(imported, modeEdit, true)
+	e := shopEditor(imported, ModeEdit, true)
 	drain(e, e.Init())
 	lines := e.reviewLines()
 	index := slices.IndexFunc(lines, func(line reviewLine) bool { return line.label == "web" })
