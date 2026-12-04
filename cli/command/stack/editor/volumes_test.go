@@ -1,4 +1,4 @@
-package main
+package editor
 
 import (
 	"testing"
@@ -53,7 +53,7 @@ func TestEditor_volumeType(t *testing.T) {
 		Credentials:   []valuesource.Strategy{{Name: "token", Source: valuesource.Source{Key: "env", Value: "TOKEN"}}},
 		Installations: []storage.InstallationSpec{{Name: "web", Stack: "shop", Bundle: storage.BundleReference{Version: "1.1.0"}}},
 	}
-	e := shopEditor(imported, modeEdit, true)
+	e := shopEditor(imported, ModeEdit, true)
 	drain(e, e.Init())
 	e.at, e.reviewed = screen{kind: screenVolume, step: stepTarget, name: "data"}, true
 	e.enter()

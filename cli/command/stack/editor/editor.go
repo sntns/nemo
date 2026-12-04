@@ -1,4 +1,4 @@
-package main
+package editor
 
 import (
 	"cmp"
@@ -21,6 +21,7 @@ import (
 	"github.com/cnabio/cnab-go/valuesource"
 	"github.com/docker/cli/opts"
 
+	"github.com/sntns/nemo/cli/command"
 	"github.com/sntns/nemo/cli/command/formatter"
 	"github.com/sntns/nemo/pkg/bundle"
 	"github.com/sntns/nemo/pkg/cnab"
@@ -31,14 +32,14 @@ import (
 	"github.com/sntns/nemo/pkg/target"
 )
 
-// editMode is what the editor was opened for: it decides where it starts,
+// Mode is what the editor was opened for: it decides where it starts,
 // and whether the stack's name is asked and may be taken.
-type editMode int
+type Mode int
 
 const (
-	modeCreate editMode = iota
-	modeEdit
-	modeImport
+	ModeCreate Mode = iota
+	ModeEdit
+	ModeImport
 )
 
 // step is a group of screens, shown left to right at the top.
@@ -109,7 +110,7 @@ var dockerKinds = []string{dockerEnvironment, dockerHost, dockerContext}
 // in steps, then a review of the whole stack that saves it.
 type editor struct {
 	ctx   context.Context
-	mode  editMode
+	mode  Mode
 	stack stack.Stack
 	// taken tells whether a stack of that name exists already.
 	taken   func(name string) bool
@@ -149,10 +150,10 @@ type editor struct {
 	tags func(ctx context.Context, repository cnab.OCIReference) ([]string, error)
 }
 
-func newEditor(ctx context.Context, edited stack.Stack, mode editMode, taken func(string) bool) *editor {
+func newEditor(ctx context.Context, edited stack.Stack, mode Mode, taken func(string) bool) *editor {
 	e := &editor{
 		ctx: ctx, mode: mode, stack: edited, taken: taken,
-		askName: mode != modeEdit && (edited.Name == "" || taken(edited.Name)),
+		askName: mode != ModeEdit && (edited.Name == "" || taken(edited.Name)),
 		found:   map[string]cnab.ExtendedBundle{}, chosen: map[string]bool{}, bundles: map[string]cnab.ExtendedBundle{},
 		kinds: map[screen]string{}, visited: map[step]bool{}, loading: map[string]string{},
 		input: textinput.New(), spin: spinner.New(spinner.WithSpinner(spinner.Dot)), width: 80, height: 24,
@@ -190,7 +191,7 @@ func newEditor(ctx context.Context, edited stack.Stack, mode editMode, taken fun
 	for _, strategy := range edited.Credentials {
 		e.kinds[credentialScreen(strategy.Name)] = strategy.Source.Key
 	}
-	if mode != modeCreate {
+	if mode != ModeCreate {
 		for _, s := range []step{stepName, stepBundles, stepTarget, stepParameters, stepCredentials} {
 			e.visited[s] = true
 		}
@@ -406,7 +407,7 @@ func (e *editor) nameProblem(name string) error {
 	switch {
 	case !projectName.MatchString(name):
 		return errors.New("the name: lowercase letters, digits, dashes and underscores")
-	case e.mode != modeEdit && e.taken(name):
+	case e.mode != ModeEdit && e.taken(name):
 		return fmt.Errorf("%s exists: nemo stack edit %s changes it", name, name)
 	}
 	return nil
@@ -1151,7 +1152,7 @@ func (e *editor) reviewLines() []reviewLine {
 			lines = append(lines, opening(reviewLine{label: name, value: value, indent: true, problem: missing}, screenCredential, name))
 		}
 	}
-	verb := map[editMode]string{modeCreate: "Create", modeEdit: "Save", modeImport: "Import"}[e.mode]
+	verb := map[Mode]string{ModeCreate: "Create", ModeEdit: "Save", ModeImport: "Import"}[e.mode]
 	return append(lines, reviewLine{label: verb + " " + cmp.Or(e.stack.Name, "the stack"), save: true})
 }
 
@@ -1455,14 +1456,14 @@ func (e *editor) help(screen screen) string {
 	return "enter next" + back
 }
 
-// editStack runs the editor on the stack, and returns it as the editor left
+// Run runs the editor on the stack, on the streams,, and returns it as the editor left
 // it, and whether it was saved there.
-func editStack(ctx context.Context, store *stack.Store, edited stack.Stack, mode editMode) (stack.Stack, bool, error) {
+func Run(ctx context.Context, streams command.Streams, store *stack.Store, edited stack.Stack, mode Mode) (stack.Stack, bool, error) {
 	taken := func(name string) bool {
 		_, err := store.Path(name)
 		return err == nil
 	}
-	final, err := tea.NewProgram(newEditor(ctx, edited, mode, taken), tea.WithContext(ctx)).Run()
+	final, err := tea.NewProgram(newEditor(ctx, edited, mode, taken), tea.WithContext(ctx), tea.WithInput(streams.In()), tea.WithOutput(streams.Out())).Run()
 	if err != nil {
 		return edited, false, err
 	}

@@ -1,55 +1,61 @@
-package main
+package stack
 
 import (
 	"cmp"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/spf13/cobra"
 
 	"github.com/sntns/nemo/cli/command"
-	"github.com/sntns/nemo/cli/command/completion"
 	"github.com/sntns/nemo/cli/command/formatter"
 	"github.com/sntns/nemo/pkg/cnab"
 	"github.com/sntns/nemo/pkg/nemo"
 	"github.com/sntns/nemo/pkg/storage"
 )
 
-func status(nemoCli command.Cli) *cobra.Command {
-	var all bool
+type statusOptions struct {
+	all bool
+}
+
+// NewStatusCommand returns the command that shows where a stack stands.
+func NewStatusCommand(nemoCli command.Cli) *cobra.Command {
+	var opts statusOptions
 	cmd := &cobra.Command{
 		Use:     "status",
 		Short:   "Show where a stack stands: its installations, and the services they run",
 		Example: "  nemo status                   # the current stack\n  nemo status --stack demo --all",
 		Args:    cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, arguments []string) error {
-			stack, err := nemoCli.StackName("")
-			if err != nil {
-				return err
-			}
-			api, err := nemoCli.API(nemo.Options{})
-			if err != nil {
-				return err
-			}
-			current, err := api.Status(cmd.Context(), stack)
-			if err != nil {
-				return err
-			}
-			if asJSON, _ := cmd.Flags().GetBool("json"); asJSON {
-				return formatter.Render(cmd, current, nil)
-			}
-			_, err = lipgloss.Fprint(cmd.OutOrStdout(), statusText(current, all, time.Now()))
-			return err
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runStatus(cmd, nemoCli, opts)
 		},
 	}
-	cmd.Flags().BoolVarP(&all, "all", "a", false, "show the services of every installation, not only of those not ready")
+	cmd.Flags().BoolVarP(&opts.all, "all", "a", false, "show the services of every installation, not only of those not ready")
 	cmd.Flags().Bool("json", false, "print the status as JSON on stdout")
 	return cmd
+}
+
+func runStatus(cmd *cobra.Command, nemoCli command.Cli, opts statusOptions) error {
+	stack, err := nemoCli.StackName("")
+	if err != nil {
+		return err
+	}
+	api, err := nemoCli.API(nemo.Options{})
+	if err != nil {
+		return err
+	}
+	current, err := api.Status(cmd.Context(), stack)
+	if err != nil {
+		return err
+	}
+	if asJSON, _ := cmd.Flags().GetBool("json"); asJSON {
+		return formatter.Render(cmd, current, nil)
+	}
+	_, err = lipgloss.Fprint(nemoCli.Out(), statusText(current, opts.all, time.Now()))
+	return err
 }
 
 // statusText is a line for each installation, its services below when it
@@ -183,66 +189,4 @@ func serviceRow(service nemo.ServiceState) row {
 // serviceReady reports whether all the tasks or containers of the service run.
 func serviceReady(service nemo.ServiceState) bool {
 	return service.Running >= service.Desired && (service.State == "running" || service.State == "healthy")
-}
-
-// logColors tell the services apart in the logs, as Compose does.
-var logColors = []string{"6", "3", "2", "5", "4", "14", "11", "10", "13", "12"}
-
-func logs(nemoCli command.Cli) *cobra.Command {
-	request := nemo.LogsRequest{}
-	cmd := &cobra.Command{
-		Use:   "logs [INSTALLATION [SERVICE]]",
-		Short: "Print the logs of the services of a stack, of one installation, or of one service",
-		Example: `  nemo logs -f
-  nemo logs api --tail 100
-  nemo logs database postgres -f`,
-		Args:              cobra.MaximumNArgs(2),
-		ValidArgsFunction: completion.Services(nemoCli),
-		RunE: func(cmd *cobra.Command, arguments []string) error {
-			var err error
-			if request.Stack, err = nemoCli.StackName(""); err != nil {
-				return err
-			}
-			if len(arguments) > 0 {
-				request.Installation = arguments[0]
-			}
-			if len(arguments) > 1 {
-				request.Service = arguments[1]
-			}
-			api, err := nemoCli.API(nemo.Options{})
-			if err != nil {
-				return err
-			}
-			// The services are read first, to give each its color and to line up the logs.
-			current, err := api.Status(cmd.Context(), request.Stack)
-			if err != nil {
-				return err
-			}
-			prefixes := map[string]string{}
-			width := 0
-			for _, installation := range current.Installations {
-				for _, service := range installation.Services {
-					if cmp.Or(request.Installation, installation.Name) == installation.Name && cmp.Or(request.Service, service.Name) == service.Name {
-						width = max(width, len(service.Name))
-						prefixes[service.Name] = ""
-					}
-				}
-			}
-			for i, service := range slices.Sorted(maps.Keys(prefixes)) {
-				style := lipgloss.NewStyle().Foreground(lipgloss.Color(logColors[i%len(logColors)]))
-				prefixes[service] = style.Render(fmt.Sprintf("%-*s |", width, service))
-			}
-			var mutex sync.Mutex
-			output := cmd.OutOrStdout()
-			request.Line = func(service, line string) {
-				mutex.Lock()
-				defer mutex.Unlock()
-				_, _ = lipgloss.Fprintln(output, cmp.Or(prefixes[service], service+" |"), line)
-			}
-			return api.Logs(cmd.Context(), request)
-		},
-	}
-	cmd.Flags().BoolVarP(&request.Follow, "follow", "f", false, "follow the logs, until interrupted")
-	cmd.Flags().StringVarP(&request.Tail, "tail", "n", "all", "how many lines of each service to start with: a number, or all")
-	return cmd
 }
