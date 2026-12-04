@@ -12,6 +12,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sntns/nemo/cli/command"
+	"github.com/sntns/nemo/cli/command/completion"
+	"github.com/sntns/nemo/cli/command/formatter"
 	"github.com/sntns/nemo/pkg/nemo"
 )
 
@@ -23,7 +25,7 @@ func installationRead(nemoCli command.Cli, use, short string, arguments cobra.Po
 		Use:               use,
 		Short:             short,
 		Args:              arguments,
-		ValidArgsFunction: completeInstallations(nemoCli),
+		ValidArgsFunction: completion.Installations(nemoCli),
 		RunE: func(cmd *cobra.Command, arguments []string) error {
 			stack, err := nemoCli.StackName("")
 			if err != nil {
@@ -38,7 +40,7 @@ func installationRead(nemoCli command.Cli, use, short string, arguments cobra.Po
 				return err
 			}
 			if asJSON, _ := cmd.Flags().GetBool("json"); asJSON {
-				return render(cmd, record, nil)
+				return formatter.Render(cmd, record, nil)
 			}
 			table := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 3, ' ', 0)
 			text(table)
@@ -58,7 +60,7 @@ func installationList(nemoCli command.Cli) *cobra.Command {
 				now := time.Now()
 				for _, installation := range installations {
 					fmt.Fprintf(output, "%s\t%s\t%s\t%s\n", installation.Name, installation.Status.BundleVersion,
-						lastAction(installation.Status.Action, installation.Status.ResultStatus), ago(installation.Status.Modified, now))
+						formatter.LastAction(installation.Status.Action, installation.Status.ResultStatus), formatter.Ago(installation.Status.Modified, now))
 				}
 			}, err
 		})
@@ -74,7 +76,7 @@ func installationShow(nemoCli command.Cli) *cobra.Command {
 				fmt.Fprintf(output, "Stack:\t%s\n", installation.Stack)
 				fmt.Fprintf(output, "Bundle:\t%s %s\n", cmp.Or(status.BundleReference, installation.Bundle.File, installation.Bundle.Repository), status.BundleVersion)
 				fmt.Fprintf(output, "Target:\t%s %s\n", installation.Target.Orchestrator, cmp.Or(installation.Target.Host, installation.Target.Context))
-				fmt.Fprintf(output, "State:\t%s %s\n", lastAction(status.Action, status.ResultStatus), ago(status.Modified, time.Now()))
+				fmt.Fprintf(output, "State:\t%s %s\n", formatter.LastAction(status.Action, status.ResultStatus), formatter.Ago(status.Modified, time.Now()))
 				if len(installation.Parameters) > 0 {
 					fmt.Fprintln(output, "Parameters:")
 					for _, name := range slices.Sorted(maps.Keys(installation.Parameters)) {

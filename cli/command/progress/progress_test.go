@@ -1,4 +1,4 @@
-package main
+package progress
 
 import (
 	"bytes"
@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 
+	"github.com/sntns/nemo/cli/command/formatter"
 	"github.com/sntns/nemo/pkg/progress"
 )
 
@@ -88,7 +89,7 @@ func TestLive(t *testing.T) {
 
 func TestWrap(t *testing.T) {
 	t.Parallel()
-	line := faint.Render("    error: service web: Bind for 0.0.0.0:8080 failed: port is already allocated")
+	line := formatter.Faint.Render("    error: service web: Bind for 0.0.0.0:8080 failed: port is already allocated")
 	var plain []string
 	for _, part := range wrap(line, 40) {
 		plain = append(plain, ansi.Strip(part))
@@ -123,7 +124,7 @@ func TestShown(t *testing.T) {
 	assert.Equal(t, failed, shown(failed, &before.mutex, &before.views), "an error the progress did not show is printed")
 	after := &lines{output: io.Discard}
 	upEvents(after)
-	assert.ErrorAs(t, shown(failed, &after.mutex, &after.views), new(shownError), "a failure the progress showed is not printed again")
+	assert.ErrorAs(t, shown(failed, &after.mutex, &after.views), new(ShownError), "a failure the progress showed is not printed again")
 	assert.NoError(t, shown(nil, &after.mutex, &after.views))
 }
 
@@ -230,8 +231,8 @@ func TestLive_compact(t *testing.T) {
     ◌ mongo  ▱        0/1   restarting: task: non-zero exit (1)
 ⠋ traefik  install    ▰           0/1 services ready  D`, frame, "one line each, but the service in trouble")
 	raw := compact.render(false)
-	assert.Contains(t, raw[2], green.Render("▰")+yellow.Render("▰"), "a square a service, the color of its line: nats ready, mongo on its way")
-	assert.Contains(t, raw[4], cyan.Render("▰"), "gateway verified")
+	assert.Contains(t, raw[2], formatter.Green.Render("▰")+formatter.Yellow.Render("▰"), "a square a service, the color of its line: nats ready, mongo on its way")
+	assert.Contains(t, raw[4], formatter.Cyan.Render("▰"), "gateway verified")
 
 	full := &live{title: "demo", all: true}
 	events(full)
@@ -249,7 +250,7 @@ func TestLive_compact(t *testing.T) {
 // them, one at least for any state; those not there yet are empty.
 func TestMeter(t *testing.T) {
 	t.Parallel()
-	styles := []lipgloss.Style{green, cyan, yellow, red, faint}
+	styles := []lipgloss.Style{formatter.Green, formatter.Cyan, formatter.Yellow, formatter.Red, formatter.Faint}
 	text, _ := meter([]int{2, 1, 1, 0, 1}, styles)
 	assert.Equal(t, "▰▰▰▰▱     ", text, "five services, five squares")
 	text, _ = meter([]int{20, 0, 11, 1, 0}, styles)

@@ -12,23 +12,12 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sntns/nemo/cli/command"
+	"github.com/sntns/nemo/cli/command/completion"
+	"github.com/sntns/nemo/opts"
 	"github.com/sntns/nemo/pkg/credentials"
 	"github.com/sntns/nemo/pkg/stack"
 	"github.com/sntns/nemo/pkg/storage/file"
 )
-
-// completeStacks completes the first argument with the names of the stacks
-// nemo keeps.
-func completeStacks(nemoCli command.Cli) cobra.CompletionFunc {
-	return func(_ *cobra.Command, arguments []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
-		store, err := nemoCli.StackStore()
-		if len(arguments) > 0 || err != nil {
-			return nil, cobra.ShellCompDirectiveNoFileComp
-		}
-		names, _ := store.List()
-		return names, cobra.ShellCompDirectiveNoFileComp
-	}
-}
 
 // optional is the argument given, or nothing.
 func optional(arguments []string) string {
@@ -100,7 +89,7 @@ marked, and can be completed before the stack is kept. --yes keeps it as it is.`
 func stackUse(nemoCli command.Cli) *cobra.Command {
 	return &cobra.Command{
 		Use:               "use NAME",
-		ValidArgsFunction: completeStacks(nemoCli),
+		ValidArgsFunction: completion.Stacks(nemoCli),
 		Short:             "Make a stack the current one, which up and down act on",
 		Args:              cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, arguments []string) error {
@@ -144,7 +133,7 @@ func stackInspect(nemoCli command.Cli) *cobra.Command {
 	var format string
 	cmd := &cobra.Command{
 		Use:               "inspect [NAME]",
-		ValidArgsFunction: completeStacks(nemoCli),
+		ValidArgsFunction: completion.Stacks(nemoCli),
 		Short:             "Print the manifest of a stack, the current one by default",
 		Args:              cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, arguments []string) error {
@@ -183,7 +172,7 @@ func stackSet(nemoCli command.Cli) *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:               "set [NAME]",
-		ValidArgsFunction: completeStacks(nemoCli),
+		ValidArgsFunction: completion.Stacks(nemoCli),
 		Short:             "Change a stack, the current one by default",
 		Example:           `  nemo stack set --remote "oci:$PWD/build/bundles/{{ .Component }}.oci" --param region=eu6 --credential token=env:TOKEN`,
 		Args:              cobra.MaximumNArgs(1),
@@ -195,7 +184,7 @@ func stackSet(nemoCli command.Cli) *cobra.Command {
 			if remote != "" {
 				changed.Remote = remote
 			}
-			values, err := pairs("--param", parameters)
+			values, err := opts.KeyValues("--param", parameters)
 			if err != nil {
 				return err
 			}
@@ -205,7 +194,7 @@ func stackSet(nemoCli command.Cli) *cobra.Command {
 			for name, value := range values {
 				changed.Parameters[name] = value
 			}
-			sources, err := pairs("--credential", credentialFlags)
+			sources, err := opts.KeyValues("--credential", credentialFlags)
 			if err != nil {
 				return err
 			}
@@ -237,7 +226,7 @@ func stackSet(nemoCli command.Cli) *cobra.Command {
 func stackRemove(nemoCli command.Cli) *cobra.Command {
 	return &cobra.Command{
 		Use:               "remove NAME",
-		ValidArgsFunction: completeStacks(nemoCli),
+		ValidArgsFunction: completion.Stacks(nemoCli),
 		Short:             "Forget a stack, its manifest and its installations' records, once nothing of it is installed",
 		Args:              cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, arguments []string) error {
