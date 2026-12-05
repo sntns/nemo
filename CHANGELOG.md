@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.19.0](https://github.com/sntns/nemo/compare/v0.18.2...v0.19.0) (2026-12-05)
+
+
+### Features
+
+* take --home, --stack, --debug and --log-level on every command ([be6b656](https://github.com/sntns/nemo/commit/be6b656e6fe81405dc3aa98b78c902bb9b1ce5bf))
+
+
+### Bug Fixes
+
+* stop printing a failure for each registry existence check ([0a0b166](https://github.com/sntns/nemo/commit/0a0b166f2c5f65f89d6557e3410d530e5acd67a2))
+
 ## [0.18.2](https://github.com/sntns/nemo/compare/v0.18.1...v0.18.2) (2026-11-30)
 
 
