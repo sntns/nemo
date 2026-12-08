@@ -9,16 +9,16 @@ nemo stack use NAME [flags]
 ### Options
 
 ```
-  -h, --help   help for use
+  -h, --help[=true|false]   help for use
 ```
 
 ### Options inherited from parent commands
 
 ```
-  -D, --debug              enable debug mode
-      --home string        where nemo keeps its files (default: NEMO_HOME, else ~/.nemo)
-  -l, --log-level string   set the logging level ("debug", "info", "warn", "error", "fatal") (default "warn")
-      --stack string       name of the stack (default: the current one, set with "nemo stack use")
+  -D, --debug[=true|false]   enable debug mode
+      --home string          where nemo keeps its files (default: NEMO_HOME, else ~/.nemo)
+  -l, --log-level string     set the logging level ("debug", "info", "warn", "error", "fatal") (default "warn")
+      --stack string         name of the stack (default: the current one, set with "nemo stack use")
 ```
 
 ### SEE ALSO

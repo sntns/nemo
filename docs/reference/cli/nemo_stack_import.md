@@ -22,20 +22,20 @@ nemo stack import FILE [flags]
 ### Options
 
 ```
-      --format string   format to keep it in, yaml or json (default: the file's)
-  -h, --help            help for import
-      --name string     name of the stack, over the manifest's
-      --remote string   where the bundles given by version are, over the manifest's: where they were built or pushed
-  -y, --yes             keep the manifest as it is, without the editor
+      --format string       format to keep it in, yaml or json (default: the file's)
+  -h, --help[=true|false]   help for import
+      --name string         name of the stack, over the manifest's
+      --remote string       where the bundles given by version are, over the manifest's: where they were built or pushed
+  -y, --yes[=true|false]    keep the manifest as it is, without the editor
 ```
 
 ### Options inherited from parent commands
 
 ```
-  -D, --debug              enable debug mode
-      --home string        where nemo keeps its files (default: NEMO_HOME, else ~/.nemo)
-  -l, --log-level string   set the logging level ("debug", "info", "warn", "error", "fatal") (default "warn")
-      --stack string       name of the stack (default: the current one, set with "nemo stack use")
+  -D, --debug[=true|false]   enable debug mode
+      --home string          where nemo keeps its files (default: NEMO_HOME, else ~/.nemo)
+  -l, --log-level string     set the logging level ("debug", "info", "warn", "error", "fatal") (default "warn")
+      --stack string         name of the stack (default: the current one, set with "nemo stack use")
 ```
 
 ### SEE ALSO

@@ -16,7 +16,7 @@ nemo stack set [NAME] [flags]
 
 ```
       --credential stringArray   credential of the stack, NAME=KEY:VALUE with KEY a CNAB source, path, env, command or value (repeatable)
-  -h, --help                     help for set
+  -h, --help[=true|false]        help for set
       --param stringArray        parameter of the stack, NAME=VALUE (repeatable)
       --remote string            where the bundles given by version are: docker://…/{{ .Component }}:{{ .Version }} or oci:…/{{ .Component }}.oci
 ```
@@ -24,10 +24,10 @@ nemo stack set [NAME] [flags]
 ### Options inherited from parent commands
 
 ```
-  -D, --debug              enable debug mode
-      --home string        where nemo keeps its files (default: NEMO_HOME, else ~/.nemo)
-  -l, --log-level string   set the logging level ("debug", "info", "warn", "error", "fatal") (default "warn")
-      --stack string       name of the stack (default: the current one, set with "nemo stack use")
+  -D, --debug[=true|false]   enable debug mode
+      --home string          where nemo keeps its files (default: NEMO_HOME, else ~/.nemo)
+  -l, --log-level string     set the logging level ("debug", "info", "warn", "error", "fatal") (default "warn")
+      --stack string         name of the stack (default: the current one, set with "nemo stack use")
 ```
 
 ### SEE ALSO
