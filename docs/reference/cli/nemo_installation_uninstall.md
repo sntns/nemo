@@ -19,11 +19,11 @@ nemo installation uninstall [INSTALLATION] [flags]
       --credential stringArray        credential source, NAME=KEY:VALUE with KEY a CNAB source, path, env, command or value, over the installation's (repeatable)
       --driver string                 where the invocation image runs: docker, on the target; or kubernetes, as a Job in a cluster that reaches the target over tcp:// (default: the installation's, else docker)
   -f, --file string                   the bundle: a bundle.json, or where it was pushed, docker://REFERENCE or oci:PATH (default: the installation's)
-      --force                         write a stack another tool manages, Terraform: its next run undoes it
-  -h, --help                          help for uninstall
+      --force[=true|false]            write a stack another tool manages, Terraform: its next run undoes it
+  -h, --help[=true|false]             help for uninstall
       --host string                   address of the target's Docker: unix://, tcp:// or ssh://user@host (default: the installation's, else the environment's)
       --images string                 how the images reach the target: registry, which the target pulls from, or load, into its daemon with no registry (default: the installation's, else registry)
-      --json                          print the record of the run as JSON on stdout
+      --json[=true|false]             print the record of the run as JSON on stdout
       --kubeconfig string             kubeconfig of the cluster, with --driver kubernetes (default: KUBECONFIG, ~/.kube/config, else the cluster nemo runs in)
       --kubernetes-namespace string   namespace of the Job, with --driver kubernetes
       --orchestrator string           how the installer deploys the bundle on the target: compose or swarm (default: the installation's)
@@ -34,10 +34,10 @@ nemo installation uninstall [INSTALLATION] [flags]
 ### Options inherited from parent commands
 
 ```
-  -D, --debug              enable debug mode
-      --home string        where nemo keeps its files (default: NEMO_HOME, else ~/.nemo)
-  -l, --log-level string   set the logging level ("debug", "info", "warn", "error", "fatal") (default "warn")
-      --stack string       name of the stack (default: the current one, set with "nemo stack use")
+  -D, --debug[=true|false]   enable debug mode
+      --home string          where nemo keeps its files (default: NEMO_HOME, else ~/.nemo)
+  -l, --log-level string     set the logging level ("debug", "info", "warn", "error", "fatal") (default "warn")
+      --stack string         name of the stack (default: the current one, set with "nemo stack use")
 ```
 
 ### SEE ALSO

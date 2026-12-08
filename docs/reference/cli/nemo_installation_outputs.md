@@ -9,17 +9,17 @@ nemo installation outputs INSTALLATION [OUTPUT] [flags]
 ### Options
 
 ```
-  -h, --help   help for outputs
-      --json   print it as JSON on stdout
+  -h, --help[=true|false]   help for outputs
+      --json[=true|false]   print it as JSON on stdout
 ```
 
 ### Options inherited from parent commands
 
 ```
-  -D, --debug              enable debug mode
-      --home string        where nemo keeps its files (default: NEMO_HOME, else ~/.nemo)
-  -l, --log-level string   set the logging level ("debug", "info", "warn", "error", "fatal") (default "warn")
-      --stack string       name of the stack (default: the current one, set with "nemo stack use")
+  -D, --debug[=true|false]   enable debug mode
+      --home string          where nemo keeps its files (default: NEMO_HOME, else ~/.nemo)
+  -l, --log-level string     set the logging level ("debug", "info", "warn", "error", "fatal") (default "warn")
+      --stack string         name of the stack (default: the current one, set with "nemo stack use")
 ```
 
 ### SEE ALSO
