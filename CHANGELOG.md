@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.20.0](https://github.com/sntns/nemo/compare/v0.19.0...v0.20.0) (2026-12-14)
+
+
+### Features
+
+* **stack:** read an installation's override from a file ([5492e55](https://github.com/sntns/nemo/commit/5492e554126dc676f310f45417562dbfe0a4ae42))
+
+
+### Bug Fixes
+
+* **deps:** build with Go 1.26.12 and golang.org/x/net 0.64.0 ([98cc01c](https://github.com/sntns/nemo/commit/98cc01c9254230956f89df0231e690b68fe54297))
+* **docker:** keep an image whose digest is kept in one of its repositories ([14efff4](https://github.com/sntns/nemo/commit/14efff49dada13f7dd8a180ffef09e1e806b86f4))
+* **storage:** accept the records image another nemo imports at the same time ([365328b](https://github.com/sntns/nemo/commit/365328b17884c3dfc3bda72835263ed7d739e001))
+
 ## [0.19.0](https://github.com/sntns/nemo/compare/v0.18.2...v0.19.0) (2026-12-05)
 
 
