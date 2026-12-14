@@ -126,7 +126,7 @@ The bundles to install. Their order does not matter: nemo orders them by their d
 | `bundle.file` | A `bundle.json` file, instead of `repository` and `version`. |
 | `parameters` | Parameters for this installation, over the stack's. |
 | `credentials` | Credentials for this installation, over the stack's. Same shape as the stack's. |
-| `override` | A compose document, as YAML text, that gill fuses into the bundle's, last: what this stack changes of the bundle. See [overrides](../guides/stacks.md#overrides). |
+| `override` | A compose document that gill fuses into the bundle's, last: what this stack changes of the bundle. As YAML text, or `{ file: PATH }`, a file relative to the manifest. See [overrides](../guides/stacks.md#overrides). |
 | `external.outputs` | The installation is provided outside the stack, such as a managed database: nemo deploys nothing for it, and gives the bundles that require it these outputs, by name, read as credentials are: `{ env: VAR }`, `{ path: FILE }`, `{ command: CMD }`, `{ value: TEXT }`. It has no `bundle`, `parameters`, `credentials` or `override`. See [external installations](../guides/stacks.md#external-installations). |
 
 ## JSON
