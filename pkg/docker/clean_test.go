@@ -40,6 +40,19 @@ func TestAnImageKeptByOneDigestKeepsAllItsReferences(t *testing.T) {
 	assert.Empty(t, stale, "the short and the full names of a repository are one")
 }
 
+func TestAnImageKeptInOneRepositoryKeepsItsReferencesThere(t *testing.T) {
+	images := []image.Summary{{
+		RepoDigests: []string{"localhost:5000/ci/data@" + digestNew},
+		RepoTags:    []string{"localhost:5000/ci/control:1", "localhost:5000/ci/data:1"},
+	}}
+	stale, err := staleReferences(images, installer.Cleaning{
+		Repositories: []string{"localhost:5000/ci/control"},
+		Keep:         []string{"localhost:5000/ci/control@" + digestNew},
+	})
+	require.NoError(t, err)
+	assert.Empty(t, stale, "as the containerd image store lists an image of two repositories, with one of their digests")
+}
+
 func TestAnImageAnotherRepositoryKnowsLosesOnlyTheCleanedReferences(t *testing.T) {
 	images := []image.Summary{{
 		RepoDigests: []string{"localhost:5000/ci/service@" + digestOld, "registry.example/app@" + digestOld},

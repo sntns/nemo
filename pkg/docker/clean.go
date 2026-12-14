@@ -97,9 +97,10 @@ func (docker *Client) waitGone(ctx context.Context, labels map[string]string) er
 var goneTimeout = 2 * time.Minute
 
 // staleReferences are the references, tags and digests, by which the images
-// of the cleaned repositories that keep none of their digests are known in
-// those repositories. Removing them all removes such an image, unless another
-// repository knows it too.
+// of the cleaned repositories are known in those repositories, but those of
+// an image with a digest kept for one of them: a digest names the image,
+// whichever repository lists it. Removing them all removes such an image,
+// unless another repository knows it too.
 func staleReferences(images []image.Summary, cleaning installer.Cleaning) ([]string, error) {
 	repositories := map[string]bool{}
 	for _, name := range cleaning.Repositories {
@@ -120,6 +121,14 @@ func staleReferences(images []image.Summary, cleaning installer.Cleaning) ([]str
 
 	var stale []string
 	for _, summary := range images {
+		var digests []string
+		for _, name := range summary.RepoDigests {
+			if named, err := reference.ParseNormalizedNamed(name); err == nil {
+				if digested, ok := named.(reference.Digested); ok {
+					digests = append(digests, digested.Digest().String())
+				}
+			}
+		}
 		var cleaned []string
 		kept := false
 		for _, name := range slices.Concat(summary.RepoDigests, summary.RepoTags) {
@@ -127,8 +136,8 @@ func staleReferences(images []image.Summary, cleaning installer.Cleaning) ([]str
 			if err != nil || !repositories[named.Name()] {
 				continue
 			}
-			if keep[named.String()] {
-				kept = true
+			for _, digest := range digests {
+				kept = kept || keep[named.Name()+"@"+digest]
 			}
 			cleaned = append(cleaned, named.String())
 		}
