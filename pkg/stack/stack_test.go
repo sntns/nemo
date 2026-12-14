@@ -63,6 +63,36 @@ installations:
 	require.ErrorContains(t, err, `unknown field "fil"`)
 }
 
+func TestLoad_overrideFile(t *testing.T) {
+	t.Parallel()
+	directory := t.TempDir()
+	path := filepath.Join(directory, "stack.yaml")
+	proxy := "services:\n  proxy:\n    environment: { LEVEL: debug }\n"
+	require.NoError(t, os.MkdirAll(filepath.Join(directory, "overrides"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(directory, "overrides/proxy.yaml"), []byte(proxy), 0o600))
+	manifest := func(override string) []byte {
+		return []byte("name: demo\ntarget: { orchestrator: swarm }\nremote: docker://x/{{ .Component }}\ninstallations:\n" +
+			"  - { name: proxy, bundle: { version: 1.0.0 }, override: " + override + " }\n" +
+			"  - { name: api, bundle: { version: 1.0.0 }, override: \"services: { api: { labels: { a: b } } }\" }\n")
+	}
+
+	require.NoError(t, os.WriteFile(path, manifest("{ file: overrides/proxy.yaml }"), 0o600))
+	stack, err := Load(path)
+	require.NoError(t, err)
+	assert.Equal(t, proxy, stack.Installations[0].Override, "the document of the file, relative to the stack file")
+	assert.Equal(t, "services: { api: { labels: { a: b } } }", stack.Installations[1].Override, "a document written in the stack file")
+
+	for override, message := range map[string]string{
+		"{ file: overrides/none.yaml }":        "installations[0].override: open " + filepath.Join(directory, "overrides/none.yaml"),
+		"{ path: overrides/proxy.yaml }":       "installations[0].override: a compose document as text, or { file: PATH }",
+		"{ file: overrides/proxy.yaml, a: b }": "installations[0].override: a compose document as text, or { file: PATH }",
+	} {
+		require.NoError(t, os.WriteFile(path, manifest(override), 0o600))
+		_, err := Load(path)
+		require.ErrorContains(t, err, message, override)
+	}
+}
+
 func TestLoad_references(t *testing.T) {
 	t.Parallel()
 	directory := t.TempDir()

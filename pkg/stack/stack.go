@@ -73,15 +73,18 @@ func Read(path string) (Stack, error) {
 	if err := yaml.Unmarshal(data, &document); err != nil {
 		return Stack{}, fmt.Errorf("%s: %w", path, err)
 	}
+	directory, err := filepath.Abs(filepath.Dir(path))
+	if err != nil {
+		return Stack{}, err
+	}
+	if err := readOverrides(document, directory); err != nil {
+		return Stack{}, fmt.Errorf("%s: %w", path, err)
+	}
 	var stack Stack
 	if err := decode.Strict(document, &stack); err != nil {
 		return Stack{}, fmt.Errorf("%s: %w", path, err)
 	}
 
-	directory, err := filepath.Abs(filepath.Dir(path))
-	if err != nil {
-		return Stack{}, err
-	}
 	if layout, ok := strings.CutPrefix(stack.Remote, "oci:"); ok && !filepath.IsAbs(layout) {
 		stack.Remote = "oci:" + filepath.Join(directory, layout)
 	}
@@ -112,6 +115,35 @@ func Read(path string) (Stack, error) {
 		}
 	}
 	return stack, nil
+}
+
+// readOverrides replaces the override of each installation that gives it as
+// a file, { file: PATH } relative to the stack file, by the document the
+// file holds: the records keep the document, as they keep one written in
+// the stack file.
+func readOverrides(document any, directory string) error {
+	root, _ := document.(map[string]any)
+	installations, _ := root["installations"].([]any)
+	for i, item := range installations {
+		installation, _ := item.(map[string]any)
+		reference, given := installation["override"].(map[string]any)
+		if !given {
+			continue
+		}
+		file, ok := reference["file"].(string)
+		if !ok || file == "" || len(reference) != 1 {
+			return fmt.Errorf("installations[%d].override: a compose document as text, or { file: PATH }", i)
+		}
+		if !filepath.IsAbs(file) {
+			file = filepath.Join(directory, file)
+		}
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return fmt.Errorf("installations[%d].override: %w", i, err)
+		}
+		installation["override"] = string(data)
+	}
+	return nil
 }
 
 // Where nemo keeps the records of a stack's installations.

@@ -123,6 +123,7 @@ installations:
           environment: DNS_PROVIDER_SECRET
 ```
 
+- **In a file**: `override: { file: overrides/proxy.yaml }` reads the document from a file, relative to the manifest, at each action given the manifest: one file per bundle keeps the manifest short, and an editor checks each file against the compose schema. The records keep the document, not the path.
 - **Merging** follows compose: mappings, such as `environment` or `labels`, merge key by key; `command` and `entrypoint` are replaced whole; lists such as `secrets`, `ports` or `volumes` are merged. `!reset` removes what the bundle sets, `!override` replaces it without merging.
 - **What it can't change**: the image of a service, pinned by the bundle, nor add a service, which would need one. gill refuses them, and `nemo up` validates every bundle with its override before it installs the first.
 - **Secrets**: a secret or a config of the override reads its content from a variable, as the bundle's do. A variable that is neither a parameter nor a credential of the bundle comes from the stack's credential of its name in lowercase with dashes, `DNS_PROVIDER_SECRET` from `dns-provider-secret`: nemo gives the bundle that credential, and that one alone. Its value never reaches the service's specification: only its secret file does.
