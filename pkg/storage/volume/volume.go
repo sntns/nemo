@@ -170,6 +170,17 @@ func (store *Store) ensureImage(ctx context.Context) error {
 	if _, err := store.docker.ImageInspect(ctx, Image); err == nil {
 		return nil
 	}
+	if err := store.importImage(ctx); err != nil {
+		// Another nemo, on the same target, may have imported it meanwhile.
+		if _, inspectErr := store.docker.ImageInspect(ctx, Image); inspectErr == nil {
+			return nil
+		}
+		return err
+	}
+	return nil
+}
+
+func (store *Store) importImage(ctx context.Context) error {
 	// An image of a single directory, where the volume is mounted.
 	var layer bytes.Buffer
 	archive := tar.NewWriter(&layer)

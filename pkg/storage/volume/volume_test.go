@@ -3,13 +3,18 @@ package volume
 import (
 	"archive/tar"
 	"bytes"
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/containerd/errdefs"
+	"github.com/moby/moby/client"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/sntns/nemo/pkg/docker"
 	"github.com/sntns/nemo/pkg/target"
 )
 
@@ -72,4 +77,31 @@ func TestRecordsVolume(t *testing.T) {
 
 	_, _, err = recordsVolume("shop", map[string]target.VolumeType{Type: {VolumeDriver: target.VolumeDriver{Driver: "{{.Bundle}}"}}})
 	assert.ErrorContains(t, err, "volume type records: driver")
+}
+
+// racing is a Docker where another client makes the records image while
+// this one imports it, which then fails.
+type racing struct {
+	client.APIClient
+	made, other bool
+}
+
+func (engine *racing) ImageInspect(ctx context.Context, name string, options ...client.ImageInspectOption) (client.ImageInspectResult, error) {
+	if !engine.made {
+		return client.ImageInspectResult{}, errdefs.ErrNotFound
+	}
+	return client.ImageInspectResult{}, nil
+}
+
+func (engine *racing) ImageImport(ctx context.Context, source client.ImageImportSource, ref string, options client.ImageImportOptions) (client.ImageImportResult, error) {
+	engine.made = engine.other
+	return nil, errors.New(`failed to create an image docker.io/library/nemo-records:1 after deleting the existing one: AlreadyExists`)
+}
+
+func TestEnsureImage(t *testing.T) {
+	store := &Store{docker: docker.New(&racing{other: true})}
+	require.NoError(t, store.ensureImage(t.Context()), "the image another nemo made meanwhile")
+
+	store = &Store{docker: docker.New(&racing{})}
+	require.ErrorContains(t, store.ensureImage(t.Context()), "making the image nemo-records:1 on the target")
 }
