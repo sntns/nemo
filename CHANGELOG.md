@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.1](https://github.com/sntns/nemo/compare/v0.20.0...v0.20.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **bundle:** accept an output whose value is empty ([284156c](https://github.com/sntns/nemo/commit/284156cfc1f71d8af549bba9a11f782b94ab8f0d))
+
 ## [0.20.0](https://github.com/sntns/nemo/compare/v0.19.0...v0.20.0) (2026-12-14)
 
 
