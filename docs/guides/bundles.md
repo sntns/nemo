@@ -153,6 +153,7 @@ x-nemo-bundle:
 
 - The key, `uri`, names the output: lowercase letters, digits and dashes.
 - `value` is interpolated with the bundle's parameters: a `${VARIABLE}` of an output is a parameter of the bundle, as one of the compose is. Here the database gives its own URI, unless it is given another one, `database-uri`, such as a managed database's.
+- `value: ""`, written as such, is an empty output: a value the bundle has none of, such as the CA of a database that a public CA signs, which a managed database's installation gives. An output with no `value` is refused.
 - `sensitive` keeps the value out of what nemo records and prints.
 
 Once it installs or upgrades the bundle, gill writes each output where CNAB says, `/cnab/app/outputs/<name>`: `nemo installation outputs` lists them, and any CNAB runtime can read them. The `kubernetes` installer driver can't read them back yet.
