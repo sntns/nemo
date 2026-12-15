@@ -219,6 +219,26 @@ func TestBuild_outputs(t *testing.T) {
 	assert.Equal(t, "postgres://managed:5432/app", value, "the one it is given")
 }
 
+func TestBuild_emptyOutput(t *testing.T) {
+	t.Parallel()
+	built, err := buildCompose(t, `x-nemo-bundle:
+  name: database
+  version: 1.0.0
+  outputs:
+    ca:
+      description: The CA of the database's certificates, empty when a public CA signs them.
+      value: ""
+services:
+  database:
+    image: database:latest
+`, "database:latest")
+	require.NoError(t, err)
+
+	value, err := built.OutputValue("ca", built.OutputLookup(nil))
+	require.NoError(t, err)
+	assert.Empty(t, value)
+}
+
 func TestBuild_parameterSources(t *testing.T) {
 	t.Parallel()
 	built, err := buildCompose(t, application, "application:latest")
@@ -246,8 +266,8 @@ func TestBuild_outputsAndSourcesRefused(t *testing.T) {
   outputs:
     URL:
       value: http://application
-    empty:
-      value: ""
+    missing:
+      description: An output given no value.
   parameters:
     cache-uri:
       source:
@@ -265,7 +285,7 @@ services:
 `, "application:latest")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "outputs.URL: an output is named with lowercase letters, digits and dashes")
-	assert.Contains(t, err.Error(), "outputs.empty: give it a value")
+	assert.Contains(t, err.Error(), "outputs.missing: give it a value")
 	assert.Contains(t, err.Error(), "parameters.cache-uri: no variable of the compose is this parameter")
 	assert.Contains(t, err.Error(), "parameters.database-uri.source.dependency: cache is not in dependencies.requires")
 }

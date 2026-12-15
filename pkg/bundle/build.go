@@ -49,10 +49,11 @@ type Metadata struct {
 }
 
 // Output is an output of the bundle: a value made of its variables, as its
-// compose is, which the installer writes once it installs or upgrades it.
+// compose is, which the installer writes once it installs or upgrades it. A
+// value written empty is an empty output; an output with no value is refused.
 type Output struct {
-	Description string `json:"description,omitempty"`
-	Value       string `json:"value"`
+	Description string  `json:"description,omitempty"`
+	Value       *string `json:"value"`
 	// Sensitive keeps the value out of what nemo records and prints.
 	Sensitive bool `json:"sensitive,omitempty"`
 }
@@ -278,7 +279,9 @@ func declareVariables(built *bundle.Bundle, documents []cnab.ComposeDocument, pr
 
 	values := map[string]any{}
 	for name, output := range outputs {
-		values[name] = output.Value
+		if output.Value != nil {
+			values[name] = *output.Value
+		}
 	}
 	for _, config := range append(configsOf(documents), values) {
 		variables := template.ExtractVariables(config, template.DefaultPattern)
@@ -343,7 +346,7 @@ func declareOutputs(built *bundle.Bundle, outputs map[string]Output) error {
 		case !outputName.MatchString(name):
 			errs = append(errs, fmt.Errorf("outputs.%s: an output is named with lowercase letters, digits and dashes", name))
 			continue
-		case output.Value == "":
+		case output.Value == nil:
 			errs = append(errs, fmt.Errorf("outputs.%s: give it a value", name))
 			continue
 		}
@@ -358,7 +361,7 @@ func declareOutputs(built *bundle.Bundle, outputs map[string]Output) error {
 			ApplyTo:     []string{cnab.ActionInstall, cnab.ActionUpgrade},
 			Path:        path.Join(cnab.OutputsDirectory, name),
 		}
-		values[name] = cnab.OutputValue{Value: output.Value}
+		values[name] = cnab.OutputValue{Value: *output.Value}
 	}
 	if err := errors.Join(errs...); err != nil {
 		return err

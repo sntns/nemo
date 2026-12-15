@@ -17,7 +17,7 @@ A top-level block of one of the compose files given to `nemo bundle build`.
 | `dependencies.requires.<label>.bundle` | string | A bundle this one requires: its repository, `REGISTRY/PATH/NAME`. Its last part is the bundle's name. |
 | `dependencies.requires.<label>.version.ranges` | list of strings | Semantic version ranges, any of which the dependency must satisfy: `">=2.0.0 <3.0.0"`. |
 | `dependencies.requires.<label>.version.prereleases` | boolean | Whether prereleases satisfy the ranges. |
-| `outputs.<name>.value` | string | **Required.** The output's value, interpolated with the bundle's parameters as the compose is. Its name is made of lowercase letters, digits and dashes. |
+| `outputs.<name>.value` | string | **Required.** The output's value, interpolated with the bundle's parameters as the compose is; `""`, written as such, is an empty output. Its name is made of lowercase letters, digits and dashes. |
 | `outputs.<name>.description` | string | |
 | `outputs.<name>.sensitive` | boolean | Keeps the value out of what nemo records and prints. |
 | `parameters.<name>.source.dependency` | string | **Required.** The key in `dependencies.requires` of the dependency the parameter is read from. The parameter is a variable of the compose. |
