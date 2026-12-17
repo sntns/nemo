@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -66,7 +68,7 @@ func TestLive_uninstall(t *testing.T) {
 	web.Emit(progress.Event{Group: progress.Installation, State: progress.Working, Message: "uninstall"})
 	web.Emit(progress.Event{Group: "services", Item: "web", State: progress.Done, Message: "removed"})
 	web.Emit(progress.Event{Group: "volumes", Item: "demo_data", State: progress.Warning, Message: "kept: still in use"})
-	frame := durations.ReplaceAllString(ansi.Strip(strings.Join(live.render(false), "\n")), "D")
+	frame := durations.ReplaceAllString(ansi.Strip(strings.Join(live.render(false, 0), "\n")), "D")
 	assert.Equal(t, `demo · 1 installation · 1 working
 
 ⠋ web  uninstall  ▰           1/1 services removed  D
@@ -78,7 +80,7 @@ func TestLive(t *testing.T) {
 	t.Parallel()
 	live := &live{title: "demo · swarm"}
 	upEvents(live)
-	frame := durations.ReplaceAllString(ansi.Strip(strings.Join(live.render(false), "\n")), "D")
+	frame := durations.ReplaceAllString(ansi.Strip(strings.Join(live.render(false, 0), "\n")), "D")
 	assert.Equal(t, `demo · swarm · 2 installations · 1 done · 1 failed
 
 ✔ runtime  install    1 service · 1 volume · 1 network  D
@@ -110,7 +112,7 @@ func TestLive_notRun(t *testing.T) {
 	whoami.Emit(progress.Event{Group: progress.Installation, State: progress.Pending, Message: "install"})
 	nginx.Emit(progress.Event{Group: progress.Installation, State: progress.Working, Message: "install"})
 	nginx.Emit(progress.Event{Group: progress.Installation, State: progress.Error, Message: "the installer exited with code 1"})
-	frame := ansi.Strip(strings.Join(live.render(false), "\n"))
+	frame := ansi.Strip(strings.Join(live.render(false, 0), "\n"))
 	assert.Equal(t, `demo · 2 installations · 1 failed · 1 not run
 
 ✖ nginx   install    the installer exited with code 1
@@ -136,7 +138,7 @@ func TestLive_outputFirst(t *testing.T) {
 	nginx.Emit(progress.Event{Group: progress.Output, State: progress.Working, Message: "error: service web: port is already allocated"})
 	nginx.Emit(progress.Event{Group: "services", Item: "web", State: progress.Error, Message: "port is already allocated"})
 	nginx.Emit(progress.Event{Group: progress.Installation, State: progress.Error, Message: "the installer exited with code 1"})
-	frame := ansi.Strip(strings.Join(live.render(false), "\n"))
+	frame := ansi.Strip(strings.Join(live.render(false, 0), "\n"))
 	assert.Equal(t, `demo · 1 installation · 1 failed
 
 ✖ nginx  install    the installer exited with code 1
@@ -192,7 +194,7 @@ func TestLive_shared(t *testing.T) {
 		installation.Emit(progress.Event{Group: progress.Installation, State: progress.Done, Message: "install"})
 	}
 	stack.Emit(progress.Event{Group: "networks", Item: "demo_mesh", State: progress.Done, Message: "created"})
-	frame := durations.ReplaceAllString(ansi.Strip(strings.Join(live.render(false), "\n")), "D")
+	frame := durations.ReplaceAllString(ansi.Strip(strings.Join(live.render(false, 0), "\n")), "D")
 	assert.Equal(t, `demo · swarm · 2 installations
 
 ✔ demo_mesh  network    created · shared by 2 installations
@@ -209,41 +211,44 @@ func TestLive_shared(t *testing.T) {
 }
 
 // With several installations at work, each is one line, its services left
-// to its meter but for those in trouble; all unfolds them. The durations
-// line up.
+// to its meter but for those in trouble, restarting for troubleDelay; all
+// unfolds them. The durations line up.
 func TestLive_compact(t *testing.T) {
 	t.Parallel()
-	events := func(sink progress.Sink) {
-		runtime, traefik := progress.About(sink, "demo/runtime"), progress.About(sink, "demo/traefik")
-		for _, installation := range []progress.Sink{runtime, traefik} {
-			installation.Emit(progress.Event{Group: progress.Installation, State: progress.Working, Message: "install"})
+	synctest.Test(t, func(t *testing.T) {
+		events := func(sink progress.Sink) {
+			runtime, traefik := progress.About(sink, "demo/runtime"), progress.About(sink, "demo/traefik")
+			for _, installation := range []progress.Sink{runtime, traefik} {
+				installation.Emit(progress.Event{Group: progress.Installation, State: progress.Working, Message: "install"})
+			}
+			runtime.Emit(progress.Event{Group: "services", Item: "mongo", State: progress.Working, Current: 0, Total: 1, Message: "restarting: task: non-zero exit (1)"})
+			runtime.Emit(progress.Event{Group: "services", Item: "nats", State: progress.Done, Current: 1, Total: 1, Message: "running"})
+			traefik.Emit(progress.Event{Group: "services", Item: "gateway", State: progress.Working, Current: 1, Total: 1, Message: "verifying"})
 		}
-		runtime.Emit(progress.Event{Group: "services", Item: "mongo", State: progress.Working, Current: 0, Total: 1, Message: "restarting: task: non-zero exit (1)"})
-		runtime.Emit(progress.Event{Group: "services", Item: "nats", State: progress.Done, Current: 1, Total: 1, Message: "running"})
-		traefik.Emit(progress.Event{Group: "services", Item: "gateway", State: progress.Working, Current: 1, Total: 1, Message: "verifying"})
-	}
-	compact := &live{title: "demo"}
-	events(compact)
-	frame := durations.ReplaceAllString(ansi.Strip(strings.Join(compact.render(false), "\n")), "D")
-	assert.Equal(t, `demo · 2 installations · 2 working
+		compact := &live{title: "demo"}
+		events(compact)
+		time.Sleep(troubleDelay)
+		frame := durations.ReplaceAllString(ansi.Strip(strings.Join(compact.render(false, 0), "\n")), "D")
+		assert.Equal(t, `demo · 2 installations · 2 working
 
 ⠋ runtime  install    ▰▰          1/2 services ready  D
     ◌ mongo  ▱        0/1   restarting: task: non-zero exit (1)
 ⠋ traefik  install    ▰           0/1 services ready  D`, frame, "one line each, but the service in trouble")
-	raw := compact.render(false)
-	assert.Contains(t, raw[2], formatter.Green.Render("▰")+formatter.Yellow.Render("▰"), "a square a service, the color of its line: nats ready, mongo on its way")
-	assert.Contains(t, raw[4], formatter.Cyan.Render("▰"), "gateway verified")
+		raw := compact.render(false, 0)
+		assert.Contains(t, raw[2], formatter.Green.Render("▰")+formatter.Yellow.Render("▰"), "a square a service, the color of its line: nats ready, mongo on its way")
+		assert.Contains(t, raw[4], formatter.Cyan.Render("▰"), "gateway verified")
 
-	full := &live{title: "demo", all: true}
-	events(full)
-	frame = durations.ReplaceAllString(ansi.Strip(strings.Join(full.render(false), "\n")), "D")
-	assert.Equal(t, `demo · 2 installations · 2 working
+		full := &live{title: "demo", all: true}
+		events(full)
+		frame = durations.ReplaceAllString(ansi.Strip(strings.Join(full.render(false, 0), "\n")), "D")
+		assert.Equal(t, `demo · 2 installations · 2 working
 
 ⠋ runtime  install    ▰▰          1/2 services ready  D
     ◌ mongo    ▱        0/1   restarting: task: non-zero exit (1)
     ✔ nats     ▰        1/1   running
 ⠋ traefik  install    ▰           0/1 services ready  D
     ◌ gateway  ▰        1/1   verifying`, frame, "every service, their names lined up")
+	})
 }
 
 // A meter has a square for each service, up to ten, else each its share of
@@ -260,4 +265,44 @@ func TestMeter(t *testing.T) {
 	view := &installationView{action: "install", expected: 5, tasks: map[string]progress.Event{"nats": {State: progress.Done}}, services: []string{"nats"}}
 	text, _ = doing(view)
 	assert.Equal(t, "▰▱▱▱▱       1/5 services ready", text, "the services not there yet count from the start")
+}
+
+// A service restarting unfolds once it has been at it for 15 seconds, and
+// stays: the restarts of a service waiting for what it needs are left to
+// the meter. Its line keeps to the terminal's width while redrawn.
+func TestLive_troubleUnfoldsLate(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		live := &live{title: "demo"}
+		runtime, traefik := progress.About(live, "demo/runtime"), progress.About(live, "demo/traefik")
+		for _, installation := range []progress.Sink{runtime, traefik} {
+			installation.Emit(progress.Event{Group: progress.Installation, State: progress.Working, Message: "install"})
+		}
+		restarting := progress.Event{Group: "services", Item: "mongo", State: progress.Working, Current: 0, Total: 1,
+			Message: "restarting: task: non-zero exit (1): " + strings.Repeat("dial tcp mongo:27017: connection refused, ", 3)}
+		running := progress.Event{Group: "services", Item: "mongo", State: progress.Working, Current: 1, Total: 1, Message: "running"}
+		frame := func() string { return ansi.Strip(strings.Join(live.lines(80, 0), "\n")) }
+
+		runtime.Emit(restarting)
+		time.Sleep(10 * time.Second)
+		assert.NotContains(t, frame(), "mongo", "restarting for 10 seconds")
+		runtime.Emit(running)
+		time.Sleep(10 * time.Second)
+		runtime.Emit(restarting)
+		time.Sleep(10 * time.Second)
+		assert.NotContains(t, frame(), "mongo", "restarting again for 10 seconds, after it ran")
+
+		time.Sleep(5 * time.Second)
+		lines := live.lines(80, 0)
+		assert.Contains(t, frame(), "◌ mongo", "restarting for 15 seconds")
+		assert.Len(t, lines, 5, "the title, a blank line, two installations and mongo on one line")
+		for _, line := range lines {
+			assert.LessOrEqual(t, ansi.StringWidth(line), 79, "one line, cut: %q", ansi.Strip(line))
+		}
+		live.ended = true
+		assert.Greater(t, len(live.lines(80, 0)), len(lines), "the last frame whole")
+		live.ended = false
+
+		runtime.Emit(running)
+		assert.Contains(t, frame(), "◌ mongo", "still shown once it runs")
+	})
 }
