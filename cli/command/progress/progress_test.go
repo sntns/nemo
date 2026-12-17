@@ -306,3 +306,33 @@ func TestLive_troubleUnfoldsLate(t *testing.T) {
 		assert.Contains(t, frame(), "◌ mongo", "still shown once it runs")
 	})
 }
+
+// While the stack is planned, the title says the step, a spinner before it;
+// then it counts the installations. Elsewhere, a line a step.
+func TestLive_planning(t *testing.T) {
+	t.Parallel()
+	step := func(message string, current, total int64) progress.Event {
+		return progress.Event{Installation: "demo", Group: progress.Plan, State: progress.Working, Message: message, Current: current, Total: total}
+	}
+	done := progress.Event{Installation: "demo", Group: progress.Plan, State: progress.Done}
+	live := &live{title: "demo · swarm"}
+	title := func() string { return ansi.Strip(live.render(false, 0)[0]) }
+
+	live.Emit(step("loading bundles", 7, 20))
+	assert.Equal(t, "demo · swarm · ⠋ loading bundles 7/20", title())
+	assert.Empty(t, live.views.ordered, "no row")
+	live.Emit(step("reading the records", 0, 0))
+	assert.Equal(t, "demo · swarm · ⠋ reading the records", title())
+	live.Emit(done)
+	assert.Equal(t, "demo · swarm · 0 installations", title())
+	live.Emit(step("loading bundles", 1, 2))
+	live.ended = true
+	assert.Equal(t, "demo · swarm · 0 installations", title(), "no spinner on the last frame")
+
+	var output bytes.Buffer
+	lines := &lines{output: &output}
+	for _, event := range []progress.Event{step("loading bundles", 1, 2), step("loading bundles", 2, 2), step("reading the records", 0, 0), done} {
+		lines.Emit(event)
+	}
+	assert.Equal(t, "demo: loading bundles\ndemo: reading the records\n", output.String())
+}
