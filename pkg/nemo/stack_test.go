@@ -746,3 +746,65 @@ func TestUpWithAnExternalInstallation(t *testing.T) {
 	_, err = nemo.Up(ctx, UpRequest{Stack: demo})
 	require.ErrorContains(t, err, "the external installation database gives no output uri")
 }
+
+func TestUpAndDownTellTheirPlanning(t *testing.T) {
+	t.Parallel()
+	nemo, _, bundleFile, _ := setup(t)
+	directory := filepath.Dir(bundleFile)
+	var happened []string
+	events := progress.SinkFunc(func(event progress.Event) {
+		switch {
+		case event.Group == progress.Plan:
+			happened = append(happened, fmt.Sprintf("%s %s %s %d/%d", event.Installation, event.State, event.Message, event.Current, event.Total))
+		case event.Group == progress.Installation && event.State == progress.Working:
+			happened = append(happened, event.Message+" "+event.Installation)
+		}
+	})
+	demo := stack.Stack{
+		Name:   "demo",
+		Target: target.Target{Orchestrator: target.Compose},
+		Installations: []storage.InstallationSpec{
+			{Name: "web", Bundle: storage.BundleReference{File: writeBundle(t, directory, "web", "database")}},
+			{Name: "database", Bundle: storage.BundleReference{File: writeBundle(t, directory, "database")}},
+		},
+	}
+	_, err := nemo.Up(context.Background(), UpRequest{Stack: demo, Progress: events})
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		"demo working opening the records 0/0",
+		"demo working loading bundles 1/2", "demo working loading bundles 2/2",
+		"demo working reading the records 0/0",
+		"demo working rendering installations 1/2", "demo working rendering installations 2/2",
+		"demo done  0/0",
+		"install demo/database", "install demo/web",
+	}, happened, "each step before the actions")
+
+	happened = nil
+	demo.Installations = demo.Installations[1:]
+	_, err = nemo.Up(context.Background(), UpRequest{Stack: demo, Progress: events})
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		"demo working opening the records 0/0",
+		"demo working loading bundles 1/1",
+		"demo working reading the records 0/0",
+		"demo working rendering installations 1/1",
+		"demo done  0/0",
+		"upgrade demo/database",
+		"demo working loading bundles 1/1",
+		"demo working rendering installations 1/1",
+		"demo done  0/0",
+		"uninstall demo/web",
+	}, happened, "and again before the installations the manifest no longer has")
+
+	happened = nil
+	_, err = nemo.Down(context.Background(), DownRequest{Name: "demo", Progress: events})
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		"demo working opening the records 0/0",
+		"demo working reading the records 0/0",
+		"demo working loading bundles 1/1",
+		"demo working rendering installations 1/1",
+		"demo done  0/0",
+		"uninstall demo/database",
+	}, happened, "down too")
+}

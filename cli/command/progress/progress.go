@@ -221,11 +221,20 @@ type lines struct {
 	mutex  sync.Mutex
 	output io.Writer
 	views  views
+	// step is the step of the stack's preparation said last.
+	step string
 }
 
 func (lines *lines) Emit(event progress.Event) {
 	lines.mutex.Lock()
 	defer lines.mutex.Unlock()
+	if event.Group == progress.Plan {
+		if event.State == progress.Working && event.Message != lines.step {
+			fmt.Fprintf(lines.output, "%s: %s\n", event.Installation, event.Message)
+		}
+		lines.step = event.Message
+		return
+	}
 	view := lines.views.apply(event)
 	if view == nil {
 		return
@@ -277,8 +286,10 @@ type live struct {
 	title  string
 	// all shows the services of every installation at work, not only of
 	// the only one, or of those in trouble.
-	all     bool
-	views   views
+	all   bool
+	views views
+	// step is where the stack's preparation stands, before its installations.
+	step    progress.Event
 	drawn   int
 	frame   int
 	ended   bool
@@ -289,6 +300,10 @@ type live struct {
 func (live *live) Emit(event progress.Event) {
 	live.mutex.Lock()
 	defer live.mutex.Unlock()
+	if event.Group == progress.Plan {
+		live.step = event
+		return
+	}
 	live.views.apply(event)
 }
 
@@ -402,7 +417,11 @@ func wrap(line string, width int) []string {
 // all. Folded, the services ready are left to their installation's count.
 // The lines of the services at work are cut to cut, unless it is 0.
 func (live *live) render(folded bool, cut int) []string {
-	frame := []string{formatter.Bold.Render(live.title) + formatter.Faint.Render(" · "+live.tally()), ""}
+	title := formatter.Bold.Render(live.title) + formatter.Faint.Render(" · "+live.tally())
+	if live.step.State == progress.Working && !live.ended {
+		title = formatter.Bold.Render(live.title) + formatter.Faint.Render(" · ") + formatter.Cyan.Render(spinnerFrames[live.frame%len(spinnerFrames)]) + " " + stepText(live.step)
+	}
+	frame := []string{title, ""}
 	working := 0
 	for _, view := range live.views.ordered {
 		if view.kind == "" && view.state == progress.Working {
@@ -707,4 +726,15 @@ func warnings(view *installationView) []string {
 // words joins those that are not empty.
 func words(given ...string) string {
 	return strings.Join(slices.DeleteFunc(given, func(word string) bool { return word == "" }), " ")
+}
+
+// stepText is the step of the stack's preparation, and how far it is.
+func stepText(step progress.Event) string {
+	switch {
+	case step.Total > 0:
+		return fmt.Sprintf("%s %d/%d", step.Message, step.Current, step.Total)
+	case step.Current > 0:
+		return fmt.Sprintf("%s %d", step.Message, step.Current)
+	}
+	return step.Message
 }
