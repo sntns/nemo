@@ -54,7 +54,7 @@ func runStatus(cmd *cobra.Command, nemoCli command.Cli, opts statusOptions) erro
 	if asJSON, _ := cmd.Flags().GetBool("json"); asJSON {
 		return formatter.Render(cmd, current, nil)
 	}
-	_, err = lipgloss.Fprint(nemoCli.Out(), statusText(current, opts.all, time.Now()))
+	_, err = formatter.Fprint(nemoCli.Out(), statusText(current, opts.all, time.Now()))
 	return err
 }
 
