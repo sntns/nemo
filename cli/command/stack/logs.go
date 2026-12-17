@@ -13,6 +13,7 @@ import (
 
 	"github.com/sntns/nemo/cli/command"
 	"github.com/sntns/nemo/cli/command/completion"
+	"github.com/sntns/nemo/cli/command/formatter"
 	"github.com/sntns/nemo/pkg/nemo"
 )
 
@@ -78,7 +79,7 @@ func runLogs(ctx context.Context, nemoCli command.Cli, request nemo.LogsRequest)
 	request.Line = func(service, line string) {
 		mutex.Lock()
 		defer mutex.Unlock()
-		_, _ = lipgloss.Fprintln(output, cmp.Or(prefixes[service], service+" |"), line)
+		_, _ = formatter.Fprintln(output, cmp.Or(prefixes[service], service+" |"), line)
 	}
 	return api.Logs(ctx, request)
 }

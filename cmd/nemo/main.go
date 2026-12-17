@@ -8,7 +8,6 @@ import (
 	"os/signal"
 	"syscall"
 
-	"charm.land/lipgloss/v2"
 	"github.com/spf13/cobra"
 	"github.com/spf13/cobra/doc"
 
@@ -27,7 +26,7 @@ func main() {
 	nemoCli := command.NewNemoCli()
 	if err := newNemoCommand(nemoCli).ExecuteContext(ctx); err != nil {
 		if shown := (progress.ShownError{}); !errors.As(err, &shown) {
-			_, _ = lipgloss.Fprintln(nemoCli.Err(), formatter.Red.Render("error:"), err)
+			_, _ = formatter.Fprintln(nemoCli.Err(), formatter.Red.Render("error:"), err)
 		}
 		os.Exit(1)
 	}

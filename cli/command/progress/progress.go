@@ -311,7 +311,7 @@ var spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "�
 
 // draw writes the frame over the previous one, each line wrapped to the
 // terminal's width, so that the lines to go back over are the lines
-// written. lipgloss brings the colors down to what the terminal shows.
+// written.
 func (live *live) draw() {
 	rows, columns := live.output.GetTtySize()
 	width, height := int(columns), int(rows)
@@ -339,7 +339,7 @@ func (live *live) draw() {
 	}
 	live.drawn = len(lines)
 	live.frame++
-	_, _ = lipgloss.Fprint(live.output, screen.String())
+	_, _ = formatter.Fprint(live.output, screen.String())
 }
 
 // lines are the frame's lines, wrapped to the width. While the frame is
