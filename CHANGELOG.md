@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.4](https://github.com/sntns/nemo/compare/v0.20.3...v0.20.4) (2026-12-17)
+
+
+### Bug Fixes
+
+* **cli:** say what up and down prepare, instead of a frozen title ([818f80f](https://github.com/sntns/nemo/commit/818f80f50b7f3f7938d37687081126e6ea756ce0))
+
 ## [0.20.3](https://github.com/sntns/nemo/compare/v0.20.2...v0.20.3) (2026-12-17)
 
 
