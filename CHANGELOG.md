@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.3](https://github.com/sntns/nemo/compare/v0.20.2...v0.20.3) (2026-12-17)
+
+
+### Bug Fixes
+
+* **cli:** show a restarting service only once it has restarted for 15 seconds ([c5507a0](https://github.com/sntns/nemo/commit/c5507a043cca8ab68cf7fb90f1ef44006ba43696))
+
 ## [0.20.2](https://github.com/sntns/nemo/compare/v0.20.1...v0.20.2) (2026-12-17)
 
 
