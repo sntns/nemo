@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.2](https://github.com/sntns/nemo/compare/v0.20.1...v0.20.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* **cli:** show colors and redraw the progress in place on a terminal again ([59f033d](https://github.com/sntns/nemo/commit/59f033ddfeffff34f78be7281b58c1619d69daf4))
+
 ## [0.20.1](https://github.com/sntns/nemo/compare/v0.20.0...v0.20.1) (2026-12-15)
 
 
