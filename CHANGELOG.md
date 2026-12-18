@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.20.5](https://github.com/sntns/nemo/compare/v0.20.4...v0.20.5) (2026-12-18)
+
+
+### Bug Fixes
+
+* **stack:** look for a missing dependency once, however its dependants name it ([8bc824f](https://github.com/sntns/nemo/commit/8bc824fbf359ea8f758d4cedf33de8de85b86940))
+
+
+### Performance Improvements
+
+* **stack:** load a stack's bundles at once ([62181d8](https://github.com/sntns/nemo/commit/62181d84dc22d60c93b01da31650a0505491ac3b))
+
 ## [0.20.4](https://github.com/sntns/nemo/compare/v0.20.3...v0.20.4) (2026-12-17)
 
 
