@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/cnabio/cnab-go/bundle"
 	"github.com/cnabio/cnab-go/bundle/definition"
+	"github.com/docker/cli/cli/config/configfile"
 	"github.com/opencontainers/go-digest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -152,7 +154,7 @@ func TestNewDriver(t *testing.T) {
 	t.Parallel()
 
 	unreachable := target.Target{Orchestrator: target.Compose, Configuration: target.Configuration{Host: "tcp://127.0.0.1:1"}}
-	_, err := newDriver(context.Background(), unreachable, target.Installer{}, testBundle(t))
+	_, err := newDriver(context.Background(), Request{Bundle: testBundle(t), Target: unreachable}, configfile.New(""))
 	require.ErrorContains(t, err, "reaching the target's Docker at tcp://127.0.0.1:1")
 
 	kubeconfig := filepath.Join(t.TempDir(), "kubeconfig")
@@ -165,10 +167,12 @@ current-context: test
 users: [{name: test, user: {token: x}}]
 `), 0o600))
 	kubernetes := target.Installer{Driver: target.DriverKubernetes, Kubernetes: &target.Kubernetes{Namespace: "nemo", Kubeconfig: kubeconfig}}
-	_, err = newDriver(context.Background(), unreachable, kubernetes, testBundle(t))
+	_, err = newDriver(context.Background(), Request{Bundle: testBundle(t), Target: unreachable, Installer: kubernetes}, configfile.New(""))
 	require.NoError(t, err, "nothing is reached before the action runs")
-	_, err = newDriver(context.Background(), target.Target{Orchestrator: target.Compose, Configuration: target.Configuration{Host: "unix:///var/run/docker.sock"}}, kubernetes, testBundle(t))
+	_, err = newDriver(context.Background(), Request{Bundle: testBundle(t), Target: target.Target{Orchestrator: target.Compose, Configuration: target.Configuration{Host: "unix:///var/run/docker.sock"}}, Installer: kubernetes}, configfile.New(""))
 	require.ErrorContains(t, err, "reaches the target's Docker over tcp:// only")
+	_, err = newDriver(context.Background(), Request{Bundle: testBundle(t), Target: unreachable, Installer: kubernetes, Recorded: true}, configfile.New(""))
+	require.ErrorContains(t, err, "read back from the records on the target", "the cluster runs no installer whoever reaches the target chose")
 }
 
 // Only install and upgrade need the images of the services: the other
@@ -191,4 +195,30 @@ func TestNeeded(t *testing.T) {
 	loadedName, err := transfer.LoadedName("busybox:1.37", images[1].Digest)
 	require.NoError(t, err)
 	assert.Equal(t, loadedName, named["busybox:1.37"], "the name Load gives it")
+
+	for _, action := range []string{cnab.ActionUpgrade, cnab.ActionUninstall} {
+		none, named := needed(Request{Bundle: bundle, Action: action, Recorded: true}, slices.Clone(images))
+		assert.Empty(t, none, "a bundle read back from the records on the target has nothing of this machine loaded: its %s finds the images loaded when it was installed", action)
+		installer, err := transfer.LoadedName("gill:dev", images[0].Digest)
+		require.NoError(t, err)
+		assert.Equal(t, map[string]string{"gill:dev": installer, "busybox:1.37": loadedName}, map[string]string(named))
+	}
+}
+
+// A bundle read back from the records on the target takes its images with
+// none of the credentials docker login keeps.
+func TestLoginsOf(t *testing.T) {
+	directory := t.TempDir()
+	encoded := base64.StdEncoding.EncodeToString([]byte("bot:s3cret"))
+	require.NoError(t, os.WriteFile(filepath.Join(directory, "config.json"), []byte(`{"auths":{"ghcr.io":{"auth":"`+encoded+`"}}}`), 0o600))
+	t.Setenv("DOCKER_CONFIG", directory)
+	extended := testBundle(t)
+	extended.InvocationImages[0].Image = "ghcr.io/sntns/gill:dev"
+
+	given, err := registryAuthOf(extended, nil, loginsOf(Request{}))
+	require.NoError(t, err)
+	assert.Contains(t, given, "ghcr.io")
+	recorded, err := registryAuthOf(extended, nil, loginsOf(Request{Recorded: true}))
+	require.NoError(t, err)
+	assert.Empty(t, recorded)
 }

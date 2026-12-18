@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"sync"
 	"time"
@@ -51,6 +52,8 @@ type Nemo struct {
 	opened    map[string]*session
 
 	execute func(context.Context, runtime.Request) (runtime.Run, error)
+	// openTarget opens the records a stack keeps on its target.
+	openTarget func(context.Context, stack.Stack, bool) (targetRecords, error)
 	// load reads a bundle from its source.
 	load func(context.Context, string) (cnab.BundleReference, error)
 	// tags lists the versions of a bundle in its registry.
@@ -68,7 +71,7 @@ func New(opts Options) (*Nemo, error) {
 	}
 	return &Nemo{
 		store: file.New(home), manifests: stack.NewStore(home), owner: opts.Owner, force: opts.Force,
-		execute: runtime.Execute, load: LoadBundle, tags: bundle.RegistryTags{},
+		execute: runtime.Execute, openTarget: openTarget, load: LoadBundle, tags: bundle.RegistryTags{},
 	}, nil
 }
 
@@ -213,6 +216,7 @@ func (nemo *Nemo) run(ctx context.Context, action string, request ActionRequest,
 		Parameters:  plan.parameters,
 		Credentials: plan.values,
 		Relocation:  plan.relocation,
+		Recorded:    plan.recorded,
 		Source:      plan.source,
 		Custom:      storage.RunCustom{Target: recordedTarget(plan.target), Installer: plan.installer, Credentials: credentials.Recorded(plan.credentials), RelocationMap: plan.relocation},
 		Progress:    events,
@@ -254,6 +258,9 @@ type actionPlan struct {
 	relocation  relocation.ImageRelocationMap
 	source      string
 	digest      string
+	// recorded says the bundle was read back from the records on the
+	// stack's target.
+	recorded bool
 	// values are the credentials read from their sources, packed for the
 	// installer, and given their names, once read.
 	values valuesource.Set
@@ -311,6 +318,14 @@ func (nemo *Nemo) plan(ctx context.Context, action string, request ActionRequest
 		return plan, err
 	}
 	installed := known && stored.IsInstalled()
+	manifest, onTarget := nemo.sessionOf(request.Stack)
+	if given == nil && action != cnab.ActionInstall && known && onTarget && manifest != nil {
+		var unused string
+		given, request.BundleSource, request.Bundle, unused = nemo.copyOf(ctx, *manifest, stored)
+		if unused != "" {
+			progress.About(progressOf(request.Progress), request.Stack+"/"+name).Emit(progress.Event{Group: progress.Installation, State: progress.Warning, Message: "runs the bundle the records on the target keep: " + unused})
+		}
+	}
 	if err := allowed(action, request.Stack+"/"+name, given != nil, known, installed); err != nil {
 		return plan, err
 	}
@@ -325,14 +340,76 @@ func (nemo *Nemo) plan(ctx context.Context, action string, request ActionRequest
 		plan.reference, plan.relocation, plan.source, plan.digest = stored.Bundle, stored.RelocationMap, stored.Status.BundleReference, stored.Status.BundleDigest
 	}
 
-	plan.target, plan.installer = request.Target, request.Installer
-	plan.parameters, plan.credentials = maps.Clone(request.Parameters), request.Credentials
-	if known && (installed || action != cnab.ActionInstall) {
-		if err := plan.goOnFrom(stored, request); err != nil {
+	plan.target, plan.installer, plan.parameters = request.Target, request.Installer, maps.Clone(request.Parameters)
+	plan.recorded = given == nil && onTarget
+	if manifest != nil {
+		if plan.target, err = itsTarget(*manifest, request.Target); err != nil {
 			return plan, err
 		}
+		if request.Installer.Driver == "" && request.Installer.Kubernetes == nil {
+			plan.installer = manifest.Installer
+		}
+		if _, override := plan.parameters[cnab.ParameterOverride]; !override {
+			if spec := specOf(*manifest, name); spec != nil && spec.Override != "" {
+				if plan.parameters == nil {
+					plan.parameters = map[string]string{}
+				}
+				plan.parameters[cnab.ParameterOverride] = spec.Override
+			}
+		}
 	}
+	var recorded []valuesource.Strategy
+	if known && (installed || action != cnab.ActionInstall) {
+		if err := plan.goOnFrom(stored, request, manifest != nil, onTarget); err != nil {
+			return plan, err
+		}
+		recorded = stored.Credentials
+	}
+	extended, err := credentials.WithOverride(plan.bundle, plan.parameters[cnab.ParameterOverride])
+	if err != nil {
+		return plan, err
+	}
+	// A bundle read back from the records on the target names the credentials it would read: it gets the command's alone.
+	if !plan.recorded {
+		recorded = credentials.Merge(extended, recorded, nemo.manifestCredentials(request.Stack, plan.bundle))
+	}
+	plan.credentials = credentials.Merge(extended, recorded, request.Credentials)
 	return plan, nemo.sourceParameters(ctx, &plan, action, name)
+}
+
+// copyOf returns the bundle the manifest gives the installation, its source
+// and its reference, when it is the one installed, by its digest, else by
+// its version: nemo runs its own copy rather than the one the records on
+// the target keep. Else it says why not, when the manifest names one.
+func (nemo *Nemo) copyOf(ctx context.Context, manifest stack.Stack, stored storage.Installation) (*cnab.BundleReference, string, storage.BundleReference, string) {
+	spec := specOf(manifest, stored.Name)
+	if spec == nil || spec.External != nil {
+		return nil, "", storage.BundleReference{}, ""
+	}
+	source, err := manifest.Source(*spec)
+	switch {
+	case err != nil:
+		return nil, "", storage.BundleReference{}, err.Error()
+	case source == "":
+		return nil, "", storage.BundleReference{}, ""
+	}
+	loaded, err := nemo.load(ctx, source)
+	switch {
+	case err != nil:
+		return nil, "", storage.BundleReference{}, err.Error()
+	case loaded.Definition.Name != stored.Name || loaded.Digest.String() != stored.Status.BundleDigest || stored.Status.BundleDigest == "" && loaded.Definition.Version != stored.Status.BundleVersion:
+		return nil, "", storage.BundleReference{}, fmt.Sprintf("the manifest gives %s %s, not the one installed", loaded.Definition.Name, loaded.Definition.Version)
+	}
+	return &loaded, source, spec.Bundle, ""
+}
+
+// specOf is the installation the manifest lists by that name, if any.
+func specOf(manifest stack.Stack, name string) *storage.InstallationSpec {
+	index := slices.IndexFunc(manifest.Installations, func(spec storage.InstallationSpec) bool { return spec.Name == name })
+	if index < 0 {
+		return nil
+	}
+	return &manifest.Installations[index]
 }
 
 // sourceParameters gives each parameter the bundle reads from an output, and
@@ -431,25 +508,37 @@ func allowed(action, installation string, hasBundle, known, installed bool) erro
 	return nil
 }
 
-// goOnFrom takes from the installation what the request leaves: its target,
-// which must stay, its installer unless one is given, and its parameters and
-// credentials, under the request's.
-func (plan *actionPlan) goOnFrom(stored storage.Installation, request ActionRequest) error {
-	var err error
-	if plan.target, err = sameTarget(stored, request.Target); err != nil {
-		return err
-	}
-	if request.Installer.Driver == "" && request.Installer.Kubernetes == nil {
-		plan.installer = stored.Installer
+// goOnFrom takes from the installation what the request leaves: its
+// parameters, under the request's; and, of a stack nemo has no manifest of,
+// its target, which must stay, and its installer unless one is given. A
+// stack nemo has the manifest of is where the manifest says, which an
+// installation recorded at home must be already; the records a stack keeps
+// on its target say nothing of where it is.
+func (plan *actionPlan) goOnFrom(stored storage.Installation, request ActionRequest, manifest, onTarget bool) error {
+	switch {
+	case onTarget:
+	case manifest:
+		if err := stays(stored, plan.target); err != nil {
+			return err
+		}
+	default:
+		var err error
+		if plan.target, err = sameTarget(stored, request.Target); err != nil {
+			return err
+		}
+		if request.Installer.Driver == "" && request.Installer.Kubernetes == nil {
+			plan.installer = stored.Installer
+		}
 	}
 	if !request.ReplaceParameters {
-		plan.parameters = declared(plan.bundle.Parameters, stored.Parameters, request.Parameters)
+		kept := stored.Parameters
+		if manifest {
+			// What the bundle's override declares, nemo reads as credentials: the manifest gives it, or none.
+			kept = maps.Clone(kept)
+			delete(kept, cnab.ParameterOverride)
+		}
+		plan.parameters = declared(plan.bundle.Parameters, kept, plan.parameters)
 	}
-	extended, err := credentials.WithOverride(plan.bundle, plan.parameters[cnab.ParameterOverride])
-	if err != nil {
-		return err
-	}
-	plan.credentials = credentials.Merge(extended, stored.Credentials, request.Credentials)
 	return nil
 }
 
@@ -506,27 +595,58 @@ func recordedTarget(deployment target.Target) target.Target {
 // types can change, the volumes that exist kept as they are, and so can how
 // its images reach it.
 func sameTarget(stored storage.Installation, given target.Target) (target.Target, error) {
-	target := stored.Target
-	if (given.Host != "" || given.Context != "") && (given.Host != target.Host || given.Context != target.Context) {
-		where := "the environment's Docker"
-		switch {
-		case target.Host != "":
-			where = target.Host
-		case target.Context != "":
-			where = "the docker context " + target.Context
-		}
-		return target, fmt.Errorf("%s is deployed on %s: uninstall it there first", stored.ID(), where)
+	deployment := stored.Target
+	if given.Host != "" || given.Context != "" {
+		deployment.Host, deployment.Context = given.Host, given.Context
 	}
-	if given.Orchestrator != "" && given.Orchestrator != target.Orchestrator {
-		return target, fmt.Errorf("%s is deployed with %s: uninstall it with %s first", stored.ID(), target.Orchestrator, target.Orchestrator)
+	deployment.Orchestrator = cmp.Or(given.Orchestrator, deployment.Orchestrator)
+	if err := stays(stored, deployment); err != nil {
+		return stored.Target, err
 	}
 	if given.Volumes != nil {
-		target.Volumes = given.Volumes
+		deployment.Volumes = given.Volumes
 	}
-	if given.Images != "" {
-		target.Images = given.Images
+	deployment.Images = cmp.Or(given.Images, deployment.Images)
+	return deployment, nil
+}
+
+// stays checks that the installation is deployed on the target, with its
+// orchestrator: an installation is not moved.
+func stays(stored storage.Installation, deployment target.Target) error {
+	if stored.Target.Host != deployment.Host || stored.Target.Context != deployment.Context {
+		return fmt.Errorf("%s is deployed on %s: uninstall it there first", stored.ID(), placeOf(stored.Target))
 	}
-	return target, nil
+	if stored.Target.Orchestrator != deployment.Orchestrator {
+		return fmt.Errorf("%s is deployed with %s: uninstall it with %s first", stored.ID(), stored.Target.Orchestrator, stored.Target.Orchestrator)
+	}
+	return nil
+}
+
+// itsTarget is the target of an action on a stack nemo has the manifest
+// of: the manifest's, which a target given can only repeat.
+func itsTarget(manifest stack.Stack, given target.Target) (target.Target, error) {
+	deployment := manifest.Target
+	if (given.Host != "" || given.Context != "") && (given.Host != deployment.Host || given.Context != deployment.Context) {
+		return deployment, fmt.Errorf("stack %s is on %s, not %s", manifest.Name, placeOf(deployment), placeOf(given))
+	}
+	if given.Orchestrator != "" && given.Orchestrator != deployment.Orchestrator {
+		return deployment, fmt.Errorf("stack %s runs on %s, not %s", manifest.Name, deployment.Orchestrator, given.Orchestrator)
+	}
+	if given.Images != "" && given.Images != deployment.Images || given.Volumes != nil && !reflect.DeepEqual(given.Volumes, deployment.Volumes) {
+		return deployment, fmt.Errorf("stack %s takes how images reach its target, and its volume types, from its manifest", manifest.Name)
+	}
+	return deployment, nil
+}
+
+// placeOf names where a target is.
+func placeOf(deployment target.Target) string {
+	switch {
+	case deployment.Host != "":
+		return deployment.Host
+	case deployment.Context != "":
+		return "the docker context " + deployment.Context
+	}
+	return "the environment's Docker"
 }
 
 // declared returns the stored values the bundle still declares, overridden

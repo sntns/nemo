@@ -84,7 +84,7 @@ Credentials are given by their **source**, never by their value. nemo reads the 
 | `command` | The output of a command. It runs without a shell: write a script for pipes. | `{ command: "pass show shop/tls-key" }` |
 | `value` | The value itself, written in the manifest. For values that are not secret. | `{ value: "public-key-id" }` |
 
-The records keep a `value` source without its value, as they keep the others without theirs: `nemo up` gives it from the manifest at each install and upgrade, and an action outside the manifest, such as `nemo installation upgrade web`, is given it again with `--credential`, or stops and says so. `nemo down` needs none: the bundles nemo builds read their credentials to install and upgrade only. The runs recorded before nemo 0.6 keep the values they were given.
+The records keep a `value` source without its value, as they keep the others without theirs: `nemo up` gives it from the manifest at each install and upgrade, and an action on one installation, such as `nemo installation upgrade web`, takes it from the stack's manifest when nemo has it, else is given it again with `--credential`, or stops and says so. `nemo down` needs none: the bundles nemo builds read their credentials to install and upgrade only. The runs recorded before nemo 0.6 keep the values they were given.
 
 As with parameters, the stack's `credentials` go to every installation whose bundle declares them, and an installation's own override them. A credential the bundle requires but the stack does not give stops the action before it starts.
 
@@ -191,6 +191,8 @@ target:
             driver: local
             options: { type: nfs, o: "addr=10.0.0.20,rw,nfsvers=4", device: ":/exports" }
 ```
+
+Whoever reaches the target can write these records, as anything on it. They hold data alone: what is installed, from which bundle, with which parameters, and what each action did. Where the target is and how to reach it, the installer, the override and where each credential comes from are the manifest's, at every action: nemo writes no credential or TLS source in these records, and reads none back. An action on an installation without its bundle, `nemo down` or `nemo installation upgrade web`, runs nemo's own copy of the bundle the manifest gives, when it is the one installed. Else it runs the bundle the records keep, to uninstall an installation the manifest no longer has for instance, from the images already on the target: it gets the credentials the command gives alone, none of `docker login`, no image is loaded for it, and the `kubernetes` driver does not run it: give it its bundle with `--file`.
 
 Without it, reach a swarm of several managers through the same one: each keeps its own volume. A stack whose target gets the type moves its records to it at its next write, on each Docker that has the volume: nemo copies them out, recreates the volume of the type, and copies them in. When the storage has records of the stack already, which a write through another manager moved there, they are the stack's: nemo keeps the volume's in a local directory, which it names, and stops.
 

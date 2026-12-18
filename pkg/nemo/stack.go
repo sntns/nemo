@@ -859,7 +859,7 @@ func (nemo *Nemo) uninstall(ctx context.Context, stackName string, installations
 				parameters = map[string]string{cnab.ParameterPurge: strconv.FormatBool(purge)}
 			}
 		}
-		spec := storage.InstallationSpec{Name: bundle.Name, Stack: stackName, Parameters: parameters, Credentials: nemo.manifestCredentials(stackName, bundle)}
+		spec := storage.InstallationSpec{Name: bundle.Name, Stack: stackName, Parameters: parameters}
 		run, err := nemo.Uninstall(ctx, ActionRequest{InstallationSpec: spec, Progress: sink})
 		if run.Revision != "" {
 			mutex.Lock()

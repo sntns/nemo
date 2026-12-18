@@ -22,6 +22,7 @@ import (
 	"github.com/cnabio/cnab-go/valuesource"
 	"github.com/cnabio/cnab-to-oci/relocation"
 	"github.com/docker/cli/cli/config"
+	"github.com/docker/cli/cli/config/configfile"
 	validation "github.com/go-ozzo/ozzo-validation/v4"
 	"github.com/hashicorp/go-multierror"
 	"github.com/moby/moby/client"
@@ -60,6 +61,12 @@ type Request struct {
 	// there, and the installer gets the map.
 	Relocation relocation.ImageRelocationMap
 
+	// Recorded says the bundle was read back from records whoever reaches
+	// the target can write, not given by the operator: it gets no
+	// credentials of docker login, no image is loaded for it, and it does
+	// not run in a cluster.
+	Recorded bool
+
 	// Source is where the bundle came from, a bundle.json or a location:
 	// its images are read from there when the target loads them. It is the
 	// claim's bundleReference.
@@ -96,7 +103,8 @@ func Execute(ctx context.Context, request Request) (Run, error) {
 		return Run{}, err
 	}
 
-	registryAuth, err := registryAuthOf(bundle, request.Relocation, config.LoadDefaultConfigFile(io.Discard))
+	logins := loginsOf(request)
+	registryAuth, err := registryAuthOf(bundle, request.Relocation, logins)
 	if err != nil {
 		return Run{}, fmt.Errorf("reading the registries' credentials: %w", err)
 	}
@@ -115,7 +123,7 @@ func Execute(ctx context.Context, request Request) (Run, error) {
 			return Run{}, err
 		}
 	}
-	invocationDriver, err := newDriver(ctx, request.Target, request.Installer, bundle)
+	invocationDriver, err := newDriver(ctx, request, logins)
 	if err != nil {
 		return Run{}, err
 	}
@@ -353,33 +361,49 @@ func loadImages(ctx context.Context, request Request, installation string, event
 // needed returns the images the action needs loaded, and where the others
 // would be once loaded. Only install and upgrade run the services: the
 // other actions need the installer alone, and the installer the names of
-// the others, which their digest makes.
+// the others, which their digest makes. A bundle read back from the
+// records on the target has none loaded: its installer and services run
+// from the images loaded when it was installed.
 func needed(request Request, images []transfer.Image) ([]transfer.Image, relocation.ImageRelocationMap) {
 	named := relocation.ImageRelocationMap{}
-	if request.Action == cnab.ActionInstall || request.Action == cnab.ActionUpgrade {
+	if !request.Recorded && (request.Action == cnab.ActionInstall || request.Action == cnab.ActionUpgrade) {
 		return images, named
 	}
 	installer := request.Bundle.InvocationImages[0].Image
 	return slices.DeleteFunc(images, func(image transfer.Image) bool {
-		if image.Name == installer || image.Digest == "" {
-			return false
+		if image.Digest != "" && (image.Name != installer || request.Recorded) {
+			if name, err := transfer.LoadedName(image.Name, image.Digest); err == nil {
+				named[image.Name] = name
+				return true
+			}
 		}
-		name, err := transfer.LoadedName(image.Name, image.Digest)
-		if err == nil {
-			named[image.Name] = name
-		}
-		return err == nil
+		return request.Recorded
 	}), named
 }
 
 // newDriver returns the driver the installer names, once it reached what it
-// runs the invocation image on.
-func newDriver(ctx context.Context, deploymentTarget target.Target, installer target.Installer, bundle cnab.ExtendedBundle) (driver.Driver, error) {
-	switch installer.DriverName() {
+// needs. The docker driver takes the installer with the logins given; the
+// cluster runs no installer of a bundle read back from the records on the
+// target, which whoever reaches the target chose.
+func newDriver(ctx context.Context, request Request, logins *configfile.ConfigFile) (driver.Driver, error) {
+	switch request.Installer.DriverName() {
 	case target.DriverDocker:
-		return newDockerDriver(ctx, deploymentTarget, bundle)
+		return newDockerDriver(ctx, request.Target, request.Bundle, logins)
 	case target.DriverKubernetes:
-		return newKubernetesDriver(deploymentTarget, *installer.Kubernetes)
+		if request.Recorded {
+			return nil, fmt.Errorf("the bundle %s was read back from the records on the target, which the cluster does not run: give it", request.Bundle.Name)
+		}
+		return newKubernetesDriver(request.Target, *request.Installer.Kubernetes)
 	}
-	return nil, fmt.Errorf("driver %s: %w", installer.Driver, ErrNotImplemented)
+	return nil, fmt.Errorf("driver %s: %w", request.Installer.Driver, ErrNotImplemented)
+}
+
+// loginsOf returns the credentials docker login keeps, with which the
+// action takes its images: none for a bundle read back from the records on
+// the target.
+func loginsOf(request Request) *configfile.ConfigFile {
+	if request.Recorded {
+		return configfile.New("")
+	}
+	return config.LoadDefaultConfigFile(io.Discard)
 }

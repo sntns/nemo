@@ -52,7 +52,7 @@ type dockerDriver struct {
 	bundle      cnab.ExtendedBundle
 }
 
-func newDockerDriver(ctx context.Context, deploymentTarget target.Target, bundle cnab.ExtendedBundle) (driver.Driver, error) {
+func newDockerDriver(ctx context.Context, deploymentTarget target.Target, bundle cnab.ExtendedBundle, logins *configfile.ConfigFile) (driver.Driver, error) {
 	cli, err := dockerCLI(deploymentTarget)
 	if err != nil {
 		return nil, err
@@ -60,7 +60,7 @@ func newDockerDriver(ctx context.Context, deploymentTarget target.Target, bundle
 	if _, err := cli.Client().Ping(ctx, client.PingOptions{}); err != nil {
 		return nil, fmt.Errorf("reaching the target's Docker at %s: %w", cli.DockerEndpoint().Host, err)
 	}
-	return &dockerDriver{docker: docker.New(cli.Client()), credentials: cli.ConfigFile(), bundle: bundle}, nil
+	return &dockerDriver{docker: docker.New(cli.Client()), credentials: logins, bundle: bundle}, nil
 }
 
 func (dockerDriver *dockerDriver) Handles(imageType string) bool {

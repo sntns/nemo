@@ -101,7 +101,7 @@ nemo keeps a record of each installation, as the CNAB specification describes it
 - its **status**: the last action and its result, the version installed, the objects its project declares on the target;
 - its **runs**: each install, upgrade and uninstall, with the bundle it ran, its parameters, its result, and its outputs.
 
-`nemo installation list`, `show`, `runs` and `outputs` read these records. The `install`, `upgrade` and `uninstall` commands of `nemo installation` act on one bundle without a manifest: they are the steps `nemo up` and `nemo down` are made of.
+`nemo installation list`, `show`, `runs` and `outputs` read these records. The `install`, `upgrade` and `uninstall` commands of `nemo installation` act on one bundle: they are the steps `nemo up` and `nemo down` are made of. On a stack nemo has the manifest of, they act on its target, with its installer and its credentials.
 
 ## Putting it together
 

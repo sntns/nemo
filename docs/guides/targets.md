@@ -54,7 +54,7 @@ target:
       key: { env: DOCKER_KEY }
 ```
 
-The records of an installation keep the TLS it was deployed with; nemo reaches the target with the TLS of the manifest it has for that address, a file of another machine's being none of its own.
+The records an installation keeps in the home keep the TLS it was deployed with; nemo reaches the target with the TLS of the manifest it has for that address, a file of another machine's being none of its own. [Records on the target](stacks.md#records-on-the-target) keep none.
 
 ## How images arrive
 

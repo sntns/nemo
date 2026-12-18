@@ -107,7 +107,7 @@ There is no server. nemo keeps its records in its home directory, `~/.nemo` by d
 ~/.nemo/<stack>/installations/<name>/outputs/       the outputs of each result
 ```
 
-What runs on the target is described by the labels on the target. What was asked, and what happened, is in these records. Nothing secret is written: credentials are kept by their source, sensitive parameters are never stored, files are readable by their owner only.
+What runs on the target is described by the labels on the target. What was asked, and what happened, is in these records. Nothing secret is written: credentials are kept by their source, and [records on the target](guides/stacks.md#records-on-the-target) keep not even that; sensitive parameters are never stored, files are readable by their owner only.
 
 ## Progress
 

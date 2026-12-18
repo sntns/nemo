@@ -67,17 +67,17 @@ func newActionCommand(nemoCli command.Cli, name, short, example string, call act
 	flags := cmd.Flags()
 	flags.Bool("json", false, "print the record of the run as JSON on stdout")
 	flags.StringVarP(&options.request.BundleSource, "file", "f", "", "the bundle: a bundle.json, or where it was pushed, docker://REFERENCE or oci:PATH (default: the installation's)")
-	flags.StringVar(&options.request.Target.Host, "host", "", "address of the target's Docker: unix://, tcp:// or ssh://user@host (default: the installation's, else the environment's)")
+	flags.StringVar(&options.request.Target.Host, "host", "", "address of the target's Docker: unix://, tcp:// or ssh://user@host (default: the stack manifest's, else the installation's, else the environment's)")
 	flags.StringVar(&options.request.Target.Context, "context", "", "docker context to reach the target with, instead of --host")
-	flags.StringVar(&options.request.Target.Orchestrator, "orchestrator", "", "how the installer deploys the bundle on the target: compose or swarm (default: the installation's)")
-	flags.StringVar(&options.request.Target.Images, "images", "", "how the images reach the target: registry, which the target pulls from, or load, into its daemon with no registry (default: the installation's, else registry)")
-	flags.StringVar(&options.volumes, "volumes", "", "JSON file of the target's volume types, which make the volumes of a bundle with an x-nemo-volume type (default: the installation's)")
-	flags.StringVar(&options.request.Installer.Driver, "driver", "", "where the invocation image runs: docker, on the target; or kubernetes, as a Job in a cluster that reaches the target over tcp:// (default: the installation's, else docker)")
+	flags.StringVar(&options.request.Target.Orchestrator, "orchestrator", "", "how the installer deploys the bundle on the target: compose or swarm (default: the stack manifest's, else the installation's)")
+	flags.StringVar(&options.request.Target.Images, "images", "", "how the images reach the target: registry, which the target pulls from, or load, into its daemon with no registry (default: the stack manifest's, else the installation's, else registry)")
+	flags.StringVar(&options.volumes, "volumes", "", "JSON file of the target's volume types, which make the volumes of a bundle with an x-nemo-volume type (default: the stack manifest's, else the installation's)")
+	flags.StringVar(&options.request.Installer.Driver, "driver", "", "where the invocation image runs: docker, on the target; or kubernetes, as a Job in a cluster that reaches the target over tcp:// (default: the stack manifest's, else the installation's, else docker)")
 	flags.StringVar(&options.namespace, "kubernetes-namespace", "", "namespace of the Job, with --driver kubernetes")
 	flags.StringVar(&options.kubeconfig, "kubeconfig", "", "kubeconfig of the cluster, with --driver kubernetes (default: KUBECONFIG, ~/.kube/config, else the cluster nemo runs in)")
 	flags.StringArrayVar(&options.parameters, "param", nil, "parameter value, NAME=VALUE, over the installation's (repeatable)")
 	flags.BoolVar(&options.force, "force", false, "write a stack another tool manages, Terraform: its next run undoes it")
-	flags.StringArrayVar(&options.credentials, "credential", nil, "credential source, NAME=KEY:VALUE with KEY a CNAB source, path, env, command or value, over the installation's (repeatable)")
+	flags.StringArrayVar(&options.credentials, "credential", nil, "credential source, NAME=KEY:VALUE with KEY a CNAB source, path, env, command or value, over the stack manifest's and the installation's (repeatable)")
 	return cmd
 }
 
