@@ -490,7 +490,7 @@ func storage(t *testing.T, command string) (string, error) {
 		return string(output), err
 	}
 	defer func() { _ = exec.Command("docker", "volume", "rm", volume).Run() }()
-	output, err := exec.Command("docker", "run", "--rm", "-v", volume+":/storage", "busybox:1.37", "sh", "-c", command).CombinedOutput()
+	output, err := exec.Command("docker", "run", "--rm", "--quiet", "-v", volume+":/storage", "busybox:1.37", "sh", "-c", command).CombinedOutput()
 	return strings.TrimSpace(string(output)), err
 }
 
