@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -772,7 +773,7 @@ func TestUpAndDownTellTheirPlanning(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{
 		"demo working opening the records 0/0",
-		"demo working loading bundles 1/2", "demo working loading bundles 2/2",
+		"demo working loading bundles 0/2", "demo working loading bundles 1/2", "demo working loading bundles 2/2",
 		"demo working reading the records 0/0",
 		"demo working rendering installations 1/2", "demo working rendering installations 2/2",
 		"demo done  0/0",
@@ -785,7 +786,7 @@ func TestUpAndDownTellTheirPlanning(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{
 		"demo working opening the records 0/0",
-		"demo working loading bundles 1/1",
+		"demo working loading bundles 0/1", "demo working loading bundles 1/1",
 		"demo working reading the records 0/0",
 		"demo working rendering installations 1/1",
 		"demo done  0/0",
@@ -807,4 +808,73 @@ func TestUpAndDownTellTheirPlanning(t *testing.T) {
 		"demo done  0/0",
 		"uninstall demo/database",
 	}, happened, "down too")
+}
+
+// The bundles a stack lists load at once, then the dependencies it lacks,
+// those of a round at once too.
+func TestUpLoadsTheBundlesAtOnce(t *testing.T) {
+	t.Parallel()
+	nemo, fake, bundleFile, _ := setup(t)
+	directory := filepath.Dir(bundleFile)
+	registry := fakeRegistry{
+		"registry.example.com/bundles/database:1.0.0": writeBundle(t, directory, "database"),
+		"registry.example.com/bundles/cache:1.0.0":    writeBundle(t, directory, "cache"),
+	}
+	nemo.tags = registry
+	var mutex sync.Mutex
+	arrived, release := 0, make(chan struct{})
+	together := func() error {
+		mutex.Lock()
+		arrived++
+		current := release
+		if arrived%2 == 0 {
+			close(release)
+			release = make(chan struct{})
+		}
+		mutex.Unlock()
+		select {
+		case <-current:
+			return nil
+		case <-time.After(5 * time.Second):
+			return errors.New("loaded alone")
+		}
+	}
+	nemo.load = func(ctx context.Context, source string) (cnab.BundleReference, error) {
+		if err := together(); err != nil {
+			return cnab.BundleReference{}, err
+		}
+		if reference, ok := strings.CutPrefix(source, "docker://"); ok {
+			return LoadBundle(ctx, registry[reference])
+		}
+		return LoadBundle(ctx, source)
+	}
+	demo := stack.Stack{
+		Name:   "demo",
+		Target: target.Target{Orchestrator: target.Compose},
+		Installations: []storage.InstallationSpec{
+			{Name: "web", Bundle: storage.BundleReference{File: writeBundle(t, directory, "web", "database", "cache")}},
+			{Name: "api", Bundle: storage.BundleReference{File: writeBundle(t, directory, "api", "database")}},
+		},
+	}
+
+	_, err := nemo.Up(context.Background(), UpRequest{Stack: demo})
+	require.NoError(t, err)
+	assert.Len(t, fake.requests, 4)
+}
+
+func TestAtOnceKeepsTheOrder(t *testing.T) {
+	t.Parallel()
+	slowFirst := func(i int) { time.Sleep(time.Duration(3-i) * 20 * time.Millisecond) }
+	results, err := atOnce(context.Background(), 3, func(_ context.Context, i int) (int, error) {
+		slowFirst(i)
+		return i * 10, nil
+	})
+	require.NoError(t, err)
+	assert.Equal(t, []int{0, 10, 20}, results, "in their order, not as they end")
+
+	_, err = atOnce(context.Background(), 3, func(_ context.Context, i int) (int, error) {
+		slowFirst(i)
+		return 0, fmt.Errorf("load %d", i)
+	})
+	assert.EqualError(t, err, "load 0", "the first in their order, not the first to fail")
 }

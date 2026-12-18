@@ -52,7 +52,7 @@ sequenceDiagram
     nemo->>Docker: uninstall what the manifest no longer lists
 ```
 
-**Locating the bundles.** nemo reads the stack's manifest and locates each bundle: a file, a reference in a registry, or a version that the stack's `remote` turns into a location. It reads the bundles' dependencies, and finds those the stack does not list at the stack's remote, else in the registry they name, at the highest version their ranges allow. It orders the installations by level, dependencies first, and by name within a level, and stops before touching anything if a dependency is missing or a range is not met.
+**Locating the bundles.** nemo reads the stack's manifest and locates each bundle: a file, a reference in a registry, or a version that the stack's `remote` turns into a location. It reads all the bundles at once, then their dependencies, and finds those the stack does not list at the stack's remote, else in the registry they name, at the highest version their ranges allow. It orders the installations by level, dependencies first, and by name within a level, and stops before touching anything if a dependency is missing or a range is not met.
 
 **Planning.** Then, still before anything is touched, nemo plans each installation's action:
 
