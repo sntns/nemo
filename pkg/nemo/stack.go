@@ -380,61 +380,97 @@ func (nemo *Nemo) loadStack(ctx context.Context, stackOf stack.Stack, events pro
 	return loaded, nemo.loadDependencies(ctx, stackOf, &loaded, events)
 }
 
-// loadInstallations loads the bundle of each installation the stack lists,
-// but the external ones, which have none.
+// loadInstallations loads at once the bundle of each installation the stack
+// lists, but the external ones, which have none.
 func (nemo *Nemo) loadInstallations(ctx context.Context, stackOf stack.Stack, loaded *stackBundles, events progress.Sink) error {
-	bundles := 0
+	var listed []storage.InstallationSpec
+	given := map[string]bool{}
 	for _, spec := range stackOf.Installations {
-		if spec.External == nil {
-			bundles++
-		}
-	}
-	for _, spec := range stackOf.Installations {
-		_, listed := loaded.entries[spec.Name]
-		_, external := loaded.external[spec.Name]
-		if listed || external {
+		if given[spec.Name] {
 			return fmt.Errorf("stack %s: installation %s is given twice", stackOf.Name, spec.Name)
 		}
+		given[spec.Name] = true
 		if spec.External != nil {
 			loaded.external[spec.Name] = *spec.External
 			continue
 		}
+		listed = append(listed, spec)
+	}
+	progressed := func() {}
+	if len(listed) > 0 {
+		progressed = counter(events, stackOf.Name, "loading bundles", len(listed))
+	}
+	entries, err := atOnce(ctx, len(listed), func(ctx context.Context, i int) (stackEntry, error) {
+		spec := listed[i]
 		source, err := stackOf.Source(spec)
 		if err != nil {
-			return err
+			return stackEntry{}, err
 		}
-		planning(events, stackOf.Name, "loading bundles", len(loaded.bundles)+1, bundles)
 		bundle, err := nemo.load(ctx, source)
 		if err != nil {
-			return err
+			return stackEntry{}, err
 		}
 		if spec.Name != bundle.Definition.Name {
-			return fmt.Errorf("stack %s: the bundle at %s is %s, not %s", stackOf.Name, source, bundle.Definition.Name, spec.Name)
+			return stackEntry{}, fmt.Errorf("stack %s: the bundle at %s is %s, not %s", stackOf.Name, source, bundle.Definition.Name, spec.Name)
 		}
 		spec.Stack = stackOf.Name
-		loaded.add(stackEntry{spec: spec, source: source, loaded: bundle})
+		progressed()
+		return stackEntry{spec: spec, source: source, loaded: bundle}, nil
+	})
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		loaded.add(entry)
 	}
 	return nil
 }
 
 // loadDependencies loads the dependencies of the bundles the stack does not
-// list, and theirs, until none is missing.
+// list, and theirs, until none is missing: those found missing together at
+// once.
 func (nemo *Nemo) loadDependencies(ctx context.Context, stackOf stack.Stack, loaded *stackBundles, events progress.Sink) error {
 	resolver := cnab.Resolver{Tags: nemo.tags}
 	external := loaded.externalNames()
-	dependencies := 0
+	var progressed func()
 	for missing := stack.Missing(loaded.bundles, external); len(missing) > 0; missing = stack.Missing(loaded.bundles, external) {
-		for _, requirement := range missing {
-			dependencies++
-			planning(events, stackOf.Name, "loading dependencies", dependencies, 0)
+		if progressed == nil {
+			progressed = counter(events, stackOf.Name, "loading dependencies", 0)
+		}
+		entries, err := atOnce(ctx, len(missing), func(ctx context.Context, i int) (stackEntry, error) {
+			requirement := missing[i]
 			spec, source, bundle, err := nemo.dependency(ctx, stackOf, resolver, requirement)
 			if err != nil {
-				return fmt.Errorf("stack %s: dependency %s: %w", stackOf.Name, requirement.Dependency.Bundle, err)
+				return stackEntry{}, fmt.Errorf("stack %s: dependency %s: %w", stackOf.Name, requirement.Dependency.Bundle, err)
 			}
-			loaded.add(stackEntry{spec: spec, source: source, loaded: bundle})
+			progressed()
+			return stackEntry{spec: spec, source: source, loaded: bundle}, nil
+		})
+		if err != nil {
+			return err
+		}
+		for _, entry := range entries {
+			loaded.add(entry)
 		}
 	}
 	return nil
+}
+
+// atOnce runs the count loads at once, and returns their results in their
+// order, or the first error in that order once all are done.
+func atOnce[T any](ctx context.Context, count int, load func(ctx context.Context, i int) (T, error)) ([]T, error) {
+	results, errs := make([]T, count), make([]error, count)
+	var group sync.WaitGroup
+	for i := range count {
+		group.Go(func() { results[i], errs[i] = load(ctx, i) })
+	}
+	group.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return nil, err
+		}
+	}
+	return results, nil
 }
 
 // source works out the parameters each bundle reads from an output of a
@@ -867,4 +903,18 @@ func planning(events progress.Sink, stackName, step string, current, total int) 
 // planned tells the stack is ready to act on.
 func planned(events progress.Sink, stackName string) {
 	events.Emit(progress.Event{Installation: stackName, Group: progress.Plan, State: progress.Done})
+}
+
+// counter tells the step started, and returns what tells one more of its
+// total done.
+func counter(events progress.Sink, stackName, step string, total int) func() {
+	var mutex sync.Mutex
+	done := 0
+	planning(events, stackName, step, done, total)
+	return func() {
+		mutex.Lock()
+		defer mutex.Unlock()
+		done++
+		planning(events, stackName, step, done, total)
+	}
 }
