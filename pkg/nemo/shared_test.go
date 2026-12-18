@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/cnabio/cnab-go/bundle"
+	"github.com/cnabio/cnab-go/bundle/definition"
 	"github.com/cnabio/cnab-go/valuesource"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -334,4 +335,22 @@ func TestSharedBundle(t *testing.T) {
 		assert.True(t, isObject)
 		assert.Equal(t, found.object, key)
 	}
+}
+
+// An installation nemo can't render says why without its secret values,
+// which the loader may quote.
+func TestInventoryOf_hidesSecrets(t *testing.T) {
+	t.Parallel()
+	_, _, bundleFile, _ := setup(t)
+	path := composed(t, writeBundle(t, filepath.Dir(bundleFile), "alpha"), map[string]any{
+		"services": map[string]any{"web": map[string]any{"image": "busybox:1.37", "ports": []any{"${PASSWORD}:80"}}},
+	})
+	declarer, err := cnab.LoadBundle(path)
+	require.NoError(t, err)
+	sensitive := true
+	declarer.Definitions["password"] = &definition.Schema{Type: "string", WriteOnly: &sensitive}
+	declarer.Parameters["password"] = bundle.Parameter{Definition: "password", Destination: &bundle.Location{EnvironmentVariable: "PASSWORD"}}
+	_, err = inventoryOf(context.Background(), runtime.Request{Bundle: declarer, Stack: "demo", Action: cnab.ActionInstall, Target: target.Target{Orchestrator: target.Swarm}, Parameters: map[string]string{"password": "hunter2"}}, nil)
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "hunter2")
 }

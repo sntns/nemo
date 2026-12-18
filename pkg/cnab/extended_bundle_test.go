@@ -172,4 +172,27 @@ func TestExtendedBundle_ValidateParameterValue(t *testing.T) {
 		require.Error(t, err)
 		assert.NotContains(t, err.Error(), "value must be")
 	})
+
+	t.Run("a secret's value is not told", func(t *testing.T) {
+		t.Parallel()
+		sensitive := true
+		for name, secret := range map[string]ExtendedBundle{
+			"sensitive": withDefinition(&definition.Schema{Type: "string", Format: "email", WriteOnly: &sensitive}),
+			"sourced": testBundle(t, func(cnabBundle *bundle.Bundle) {
+				cnabBundle.Definitions = definition.Definitions{"value": &definition.Schema{Type: "string", Format: "email"}}
+				cnabBundle.Parameters = map[string]bundle.Parameter{"value": {Definition: "value", Destination: &bundle.Location{EnvironmentVariable: "VALUE"}}}
+				cnabBundle.Outputs = map[string]bundle.Output{"value": {Definition: "value", Path: "/cnab/app/outputs/value"}}
+				cnabBundle.RequiredExtensions = append(cnabBundle.RequiredExtensions, ParameterSourcesExtension.Key)
+				cnabBundle.Custom[ParameterSourcesExtension.Key] = map[string]any{"value": map[string]any{"priority": []any{"output"}, "sources": map[string]any{"output": map[string]any{"name": "value"}}}}
+			}),
+		} {
+			err := secret.ValidateParameterValue("value", "Hunter2")
+			require.Error(t, err, name)
+			assert.NotContains(t, err.Error(), "Hunter2", name)
+		}
+		number := withDefinition(&definition.Schema{Type: "integer", WriteOnly: &sensitive})
+		_, err := number.ConvertParameterValue("value", "Hunter2")
+		require.Error(t, err)
+		assert.NotContains(t, err.Error(), "Hunter2")
+	})
 }

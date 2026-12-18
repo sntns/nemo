@@ -176,6 +176,13 @@ func (bundle ExtendedBundle) checkDefault(name string) error {
 	return nil
 }
 
+// IsSecretParameter reports whether nemo keeps the parameter's value out of
+// what it records, returns and tells: a sensitive parameter, and one read
+// from an output, which may hold a secret whatever its definition says.
+func (bundle ExtendedBundle) IsSecretParameter(name string) bool {
+	return bundle.IsSensitiveParameter(name) || bundle.IsSourced(name)
+}
+
 // IsSensitiveParameter determines if the parameter contains a sensitive value.
 func (bundle ExtendedBundle) IsSensitiveParameter(name string) bool {
 	if parameter, exists := bundle.Parameters[name]; exists {
@@ -223,6 +230,9 @@ func (bundle ExtendedBundle) ConvertParameterValue(key string, value any) (any, 
 		switch t := value.(type) {
 		case string:
 			typedValue, err := definition.ConvertValue(t)
+			if err != nil && bundle.IsSecretParameter(key) {
+				return nil, fmt.Errorf("unable to convert parameter's %s value to the destination parameter type %s", key, definition.Type)
+			}
 			if err != nil {
 				return nil, fmt.Errorf("unable to convert parameter's %s value %s to the destination parameter type %s: %w", key, value, definition.Type, err)
 			}
@@ -254,7 +264,11 @@ func (bundle ExtendedBundle) ValidateParameterValue(name string, value any) erro
 	if !ok || definition == nil {
 		return fmt.Errorf("parameter %s: no definition %s", name, parameter.Definition)
 	}
-	return validateValue(name, definition, value)
+	err := validateValue(name, definition, value)
+	if err != nil && bundle.IsSecretParameter(name) {
+		return fmt.Errorf("parameter %s: its value does not match its definition", name)
+	}
+	return err
 }
 
 func (bundle ExtendedBundle) WriteParameterToString(parameterName string, value any) (string, error) {

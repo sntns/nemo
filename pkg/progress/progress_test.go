@@ -45,3 +45,17 @@ func TestInstaller(t *testing.T) {
 	assert.JSONEq(t, `{"group":"services","item":"web","state":"warning","message":"restarting"}`, stdout.String())
 	assert.Same(t, &stdout, failure, "for nemo, the error follows the events")
 }
+
+// The events of a sink that hides values tell none of them: each line of
+// one on several, and a value beginning another hiding none of it.
+func TestHiding(t *testing.T) {
+	var events []Event
+	hide := Hider("***", []string{"pass", "", "password123", "-----BEGIN KEY-----\nc2VjcmV0\n-----END KEY-----\n"})
+	sink := Hiding(SinkFunc(func(event Event) { events = append(events, event) }), hide)
+	sink.Emit(Event{Group: Output, Item: "pass", Message: "login password123 then pass"})
+	sink.Emit(Event{Group: Output, Message: "c2VjcmV0"})
+	require.Len(t, events, 2)
+	assert.Equal(t, Event{Group: Output, Item: "***", Message: "login *** then ***"}, events[0])
+	assert.Equal(t, "***", events[1].Message)
+	assert.Equal(t, "nothing", Hider("***", nil)("nothing"))
+}

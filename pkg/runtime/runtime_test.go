@@ -222,3 +222,25 @@ func TestLoginsOf(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, recorded)
 }
+
+// The installer's output tells none of the action's secrets: its
+// credentials, those it reads from the override's packed too, and its
+// secret parameters, sensitive or read from an output.
+func TestSecrets(t *testing.T) {
+	t.Parallel()
+	sensitive := true
+	extended := testBundle(t)
+	extended.Definitions = definition.Definitions{"string": {Type: "string"}, "password": {Type: "string", WriteOnly: &sensitive}}
+	extended.Parameters = map[string]bundle.Parameter{
+		"region":       {Definition: "string", Destination: &bundle.Location{EnvironmentVariable: "REGION"}},
+		"password":     {Definition: "password", Destination: &bundle.Location{EnvironmentVariable: "PASSWORD"}},
+		"database-uri": {Definition: "string", Destination: &bundle.Location{EnvironmentVariable: "DATABASE_URI"}},
+	}
+	extended.ParameterSources = &cnab.ParameterSources{"database-uri": cnab.ParameterSource{}}
+	secrets := Secrets(Request{
+		Bundle:      extended,
+		Parameters:  map[string]string{"region": "eu", "password": "hunter2", "database-uri": "postgres://app:pw@db/app"},
+		Credentials: map[string]string{"token": "s3cret", cnab.CredentialOverride: `{"DATABASE_PASSWORD":"p4ss"}`},
+	})
+	assert.ElementsMatch(t, []string{"hunter2", "postgres://app:pw@db/app", "s3cret", "p4ss"}, secrets)
+}

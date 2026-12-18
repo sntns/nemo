@@ -667,7 +667,7 @@ func declared[V, D any](declarations map[string]D, stored, given map[string]V) m
 func redact(bundle cnab.ExtendedBundle, run runtime.Run) runtime.Run {
 	parameters := map[string]any{}
 	for name, value := range run.Claim.Parameters {
-		if bundle.IsSensitiveParameter(name) {
+		if bundle.IsSecretParameter(name) {
 			value = Redacted
 		}
 		parameters[name] = value
@@ -733,7 +733,7 @@ func (nemo *Nemo) save(ctx context.Context, plan actionPlan, run runtime.Run) er
 	parameters := map[string]string{}
 	for name, value := range plan.parameters {
 		// A sourced parameter is read again from its output at each action.
-		if name != cnab.ParameterOrchestrator && !bundle.IsSensitiveParameter(name) && !bundle.IsSourced(name) {
+		if name != cnab.ParameterOrchestrator && !bundle.IsSecretParameter(name) {
 			parameters[name] = value
 		}
 	}

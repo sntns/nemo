@@ -89,7 +89,8 @@ func inventoryOf(ctx context.Context, request runtime.Request, values valuesourc
 		Credentials:  values,
 	})
 	if err != nil {
-		return nil, err
+		request.Credentials = values
+		return nil, errors.New(progress.Hider(Redacted, runtime.Secrets(request))(err.Error()))
 	}
 	compose := project.Compose
 	declared := &inventory{objects: map[object]declaration{}}

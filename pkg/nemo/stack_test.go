@@ -17,6 +17,7 @@ import (
 
 	"github.com/cnabio/cnab-go/bundle"
 	"github.com/cnabio/cnab-go/bundle/definition"
+	"github.com/cnabio/cnab-go/secrets/host"
 	"github.com/cnabio/cnab-go/valuesource"
 	"github.com/cnabio/cnab-to-oci/relocation"
 	"github.com/stretchr/testify/assert"
@@ -632,6 +633,48 @@ func writeOutputBundles(t *testing.T, directory string, sensitive bool) (databas
 		}
 	})
 	return database, web
+}
+
+// A parameter read from an output may hold a secret whatever the bundle
+// says of it: a dependency's sensitive output, an external installation's,
+// which nothing describes. nemo neither records nor returns its value.
+func TestASourcedValueIsNotRecorded(t *testing.T) {
+	t.Parallel()
+	nemo, _, bundleFile, _ := setup(t)
+	ctx := context.Background()
+	database, web := writeOutputBundles(t, filepath.Dir(bundleFile), true)
+	demo := stack.Stack{
+		Name:   "demo",
+		Target: target.Target{Orchestrator: target.Compose},
+		Installations: []storage.InstallationSpec{
+			{Name: "web", Bundle: storage.BundleReference{File: web}},
+			{Name: "database", Bundle: storage.BundleReference{File: database}, Parameters: map[string]string{"database-uri": "postgres://app:s3cret@database:5432/app"}},
+		},
+	}
+	unrecorded := func(secret string) {
+		t.Helper()
+		result, err := nemo.Up(ctx, UpRequest{Stack: demo})
+		require.NoError(t, err)
+		index := slices.IndexFunc(result.Runs, func(run Run) bool { return run.Bundle.Name == "web" })
+		require.GreaterOrEqual(t, index, 0)
+		assert.Equal(t, Redacted, result.Runs[index].Parameters["database-uri"], "not returned")
+		err = filepath.Walk(filepath.Join(filepath.Dir(bundleFile), "home", "demo", "installations", "web"), func(path string, info os.FileInfo, err error) error {
+			if err != nil || info.IsDir() {
+				return err
+			}
+			data, err := os.ReadFile(path)
+			require.NoError(t, err)
+			assert.NotContains(t, string(data), secret, "%s holds it", path)
+			return nil
+		})
+		require.NoError(t, err)
+	}
+
+	unrecorded("s3cret")
+	demo.Installations[1] = storage.InstallationSpec{Name: "database", External: &storage.External{Outputs: map[string]valuesource.Source{
+		"uri": {Key: host.SourceValue, Value: "postgres://app:hunter2@managed:5432/app"},
+	}}}
+	unrecorded("hunter2")
 }
 
 // A parameter the bundle reads from an output of a dependency is the output's value with the

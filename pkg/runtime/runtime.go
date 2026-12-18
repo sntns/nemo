@@ -29,6 +29,7 @@ import (
 
 	nemobundle "github.com/sntns/nemo/pkg/bundle"
 	"github.com/sntns/nemo/pkg/cnab"
+	"github.com/sntns/nemo/pkg/credentials"
 	"github.com/sntns/nemo/pkg/progress"
 	"github.com/sntns/nemo/pkg/target"
 	"github.com/sntns/nemo/pkg/transfer"
@@ -133,7 +134,8 @@ func Execute(ctx context.Context, request Request) (Run, error) {
 	}
 	claim.BundleReference, claim.Custom = request.Source, request.Custom
 	// The installer writes its events as JSON, which the writer reads back about the installation.
-	output := progress.NewWriter(events, installation)
+	hide := progress.Hider(credentials.Redacted, Secrets(request))
+	output := progress.NewWriter(progress.Hiding(events, hide), installation)
 	defer output.Close()
 	operationResult, result, err := action.New(invocationDriver).Run(ctx, claim, request.Credentials, writingTo(output), relocating(request.Relocation, loaded))
 	run := Run{Claim: claim, Result: result, Outputs: operationResult.Outputs}
@@ -141,7 +143,7 @@ func Execute(ctx context.Context, request Request) (Run, error) {
 		return run, err
 	}
 	if operationResult.Error != nil {
-		return run, &FailedError{Action: request.Action, Installation: claim.Installation, Cause: failure(operationResult.Error)}
+		return run, &FailedError{Action: request.Action, Installation: claim.Installation, Cause: hide(failure(operationResult.Error))}
 	}
 	return run, nil
 }
@@ -396,6 +398,27 @@ func newDriver(ctx context.Context, request Request, logins *configfile.ConfigFi
 		return newKubernetesDriver(request.Target, *request.Installer.Kubernetes)
 	}
 	return nil, fmt.Errorf("driver %s: %w", request.Installer.Driver, ErrNotImplemented)
+}
+
+// Secrets returns the values the action keeps out of what it tells: those
+// of its credentials, the override's packed ones included, and of its
+// secret parameters.
+func Secrets(request Request) []string {
+	var secrets []string
+	for name, value := range request.Credentials {
+		packed := map[string]string{}
+		if name == cnab.CredentialOverride && json.Unmarshal([]byte(value), &packed) == nil {
+			secrets = append(secrets, slices.Collect(maps.Values(packed))...)
+			continue
+		}
+		secrets = append(secrets, value)
+	}
+	for name, value := range request.Parameters {
+		if request.Bundle.IsSecretParameter(name) {
+			secrets = append(secrets, value)
+		}
+	}
+	return secrets
 }
 
 // loginsOf returns the credentials docker login keeps, with which the

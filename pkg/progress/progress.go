@@ -7,9 +7,11 @@ package progress
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -117,6 +119,39 @@ func JSON(output io.Writer) Sink {
 func About(sink Sink, installation string) Sink {
 	return SinkFunc(func(event Event) {
 		event.Installation = installation
+		sink.Emit(event)
+	})
+}
+
+// Hider returns what writes mask for each of the values in a text: each
+// line of a value on several too, as an installer's output arrives line by
+// line, and the longest first, so that a value is never half hidden by
+// another it begins with.
+func Hider(mask string, values []string) func(string) string {
+	var hidden []string
+	for _, value := range values {
+		for line := range strings.Lines(value) {
+			if line = strings.TrimRight(line, "\r\n"); line != "" {
+				hidden = append(hidden, line)
+			}
+		}
+	}
+	if len(hidden) == 0 {
+		return func(text string) string { return text }
+	}
+	slices.SortFunc(hidden, func(a, b string) int { return cmp.Compare(len(b), len(a)) })
+	pairs := make([]string, 0, 2*len(hidden))
+	for _, value := range hidden {
+		pairs = append(pairs, value, mask)
+	}
+	return strings.NewReplacer(pairs...).Replace
+}
+
+// Hiding returns a sink that passes the events on, their item and message
+// through hide.
+func Hiding(sink Sink, hide func(string) string) Sink {
+	return SinkFunc(func(event Event) {
+		event.Item, event.Message = hide(event.Item), hide(event.Message)
 		sink.Emit(event)
 	})
 }
