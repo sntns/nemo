@@ -305,13 +305,9 @@ func parametersOf(request Request, registryAuth string) (map[string]any, error) 
 			continue
 		}
 
-		problems, err := definition.Validate(value)
-		if err != nil {
+		if err := bundle.ValidateParameterValue(name, value); err != nil {
 			errs = append(errs, fmt.Errorf("parameter %s: %w", name, err))
 			continue
-		}
-		for _, problem := range problems {
-			errs = append(errs, fmt.Errorf("parameter %s: %s", name, problem.Error))
 		}
 		values[name] = value
 	}

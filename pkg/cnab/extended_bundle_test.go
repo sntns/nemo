@@ -1,6 +1,8 @@
 package cnab
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/cnabio/cnab-go/bundle"
@@ -55,6 +57,26 @@ func TestNewBundle(t *testing.T) {
 		bundle.Custom = nil
 		_, err := NewBundle(bundle)
 		require.ErrorContains(t, err, "io.cnab.docker")
+	})
+
+	t.Run("defaults checked against their definitions", func(t *testing.T) {
+		t.Parallel()
+		for _, defaulted := range []string{"parameter", "output"} {
+			bundled := testBundle(t, nil).Bundle
+			bundled.Definitions = definition.Definitions{"settings": {
+				Type:                 "object",
+				Properties:           map[string]*definition.Schema{"proxy": {Properties: map[string]*definition.Schema{"port": {}}}},
+				AdditionalProperties: false,
+				Default:              map[string]any{"proxy": map[string]any{"port": 1}, "port": 1},
+			}}
+			if defaulted == "parameter" {
+				bundled.Parameters = map[string]bundle.Parameter{"settings": {Definition: "settings", Destination: &bundle.Location{EnvironmentVariable: "SETTINGS"}}}
+			} else {
+				bundled.Outputs = map[string]bundle.Output{"settings": {Definition: "settings", Path: "/cnab/app/outputs/settings"}}
+			}
+			_, err := NewBundle(bundled)
+			require.ErrorContains(t, err, defaulted+" \"settings\"", "a property only a nested object declares")
+		}
 	})
 
 	t.Run("invalid extension", func(t *testing.T) {
@@ -122,5 +144,32 @@ func TestExtendedBundle_GetReferencedRegistries(t *testing.T) {
 		registries, err := images("ghcr.io/example/mybuns:abc123").GetReferencedRegistries()
 		require.NoError(t, err, "GetReferencedRegistries failed")
 		require.Equal(t, []string{"ghcr.io", "quay.io"}, registries, "no duplicate registry entries")
+	})
+}
+
+func TestExtendedBundle_ValidateParameterValue(t *testing.T) {
+	t.Parallel()
+	withDefinition := func(schema *definition.Schema) ExtendedBundle {
+		return testBundle(t, func(cnabBundle *bundle.Bundle) {
+			cnabBundle.Definitions = definition.Definitions{"value": schema}
+			cnabBundle.Parameters = map[string]bundle.Parameter{"value": {Definition: "value", Destination: &bundle.Location{EnvironmentVariable: "VALUE"}}}
+		})
+	}
+
+	t.Run("the content of a file", func(t *testing.T) {
+		t.Parallel()
+		file := withDefinition(&definition.Schema{Type: "string", ContentEncoding: "base64"})
+		require.NoError(t, file.ValidateParameterValue("value", "aGVsbG8="))
+		require.Error(t, file.ValidateParameterValue("value", "!!!"))
+	})
+
+	t.Run("no schema read from elsewhere", func(t *testing.T) {
+		t.Parallel()
+		elsewhere := filepath.Join(t.TempDir(), "schema.json")
+		require.NoError(t, os.WriteFile(elsewhere, []byte(`{"type": "string", "enum": ["hidden"]}`), 0o600))
+		referring := withDefinition(&definition.Schema{Ref: "file://" + elsewhere})
+		err := referring.ValidateParameterValue("value", "hidden")
+		require.Error(t, err)
+		assert.NotContains(t, err.Error(), "value must be")
 	})
 }
