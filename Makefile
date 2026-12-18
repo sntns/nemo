@@ -2,6 +2,9 @@
 # that version: make build VERSION=0.1.0.
 VERSION ?=
 GILL ?= gill:dev
+# The integration suites make runs, one after the other: the CI gives each one a job.
+SUITES ?= e2e integration
+GOTESTSUM := go run gotest.tools/gotestsum@v1.13.0 --format=testname
 
 LDFLAGS := -s -w $(if $(VERSION),-X github.com/sntns/nemo/cli/version.stamped=$(VERSION))
 
@@ -16,13 +19,17 @@ install: ## Install nemo into GOBIN
 	go install -trimpath -ldflags "$(LDFLAGS)" ./cmd/nemo
 
 test: ## Run the tests
-	go test -race ./...
+	$(GOTESTSUM) -- -race ./...
 
-integration: ## Run the integration bench on the Docker of DOCKER_HOST, a swarm manager: it creates and removes objects there
+integration: ## Run the integration suites of SUITES, one after the other, on the Docker of DOCKER_HOST, a swarm manager: they create and remove objects there
 	mkdir -p bin
-	NEMO_E2E_COVERAGE=$(CURDIR)/bin/e2e.cover go test -tags integration -count=1 -timeout 45m -coverpkg=./pkg/... -coverprofile=bin/integration.cover ./test/...
-	@echo "the orchestrators:" && go tool cover -func=bin/integration.cover | tail -1
-	@echo "nemo, end to end:" && go tool cover -func=bin/e2e.cover | tail -1
+	rm -f bin/e2e.cover
+	@failed=0; for suite in $(SUITES); do \
+		NEMO_E2E_COVERAGE=$(CURDIR)/bin/e2e.cover $(GOTESTSUM) -- -tags integration -count=1 -timeout 45m -coverpkg=./pkg/... -coverprofile=bin/$$suite.test.cover ./test/$$suite || failed=1; \
+		[ ! -f bin/$$suite.test.cover ] || { echo "test/$$suite:" && go tool cover -func=bin/$$suite.test.cover | tail -1; }; \
+	done; \
+	[ ! -f bin/e2e.cover ] || { echo "nemo, end to end:" && go tool cover -func=bin/e2e.cover | tail -1; }; \
+	exit $$failed
 
 lint: ## Run golangci-lint
 	golangci-lint run ./...
