@@ -84,7 +84,7 @@ services:
     secrets: !override [acme-secret]
 secrets:
   acme-secret: { environment: ACME_SECRET }
-`)
+`, true)
 	require.NoError(t, err)
 	proxy := project.Services["proxy"]
 	assert.Equal(t, "traefik:3", proxy.Image)
@@ -96,7 +96,7 @@ secrets:
 	assert.Equal(t, "acme-secret", proxy.Secrets[0].Source)
 	assert.Contains(t, project.Secrets, "acme-secret")
 
-	project, err = gateway().Load(context.Background(), "demo", "/", map[string]string{}, "services: { proxy: { secrets: !reset [] } }")
+	project, err = gateway().Load(context.Background(), "demo", "/", map[string]string{}, "services: { proxy: { secrets: !reset [] } }", true)
 	require.NoError(t, err)
 	assert.Empty(t, project.Services["proxy"].Secrets, "!reset removes the bundle's list")
 }

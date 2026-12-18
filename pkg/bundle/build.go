@@ -153,7 +153,7 @@ func Build(ctx context.Context, request BuildRequest) (cnab.ExtendedBundle, erro
 	built.InvocationImages = []bundle.InvocationImage{{BaseImage: installer}}
 
 	buildTime := cnab.Compose{Documents: buildable(documents)}
-	project, err := buildTime.Load(ctx, metadata.Name, filepath.Dir(request.ComposeFiles[0]), types.Mapping{}, "")
+	project, err := buildTime.Load(ctx, metadata.Name, filepath.Dir(request.ComposeFiles[0]), types.Mapping{}, "", true)
 	if err != nil {
 		return cnab.ExtendedBundle{}, fmt.Errorf("loading the compose project: %w", err)
 	}

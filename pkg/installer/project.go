@@ -97,7 +97,7 @@ func LoadProject(ctx context.Context, operation Operation) (*Project, error) {
 	if err := bundle.Compose.CheckOverride(override); err != nil {
 		return nil, err
 	}
-	compose, err := bundle.Compose.Load(ctx, installation.Stack, AppDir, variables, override)
+	compose, err := bundle.Compose.Load(ctx, installation.Stack, AppDir, variables, override, operation.container.FS != nil)
 	if err != nil {
 		return nil, fmt.Errorf("loading the compose project of %s: %w", bundle.Name, err)
 	}

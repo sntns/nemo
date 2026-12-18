@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"path/filepath"
 	"strings"
 
 	"github.com/compose-spec/compose-go/v2/loader"
@@ -43,8 +44,11 @@ type ComposeDocument struct {
 // paths resolved in workingDir. The documents are interpolated with
 // environment; with none, as when a bundle is built, they are not, and
 // keep their variables. The documents are left as they are: the loader
-// normalizes what it is given, so it is given a copy.
-func (compose Compose) Load(ctx context.Context, name, workingDir string, environment types.Mapping, override string) (*types.Project, error) {
+// normalizes what it is given, so it is given a copy. Unless it reads
+// files, as nemo renders an installation away from its target, the project
+// reads none of the machine it is loaded on: neither the environment and
+// labels of its services, nor what it includes or extends.
+func (compose Compose) Load(ctx context.Context, name, workingDir string, environment types.Mapping, override string, readsFiles bool) (*types.Project, error) {
 	files := make([]types.ConfigFile, len(compose.Documents), len(compose.Documents)+1)
 	for i, document := range compose.Documents {
 		data, err := json.Marshal(document.Config)
@@ -68,8 +72,24 @@ func (compose Compose) Load(ctx context.Context, name, workingDir string, enviro
 			options.SkipInterpolation = true
 			options.SkipResolveEnvironment = true
 		}
+		if !readsFiles {
+			options.SkipInclude, options.SkipResolveEnvironment, options.SkipResolveLabels = true, true, true
+			options.ResourceLoaders = append([]loader.ResourceLoader{noFiles{}}, options.ResourceLoaders...)
+		}
 	})
 }
+
+// noFiles is the loader of a project that reads no files: it refuses the
+// file a service extends.
+type noFiles struct{}
+
+func (noFiles) Accept(string) bool { return true }
+
+func (noFiles) Load(_ context.Context, path string) (string, error) {
+	return "", fmt.Errorf("the project reads %s on its target only", path)
+}
+
+func (noFiles) Dir(path string) string { return filepath.Dir(path) }
 
 // integers turns back into an int each number of a JSON document that has no
 // fraction. JSON has one number type, which decodes as a float64, while the

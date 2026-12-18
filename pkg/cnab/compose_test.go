@@ -2,6 +2,8 @@ package cnab
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/cnabio/cnab-go/bundle"
@@ -43,12 +45,12 @@ func TestCompose_LoadLeavesTheDocuments(t *testing.T) {
 		"services": map[string]any{"web": map[string]any{"image": "nginx:${TAG}", "ports": []any{"8080:80"}}},
 	}}}}
 
-	project, err := compose.Load(context.Background(), "demo", "/", nil, "")
+	project, err := compose.Load(context.Background(), "demo", "/", nil, "", true)
 	require.NoError(t, err)
 	assert.Equal(t, "nginx:${TAG}", project.Services["web"].Image, "not interpolated")
 	assert.Equal(t, []any{"8080:80"}, compose.Documents[0].Config["services"].(map[string]any)["web"].(map[string]any)["ports"], "the loader normalized a copy")
 
-	project, err = compose.Load(context.Background(), "demo", "/", map[string]string{"TAG": "1.27"}, "")
+	project, err = compose.Load(context.Background(), "demo", "/", map[string]string{"TAG": "1.27"}, "", true)
 	require.NoError(t, err)
 	assert.Equal(t, "nginx:1.27", project.Services["web"].Image)
 }
@@ -68,7 +70,7 @@ func TestCompose_LoadTakesTheNumbersOfAJSONDocument(t *testing.T) {
 		"configs": map[string]any{"app": map[string]any{"content": "hello"}},
 	}}}}
 
-	project, err := compose.Load(context.Background(), "demo", "/", map[string]string{}, "")
+	project, err := compose.Load(context.Background(), "demo", "/", map[string]string{}, "", true)
 	require.NoError(t, err)
 	web := project.Services["web"]
 	assert.Equal(t, 1024, web.Ulimits["nofile"].Soft)
@@ -80,4 +82,38 @@ func TestCompose_LoadTakesTheNumbersOfAJSONDocument(t *testing.T) {
 		assert.Equal(t, types.FileMode(0o440), *web.Configs[0].Mode)
 	}
 	assert.InDelta(t, 0.5, web.Deploy.UpdateConfig.MaxFailureRatio, 0.001)
+}
+
+// A project that reads no files, as nemo renders an installation away from
+// its target, reads none of the machine it is loaded on: neither the
+// environment of its services, nor what it includes or extends. Its
+// installer reads them.
+func TestCompose_LoadReadsNoFiles(t *testing.T) {
+	t.Parallel()
+	directory := t.TempDir()
+	secret := filepath.Join(directory, "secret.env")
+	require.NoError(t, os.WriteFile(secret, []byte("TOKEN=s3cret\n"), 0o600))
+	other := filepath.Join(directory, "other.yaml")
+	require.NoError(t, os.WriteFile(other, []byte("services: {base: {image: busybox}}\n"), 0o600))
+	composeOf := func(config map[string]any) Compose {
+		return Compose{Documents: []ComposeDocument{{Name: "compose.yaml", Config: config}}}
+	}
+	ctx := context.Background()
+
+	environment := composeOf(map[string]any{"services": map[string]any{"web": map[string]any{"image": "busybox", "env_file": []any{secret}}}})
+	project, err := environment.Load(ctx, "demo", "/", map[string]string{}, "", false)
+	require.NoError(t, err)
+	assert.NotContains(t, project.Services["web"].Environment, "TOKEN")
+	project, err = environment.Load(ctx, "demo", "/", map[string]string{}, "", true)
+	require.NoError(t, err)
+	require.Contains(t, project.Services["web"].Environment, "TOKEN", "the installer's")
+
+	included := composeOf(map[string]any{"include": []any{other}, "services": map[string]any{"web": map[string]any{"image": "busybox"}}})
+	project, err = included.Load(ctx, "demo", "/", map[string]string{}, "", false)
+	require.NoError(t, err)
+	assert.NotContains(t, project.Services, "base")
+
+	extending := composeOf(map[string]any{"services": map[string]any{"web": map[string]any{"image": "busybox", "extends": map[string]any{"file": other, "service": "base"}}}})
+	_, err = extending.Load(ctx, "demo", "/", map[string]string{}, "", false)
+	require.Error(t, err)
 }
