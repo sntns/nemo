@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.20.6](https://github.com/sntns/nemo/compare/v0.20.5...v0.20.6) (2026-12-18)
+
+
+### Bug Fixes
+
+* **cnab:** check parameters and defaults without qri-io/jsonschema ([4177843](https://github.com/sntns/nemo/commit/4177843b5a79b56e2cf779fb965b8d26aec5a077))
+* **installer:** leave the images others pulled where nemo loaded its own ([6217aa5](https://github.com/sntns/nemo/commit/6217aa5aea01275b62f04d0fc48e8491bd515fad))
+
 ## [0.20.5](https://github.com/sntns/nemo/compare/v0.20.4...v0.20.5) (2026-12-18)
 
 
