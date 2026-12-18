@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.20.5](https://github.com/sntns/nemo/compare/v0.20.4...v0.20.5) (2026-12-18)
+
+
+### Bug Fixes
+
+* **stack:** look for a missing dependency once, however its dependants name it ([8bc824f](https://github.com/sntns/nemo/commit/8bc824fbf359ea8f758d4cedf33de8de85b86940))
+
+
+### Performance Improvements
+
+* **stack:** load a stack's bundles at once ([62181d8](https://github.com/sntns/nemo/commit/62181d84dc22d60c93b01da31650a0505491ac3b))
+
+## [0.20.4](https://github.com/sntns/nemo/compare/v0.20.3...v0.20.4) (2026-12-17)
+
+
+### Bug Fixes
+
+* **cli:** say what up and down prepare, instead of a frozen title ([818f80f](https://github.com/sntns/nemo/commit/818f80f50b7f3f7938d37687081126e6ea756ce0))
+
+## [0.20.3](https://github.com/sntns/nemo/compare/v0.20.2...v0.20.3) (2026-12-17)
+
+
+### Bug Fixes
+
+* **cli:** show a restarting service only once it has restarted for 15 seconds ([c5507a0](https://github.com/sntns/nemo/commit/c5507a043cca8ab68cf7fb90f1ef44006ba43696))
+
+## [0.20.2](https://github.com/sntns/nemo/compare/v0.20.1...v0.20.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* **cli:** show colors and redraw the progress in place on a terminal again ([59f033d](https://github.com/sntns/nemo/commit/59f033ddfeffff34f78be7281b58c1619d69daf4))
+
+## [0.20.1](https://github.com/sntns/nemo/compare/v0.20.0...v0.20.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **bundle:** accept an output whose value is empty ([284156c](https://github.com/sntns/nemo/commit/284156cfc1f71d8af549bba9a11f782b94ab8f0d))
+
 ## [0.20.0](https://github.com/sntns/nemo/compare/v0.19.0...v0.20.0) (2026-12-14)
 
 

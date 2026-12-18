@@ -31,6 +31,10 @@ type installationView struct {
 	objects  map[string]int
 	warnings []string
 	output   []string
+	// restarting is since when each service restarting has been, and kept
+	// the services that have for troubleDelay, shown from then on.
+	restarting map[string]time.Time
+	kept       map[string]bool
 	// expected is how many services the installation has, when nemo told.
 	expected int
 	// kind is set on the row of an object installations share, the stack's
@@ -68,7 +72,7 @@ func (views *views) of(event progress.Event) *installationView {
 			return view
 		}
 	}
-	view := &installationView{name: name, state: progress.Pending, tasks: map[string]progress.Event{}, objects: map[string]int{}}
+	view := &installationView{name: name, state: progress.Pending, tasks: map[string]progress.Event{}, objects: map[string]int{}, restarting: map[string]time.Time{}, kept: map[string]bool{}}
 	views.ordered = append(views.ordered, view)
 	return view
 }
@@ -122,6 +126,11 @@ func (views *views) apply(event progress.Event) *installationView {
 			event.Current, event.Total = view.tasks[event.Item].Current, view.tasks[event.Item].Total
 		}
 		view.tasks[event.Item] = event
+		if _, counting := view.restarting[event.Item]; !strings.HasPrefix(event.Message, "restarting") {
+			delete(view.restarting, event.Item)
+		} else if !counting {
+			view.restarting[event.Item] = time.Now()
+		}
 	case event.State == progress.Done:
 		view.objects[event.Group]++
 	}
@@ -212,11 +221,20 @@ type lines struct {
 	mutex  sync.Mutex
 	output io.Writer
 	views  views
+	// step is the step of the stack's preparation said last.
+	step string
 }
 
 func (lines *lines) Emit(event progress.Event) {
 	lines.mutex.Lock()
 	defer lines.mutex.Unlock()
+	if event.Group == progress.Plan {
+		if event.State == progress.Working && event.Message != lines.step {
+			fmt.Fprintf(lines.output, "%s: %s\n", event.Installation, event.Message)
+		}
+		lines.step = event.Message
+		return
+	}
 	view := lines.views.apply(event)
 	if view == nil {
 		return
@@ -268,8 +286,10 @@ type live struct {
 	title  string
 	// all shows the services of every installation at work, not only of
 	// the only one, or of those in trouble.
-	all     bool
-	views   views
+	all   bool
+	views views
+	// step is where the stack's preparation stands, before its installations.
+	step    progress.Event
 	drawn   int
 	frame   int
 	ended   bool
@@ -280,6 +300,10 @@ type live struct {
 func (live *live) Emit(event progress.Event) {
 	live.mutex.Lock()
 	defer live.mutex.Unlock()
+	if event.Group == progress.Plan {
+		live.step = event
+		return
+	}
 	live.views.apply(event)
 }
 
@@ -311,7 +335,7 @@ var spinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "�
 
 // draw writes the frame over the previous one, each line wrapped to the
 // terminal's width, so that the lines to go back over are the lines
-// written. lipgloss brings the colors down to what the terminal shows.
+// written.
 func (live *live) draw() {
 	rows, columns := live.output.GetTtySize()
 	width, height := int(columns), int(rows)
@@ -339,13 +363,14 @@ func (live *live) draw() {
 	}
 	live.drawn = len(lines)
 	live.frame++
-	_, _ = lipgloss.Fprint(live.output, screen.String())
+	_, _ = formatter.Fprint(live.output, screen.String())
 }
 
-// lines are the frame's lines, wrapped to the width. While the frame is
-// redrawn, they fit in the terminal's height, as the cursor goes back over
-// the screen only: the services ready fold into their installation's count,
-// then the bottom is cut. The last frame, which nothing redraws, is whole.
+// lines are the frame's lines, wrapped to the width, but the services of
+// an installation at work, cut to it. While the frame is redrawn, they fit
+// in the terminal's height, as the cursor goes back over the screen only:
+// the services ready fold into their installation's count, then the
+// bottom is cut. The last frame, which nothing redraws, is whole.
 func (live *live) lines(width, height int) []string {
 	wrapped := func(frame []string) []string {
 		var lines []string
@@ -354,17 +379,24 @@ func (live *live) lines(width, height int) []string {
 		}
 		return lines
 	}
-	lines := wrapped(live.render(false))
+	cut := width - 1
+	if live.ended {
+		cut = 0
+	}
+	lines := wrapped(live.render(false, cut))
 	// The cursor stays on the line after the frame.
 	if live.ended || height <= 0 || len(lines) < height {
 		return lines
 	}
-	return formatter.Window(wrapped(live.render(true)), 0, height-1)
+	return formatter.Window(wrapped(live.render(true, cut)), 0, height-1)
 }
 
 // wrap cuts the line into lines of the width, the next ones indented as the
-// first, so that an error is read whole.
+// first, so that an error is read whole. A line that fits stays as it is.
 func wrap(line string, width int) []string {
+	if ansi.StringWidth(line) <= width {
+		return []string{line}
+	}
 	plain := ansi.Strip(line)
 	indent := len(plain) - len(strings.TrimLeft(plain, " "))
 	if indent >= width/2 {
@@ -382,10 +414,14 @@ func wrap(line string, width int) []string {
 // installations share and each installation, their columns lined up. An
 // installation at work shows its services only when it is the only one at
 // work, or all shows them, else those in trouble; one that failed shows them
-// all. Folded, the
-// services ready are left to their installation's count.
-func (live *live) render(folded bool) []string {
-	frame := []string{formatter.Bold.Render(live.title) + formatter.Faint.Render(" · "+live.tally()), ""}
+// all. Folded, the services ready are left to their installation's count.
+// The lines of the services at work are cut to cut, unless it is 0.
+func (live *live) render(folded bool, cut int) []string {
+	title := formatter.Bold.Render(live.title) + formatter.Faint.Render(" · "+live.tally())
+	if live.step.State == progress.Working && !live.ended {
+		title = formatter.Bold.Render(live.title) + formatter.Faint.Render(" · ") + formatter.Cyan.Render(spinnerFrames[live.frame%len(spinnerFrames)]) + " " + stepText(live.step)
+	}
+	frame := []string{title, ""}
 	working := 0
 	for _, view := range live.views.ordered {
 		if view.kind == "" && view.state == progress.Working {
@@ -408,7 +444,7 @@ func (live *live) render(folded bool) []string {
 		}
 		for _, name := range slices.Sorted(slices.Values(view.services)) {
 			task := view.tasks[name]
-			unfold := view.state == progress.Error || view.state == progress.Working && (live.all || working == 1 || inTrouble(task))
+			unfold := view.state == progress.Error || view.state == progress.Working && (live.all || working == 1 || view.inTrouble(name))
 			if unfold && (!folded || task.State != progress.Done) {
 				shown[i] = append(shown[i], name)
 				widths[2] = max(widths[2], len(name))
@@ -418,7 +454,7 @@ func (live *live) render(folded bool) []string {
 	for i, view := range live.views.ordered {
 		frame = append(frame, rows[i].render(widths[0], widths[1]))
 		frame = append(frame, warnings(view)...)
-		frame = append(frame, services(view, shown[i], widths[2])...)
+		frame = append(frame, services(view, shown[i], widths[2], cut)...)
 		if view.state == progress.Error {
 			for _, line := range view.output {
 				if !view.repeats(line) {
@@ -531,10 +567,17 @@ func sharedText(view *installationView) string {
 	return view.message + " · " + view.users
 }
 
-// inTrouble tells a service that needs looking at: failed, or restarted
-// by Swarm.
-func inTrouble(task progress.Event) bool {
-	return task.State == progress.Error || strings.HasPrefix(task.Message, "restarting")
+// troubleDelay is how long a service restarts before it is shown: a
+// service may restart while what it needs starts.
+const troubleDelay = 15 * time.Second
+
+// inTrouble tells a service that needs looking at: failed, or restarting
+// for troubleDelay, and then kept in sight.
+func (view *installationView) inTrouble(name string) bool {
+	if since, restarting := view.restarting[name]; restarting && time.Since(since) >= troubleDelay {
+		view.kept[name] = true
+	}
+	return view.tasks[name].State == progress.Error || view.kept[name]
 }
 
 // doing is what an installation at work is at: its images, then its
@@ -640,8 +683,9 @@ func shares(counts []int, total int) []int {
 // services are the lines of the services named, of an installation, the
 // names padded to the width, their tasks or containers counted: green once
 // ready, cyan while Swarm verifies that they stay up or Compose checks
-// their health, yellow on their way, red on failure.
-func services(view *installationView, names []string, width int) []string {
+// their health, yellow on their way, red on failure. Those of an
+// installation at work are cut to cut, unless it is 0.
+func services(view *installationView, names []string, width, cut int) []string {
 	var rendered []string
 	for _, name := range names {
 		task := view.tasks[name]
@@ -661,7 +705,11 @@ func services(view *installationView, names []string, width int) []string {
 			bar := style.Render(strings.Repeat("▰", filled)) + formatter.Faint.Render(strings.Repeat("▱", max(0, int(min(task.Total, 8))-filled)))
 			tasks = bar + strings.Repeat(" ", max(0, 8-int(min(task.Total, 8)))) + fmt.Sprintf(" %-5s ", fmt.Sprintf("%d/%d", task.Current, task.Total))
 		}
-		rendered = append(rendered, fmt.Sprintf("    %s %-*s  %s%s", style.Render(icon), width, name, tasks, style.Render(task.Message)))
+		line := fmt.Sprintf("    %s %-*s  %s%s", style.Render(icon), width, name, tasks, style.Render(task.Message))
+		if cut > 0 && view.state == progress.Working {
+			line = ansi.Truncate(line, cut, "…")
+		}
+		rendered = append(rendered, line)
 	}
 	return rendered
 }
@@ -678,4 +726,15 @@ func warnings(view *installationView) []string {
 // words joins those that are not empty.
 func words(given ...string) string {
 	return strings.Join(slices.DeleteFunc(given, func(word string) bool { return word == "" }), " ")
+}
+
+// stepText is the step of the stack's preparation, and how far it is.
+func stepText(step progress.Event) string {
+	switch {
+	case step.Total > 0:
+		return fmt.Sprintf("%s %d/%d", step.Message, step.Current, step.Total)
+	case step.Current > 0:
+		return fmt.Sprintf("%s %d", step.Message, step.Current)
+	}
+	return step.Message
 }

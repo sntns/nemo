@@ -243,3 +243,15 @@ func TestCheckDependencies(t *testing.T) {
 	require.NoError(t, CheckDependencies([]cnab.ExtendedBundle{testBundle(t, "web", "1.0.0", ranged)}, external), "an external installation, whatever its ranges")
 	assert.Empty(t, Missing([]cnab.ExtendedBundle{testBundle(t, "web", "1.0.0", ranged)}, external), "nothing to look for")
 }
+
+// A dependency two bundles require by references that differ is looked for
+// once, as the first of them requires it.
+func TestMissingOncePerBundle(t *testing.T) {
+	t.Parallel()
+	missing := Missing([]cnab.ExtendedBundle{
+		testBundle(t, "web", "1.0.0", map[string]cnab.Dependency{"db": {Bundle: "registry.example.com/bundles/database"}}),
+		testBundle(t, "api", "1.0.0", map[string]cnab.Dependency{"db": {Bundle: "registry.example.com/bundles/database:1.0.0"}}),
+	}, nil)
+	require.Len(t, missing, 1)
+	assert.Equal(t, "web", missing[0].Dependant.Name)
+}

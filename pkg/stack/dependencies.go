@@ -80,7 +80,10 @@ func Missing(bundles []cnab.ExtendedBundle, external map[string]bool) []Requirem
 			if err != nil || external[name] || slices.ContainsFunc(bundles, func(other cnab.ExtendedBundle) bool { return other.Name == name }) {
 				continue
 			}
-			if !slices.ContainsFunc(missing, func(other Requirement) bool { return other.Dependency.Bundle == dependency.Bundle }) {
+			if !slices.ContainsFunc(missing, func(other Requirement) bool {
+				listed, _ := other.Dependency.BundleName()
+				return listed == name
+			}) {
 				missing = append(missing, Requirement{Dependant: bundle, Dependency: dependency})
 			}
 		}

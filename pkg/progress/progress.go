@@ -41,6 +41,10 @@ const (
 	Images = "images"
 	// Output is a line the installer printed that is not an event.
 	Output = "output"
+	// Plan is the preparation of a stack's operation, before it touches
+	// anything: its Message the step, Current and Total how far it is. Done
+	// once the stack is ready to act on.
+	Plan = "plan"
 )
 
 // Event is one step of an operation, about one item of a group: a network,
