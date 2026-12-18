@@ -79,6 +79,7 @@ func clean(ctx context.Context, args []string, events progress.Sink) error {
 	var cleaning installer.Cleaning
 	flags := flag.NewFlagSet("gill clean", flag.ContinueOnError)
 	flags.Func("repository", "a repository whose images go, but those to keep", appendTo(&cleaning.Repositories))
+	flags.Func("loaded", "a repository of them the images were loaded into under their own name: only the tags nemo gave them go", appendTo(&cleaning.Loaded))
 	flags.Func("keep", "an image to keep, as repository@digest", appendTo(&cleaning.Keep))
 	flags.Func("volume", "a volume to remove, with its data", appendTo(&cleaning.Volumes))
 	flags.Func("volume-label", "a label key=value the volumes to remove carry", setIn(&cleaning.VolumeLabels))

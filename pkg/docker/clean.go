@@ -9,6 +9,7 @@ import (
 	"github.com/distribution/reference"
 	"github.com/moby/moby/api/types/image"
 	"github.com/moby/moby/client"
+	"github.com/opencontainers/go-digest"
 
 	"github.com/sntns/nemo/pkg/installer"
 )
@@ -110,6 +111,14 @@ func staleReferences(images []image.Summary, cleaning installer.Cleaning) ([]str
 		}
 		repositories[named.Name()] = true
 	}
+	loaded := map[string]bool{}
+	for _, name := range cleaning.Loaded {
+		named, err := reference.ParseNormalizedNamed(name)
+		if err != nil {
+			return nil, fmt.Errorf("loaded repository %s: %w", name, err)
+		}
+		loaded[named.Name()] = true
+	}
 	keep := map[string]bool{}
 	for _, name := range cleaning.Keep {
 		named, err := reference.ParseNormalizedNamed(name)
@@ -129,11 +138,19 @@ func staleReferences(images []image.Summary, cleaning installer.Cleaning) ([]str
 				}
 			}
 		}
+		for _, name := range summary.RepoTags {
+			if dgst, ok := loadedDigest(name, loaded); ok {
+				digests = append(digests, dgst.String())
+			}
+		}
 		var cleaned []string
 		kept := false
 		for _, name := range slices.Concat(summary.RepoDigests, summary.RepoTags) {
 			named, err := reference.ParseNormalizedNamed(name)
 			if err != nil || !repositories[named.Name()] {
+				continue
+			}
+			if _, ours := loadedDigest(name, loaded); loaded[named.Name()] && !ours {
 				continue
 			}
 			for _, digest := range digests {
@@ -148,4 +165,18 @@ func staleReferences(images []image.Summary, cleaning installer.Cleaning) ([]str
 	// The containerd image store lists a digested reference among the tags too.
 	slices.Sort(stale)
 	return slices.Compact(stale), nil
+}
+
+// loadedDigest is the digest of a tag nemo gave an image it loaded into one
+// of the loaded repositories.
+func loadedDigest(name string, loaded map[string]bool) (digest.Digest, bool) {
+	named, err := reference.ParseNormalizedNamed(name)
+	if err != nil || !loaded[named.Name()] {
+		return "", false
+	}
+	tagged, ok := named.(reference.Tagged)
+	if !ok {
+		return "", false
+	}
+	return installer.LoadedDigest(tagged.Tag())
 }

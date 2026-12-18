@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"sort"
 
 	"github.com/Masterminds/semver/v3"
@@ -79,7 +81,7 @@ func LoadBundle(bundleFile string) (ExtendedBundle, error) {
 // cnab-go requires every required extension to have an entry in custom, even
 // an empty one: a nemo bundle carries "io.cnab.docker": {}.
 func (bundle ExtendedBundle) validate() error {
-	if err := bundle.Validate(); err != nil {
+	if err := bundle.check(); err != nil {
 		return fmt.Errorf("invalid bundle: %w", err)
 	}
 
@@ -93,6 +95,83 @@ func (bundle ExtendedBundle) validate() error {
 	}
 	if !supported.Check(version) {
 		return fmt.Errorf("unsupported bundle schema version %s: supported versions are %s", bundle.SchemaVersion, SupportedVersion)
+	}
+	return nil
+}
+
+// check makes the checks of cnab-go's Bundle.Validate, the defaults of the
+// definitions against them included.
+func (bundle ExtendedBundle) check() error {
+	if err := bundle.SchemaVersion.Validate(); err != nil {
+		return fmt.Errorf("bundle validation failed: %w", err)
+	}
+	if len(bundle.InvocationImages) == 0 {
+		return errors.New("at least one invocation image must be defined in the bundle")
+	}
+	if bundle.Version == "latest" {
+		return errors.New("'latest' is not a valid bundle version")
+	}
+	required := map[string]bool{}
+	for _, extension := range bundle.RequiredExtensions {
+		if _, exists := bundle.Custom[extension]; !exists {
+			return fmt.Errorf("required extension '%s' is not defined in the Custom section of the bundle", extension)
+		}
+		if required[extension] {
+			return fmt.Errorf("required extension '%s' is already declared", extension)
+		}
+		required[extension] = true
+	}
+	for _, image := range bundle.InvocationImages {
+		if err := image.Validate(); err != nil {
+			return err
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(bundle.Parameters)) {
+		parameter := bundle.Parameters[name]
+		err := bundle.checkDefault(parameter.Definition)
+		if err == nil && parameter.Destination == nil {
+			err = errors.New("parameter destination must be provided")
+		}
+		if err == nil {
+			err = parameter.Destination.Validate()
+		}
+		if err != nil {
+			return fmt.Errorf("validation failed for parameter %q: %w", name, err)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(bundle.Credentials)) {
+		credential := bundle.Credentials[name]
+		if err := credential.Validate(); err != nil {
+			return fmt.Errorf("validation failed for credential %q: %w", name, err)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(bundle.Outputs)) {
+		output := bundle.Outputs[name]
+		err := output.ValidatePath()
+		if err == nil {
+			err = bundle.checkDefault(output.Definition)
+		}
+		if err != nil {
+			return fmt.Errorf("validation failed for output %q: %w", name, err)
+		}
+	}
+	return nil
+}
+
+// checkDefault checks that the definition exists, and its default against it.
+func (bundle ExtendedBundle) checkDefault(name string) error {
+	if name == "" {
+		return errors.New("definition must be provided")
+	}
+	schema, ok := bundle.Definitions[name]
+	if !ok || schema == nil {
+		return fmt.Errorf("unable to find definition %s", name)
+	}
+	if schema.Default == nil {
+		return nil
+	}
+	if err := validateValue(name, schema, schema.Default); err != nil {
+		return fmt.Errorf("default value %v: %w", schema.Default, err)
 	}
 	return nil
 }
@@ -163,6 +242,19 @@ func (bundle ExtendedBundle) ConvertParameterValue(key string, value any) (any, 
 	} else {
 		return value, nil
 	}
+}
+
+// ValidateParameterValue checks a parameter's value against its definition.
+func (bundle ExtendedBundle) ValidateParameterValue(name string, value any) error {
+	parameter, ok := bundle.Parameters[name]
+	if !ok {
+		return fmt.Errorf("parameter %s is not declared by the bundle %s", name, bundle.Name)
+	}
+	definition, ok := bundle.Definitions[parameter.Definition]
+	if !ok || definition == nil {
+		return fmt.Errorf("parameter %s: no definition %s", name, parameter.Definition)
+	}
+	return validateValue(name, definition, value)
 }
 
 func (bundle ExtendedBundle) WriteParameterToString(parameterName string, value any) (string, error) {

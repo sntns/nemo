@@ -38,6 +38,11 @@ func testBundle(t *testing.T) cnab.ExtendedBundle {
 			"boolean":      &definition.Schema{Type: "boolean", Default: false},
 			"volumes":      &definition.Schema{Type: "object"},
 			"secret":       &definition.Schema{Type: "string", WriteOnly: &writeOnly},
+			"settings": {
+				Type:                 "object",
+				Properties:           map[string]*definition.Schema{"proxy": {Properties: map[string]*definition.Schema{"port": {}}}},
+				AdditionalProperties: false,
+			},
 		},
 		Parameters: map[string]bundle.Parameter{
 			cnab.ParameterOrchestrator: {Definition: "orchestrator", Required: true, Destination: &bundle.Location{EnvironmentVariable: "NEMO_ORCHESTRATOR"}},
@@ -46,6 +51,7 @@ func testBundle(t *testing.T) cnab.ExtendedBundle {
 			cnab.ParameterPurge:        {Definition: "boolean", ApplyTo: []string{"uninstall"}, Destination: &bundle.Location{EnvironmentVariable: "NEMO_PURGE"}},
 			cnab.ParameterVolumes:      {Definition: "volumes", Destination: &bundle.Location{EnvironmentVariable: "NEMO_VOLUMES"}},
 			cnab.ParameterRegistryAuth: {Definition: "secret", ApplyTo: []string{"install", "upgrade"}, Destination: &bundle.Location{EnvironmentVariable: "NEMO_REGISTRY_AUTH"}},
+			"settings":                 {Definition: "settings", Destination: &bundle.Location{EnvironmentVariable: "SETTINGS"}},
 		},
 	})
 	require.NoError(t, err)
@@ -109,6 +115,16 @@ func TestParametersOf(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "parameter other is not declared by the bundle nginx")
 		assert.Contains(t, err.Error(), "parameter nemo-orchestrator:")
+	})
+
+	t.Run("a property only a nested object declares", func(t *testing.T) {
+		t.Parallel()
+		_, err := parametersOf(newRequest("install", map[string]string{"region": "eu5", "settings": `{"proxy": {"port": 1}, "port": 1}`}), "")
+		require.ErrorContains(t, err, "parameter settings:")
+
+		values, err := parametersOf(newRequest("install", map[string]string{"region": "eu5", "settings": `{"proxy": {"port": 1}}`}), "")
+		require.NoError(t, err)
+		assert.Equal(t, map[string]any{"proxy": map[string]any{"port": float64(1)}}, values["settings"])
 	})
 
 	t.Run("required", func(t *testing.T) {

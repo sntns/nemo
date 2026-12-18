@@ -21,6 +21,7 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"github.com/sntns/nemo/pkg/cnab"
+	"github.com/sntns/nemo/pkg/installer"
 	"github.com/sntns/nemo/pkg/progress"
 )
 
@@ -42,7 +43,7 @@ func LoadedName(name string, dgst digest.Digest) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("image %s: %w", name, err)
 	}
-	tagged, err := named.WithoutVersion().WithTag(dgst.Algorithm().String() + "-" + dgst.Encoded())
+	tagged, err := named.WithoutVersion().WithTag(installer.LoadedTag(dgst))
 	if err != nil {
 		return "", fmt.Errorf("image %s: %w", name, err)
 	}
