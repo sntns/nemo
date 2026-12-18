@@ -77,3 +77,23 @@ func TestARepositoryThatIsNoReferenceIsAnError(t *testing.T) {
 	_, err := staleReferences(nil, installer.Cleaning{Repositories: []string{"Not A Repository"}})
 	require.Error(t, err)
 }
+
+func TestALoadedRepositoryLosesOnlyTheTagsNemoGaveIt(t *testing.T) {
+	images := []image.Summary{
+		{RepoDigests: []string{"busybox@" + digestApp}, RepoTags: []string{"busybox:1.37"}},
+		{RepoTags: []string{"busybox:sha256-1111111111111111111111111111111111111111111111111111111111111111"}},
+		{RepoTags: []string{"busybox:sha256-2222222222222222222222222222222222222222222222222222222222222222"}},
+	}
+	cleaning := installer.Cleaning{Repositories: []string{"busybox"}, Loaded: []string{"busybox"}, Keep: []string{"docker.io/library/busybox@" + digestNew}}
+	stale, err := staleReferences(images, cleaning)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"docker.io/library/busybox:sha256-1111111111111111111111111111111111111111111111111111111111111111"}, stale, "the old version nemo loaded, not the image pulled by its tag")
+
+	cleaning.Keep = nil
+	stale, err = staleReferences(images, cleaning)
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		"docker.io/library/busybox:sha256-1111111111111111111111111111111111111111111111111111111111111111",
+		"docker.io/library/busybox:sha256-2222222222222222222222222222222222222222222222222222222222222222",
+	}, stale, "a purge takes all nemo loaded, still not the image pulled by its tag")
+}

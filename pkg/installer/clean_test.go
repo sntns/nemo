@@ -81,3 +81,16 @@ func TestCleaningArgsAreThoseOfGillClean(t *testing.T) {
 		"--volume", "demo_data", "--volume-label", "io.nemo.stack=demo",
 	}, cleaning.Args())
 }
+
+func TestCleaningOfImagesLoadedUnderTheirOwnName(t *testing.T) {
+	operation := operationWith(
+		map[string]bundle.Image{"web": {BaseImage: bundle.BaseImage{Image: "busybox:1.37", Digest: digestWeb}}},
+		relocation.ImageRelocationMap{"busybox:1.37": "docker.io/library/busybox:sha256-2222222222222222222222222222222222222222222222222222222222222222"},
+	)
+	assert.Equal(t, Cleaning{
+		Repositories: []string{"docker.io/library/busybox"},
+		Loaded:       []string{"docker.io/library/busybox"},
+		Keep:         []string{"docker.io/library/busybox@" + digestWeb},
+	}, operation.cleaning(false), "the repository is another's too: only the tags nemo gave go")
+	assert.Equal(t, []string{"clean", "--repository", "docker.io/library/busybox", "--loaded", "docker.io/library/busybox", "--keep", "docker.io/library/busybox@" + digestWeb}, operation.cleaning(false).Args())
+}

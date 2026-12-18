@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/cnabio/cnab-go/bundle"
 	"github.com/distribution/reference"
@@ -19,6 +20,10 @@ type Cleaning struct {
 	// Repositories are those of the images to clean: an image of them goes,
 	// unless one of its digests is kept.
 	Repositories []string
+	// Loaded are those of them the images were loaded into under their own
+	// name, which another may pull images into too: only the tags nemo gave
+	// go, the images loaded before.
+	Loaded []string
 	// Keep are the images to keep, as repository@digest.
 	Keep []string
 	// Volumes are the volumes to remove, with their data: those that carry
@@ -42,6 +47,9 @@ func (cleaning Cleaning) Args() []string {
 	for _, name := range cleaning.Repositories {
 		args = append(args, "--repository", name)
 	}
+	for _, name := range cleaning.Loaded {
+		args = append(args, "--loaded", name)
+	}
 	for _, name := range cleaning.Keep {
 		args = append(args, "--keep", name)
 	}
@@ -57,6 +65,22 @@ func (cleaning Cleaning) Args() []string {
 	return args
 }
 
+// LoadedTag is the tag of an image loaded under its own name: its digest, so
+// that what runs changes with the content, without a registry to resolve it.
+func LoadedTag(dgst digest.Digest) string {
+	return dgst.Algorithm().String() + "-" + dgst.Encoded()
+}
+
+// LoadedDigest is the digest a LoadedTag carries, if the tag is one.
+func LoadedDigest(tag string) (digest.Digest, bool) {
+	algorithm, encoded, found := strings.Cut(tag, "-")
+	if !found {
+		return "", false
+	}
+	dgst := digest.NewDigestFromEncoded(digest.Algorithm(algorithm), encoded)
+	return dgst, dgst.Validate() == nil
+}
+
 // Cleaned says what Clean removed, what it kept because a container uses
 // it, and the volumes it kept because they are another's.
 type Cleaned struct {
@@ -68,9 +92,11 @@ type Cleaned struct {
 // those of this version, and with purge all of them. The bundle's images are
 // those nemo copied with it, where its relocation map puts them: an image it
 // names where nemo did not copy it, a public one, is not the bundle's, and
-// another installation may run it. A repository is left alone when one of the
-// bundle's images in it comes without its digest: its current version can't
-// be told from the others.
+// another installation may run it. An image loaded into the target's Docker
+// under its own name shares its repository with those others pull: only the
+// tags nemo gave go there. A repository is left alone when one of the bundle's
+// images in it comes without its digest: its current version can't be told
+// from the others.
 func (operation Operation) cleaning(purge bool) Cleaning {
 	images := []bundle.BaseImage{}
 	if len(operation.Bundle.InvocationImages) > 0 {
@@ -82,6 +108,7 @@ func (operation Operation) cleaning(purge bool) Cleaning {
 
 	current := map[string][]string{}
 	undigested := map[string]bool{}
+	loaded := map[string]bool{}
 	for _, image := range images {
 		name, ok := operation.Relocation[image.Image]
 		if !ok {
@@ -92,6 +119,9 @@ func (operation Operation) cleaning(purge bool) Cleaning {
 			continue
 		}
 		repository := named.Name()
+		if tagged, ok := named.(reference.Tagged); ok && image.Digest != "" && tagged.Tag() == LoadedTag(digest.Digest(image.Digest)) {
+			loaded[repository] = true
+		}
 		digested, ok := named.(reference.Digested)
 		switch {
 		case ok:
@@ -114,6 +144,9 @@ func (operation Operation) cleaning(purge bool) Cleaning {
 			continue
 		}
 		cleaning.Repositories = append(cleaning.Repositories, repository)
+		if loaded[repository] {
+			cleaning.Loaded = append(cleaning.Loaded, repository)
+		}
 		if !purge {
 			cleaning.Keep = append(cleaning.Keep, current[repository]...)
 		}
