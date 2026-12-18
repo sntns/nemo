@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.21.0](https://github.com/sntns/nemo/compare/v0.20.6...v0.21.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* **storage:** an installation command on a stack nemo has the manifest of acts on the manifest's target and installer: --host, --orchestrator, --images and --volumes can only repeat them. On a stack that keeps its records on its target, an action on an installation whose bundle the manifest no longer gives gets the credentials given with --credential alone, and with the kubernetes driver needs its bundle given with --file.
+
+### Bug Fixes
+
+* **cnab:** record, return and tell no secret parameter's value ([a597019](https://github.com/sntns/nemo/commit/a59701903f4cdf2217aa819e7bb41629af2b0b33))
+* **installer:** render an installation away from its target without reading files ([8b4fbc8](https://github.com/sntns/nemo/commit/8b4fbc8f4c953bb86e5fdaa8ea415378540c464d))
+* **storage:** keep the records on the target to data, and the stack where its manifest says ([892de0e](https://github.com/sntns/nemo/commit/892de0e4c49dc7193b5c2611dab6240cdaae74be))
+
 ## [0.20.6](https://github.com/sntns/nemo/compare/v0.20.5...v0.20.6) (2026-12-18)
 
 
