@@ -141,7 +141,7 @@ func TestContractDocuments(t *testing.T) {
 		{
 			name:     "node error codes",
 			written:  []contract.NodeErrorCode{contract.NodeErrorInUse, contract.NodeErrorNotOwned, contract.NodeErrorFailed},
-			expected: `["in use","not the stack's","failed"]`,
+			expected: `["in use","not owned","failed"]`,
 		},
 		{
 			name: "inputs index",

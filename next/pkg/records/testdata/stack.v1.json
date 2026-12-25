@@ -1,0 +1,289 @@
+{
+  "schemaVersion": 1,
+  "serial": 1,
+  "writer": "x",
+  "name": "x",
+  "installations": {
+    "x": {
+      "lastAppliedRun": {
+        "id": "x",
+        "action": "x",
+        "version": "x",
+        "digest": "x",
+        "target": {
+          "kind": "x",
+          "id": "x"
+        },
+        "status": "x",
+        "created": "2026-01-02T03:04:05Z",
+        "ended": "2026-01-02T03:04:05Z",
+        "message": "x"
+      },
+      "installed": true,
+      "bundle": {
+        "address": "x",
+        "repository": "x",
+        "version": "x",
+        "digest": "x",
+        "contractVersion": 1,
+        "hasStatusAction": true,
+        "images": {
+          "x": "x"
+        },
+        "imageSources": {
+          "x": "x"
+        }
+      },
+      "previousImages": {
+        "x": "x"
+      },
+      "inputs": {
+        "parameters": {
+          "x": {
+            "value": "x",
+            "salt": "x",
+            "digest": "x",
+            "version": "x"
+          }
+        },
+        "credentials": {
+          "x": {
+            "value": "x",
+            "salt": "x",
+            "digest": "x",
+            "version": "x"
+          }
+        },
+        "objectIds": {
+          "x": "x"
+        }
+      },
+      "dependencies": {
+        "x": "x"
+      },
+      "outputs": {
+        "x": {
+          "value": "x",
+          "runId": "x",
+          "lostRunId": "x"
+        }
+      },
+      "pendingRun": {
+        "id": "x",
+        "action": "x",
+        "bundle": {
+          "address": "x",
+          "repository": "x",
+          "version": "x",
+          "digest": "x",
+          "contractVersion": 1,
+          "hasStatusAction": true,
+          "images": {
+            "x": "x"
+          },
+          "imageSources": {
+            "x": "x"
+          }
+        },
+        "inputs": {
+          "parameters": {
+            "x": {
+              "value": "x",
+              "salt": "x",
+              "digest": "x",
+              "version": "x"
+            }
+          },
+          "credentials": {
+            "x": {
+              "value": "x",
+              "salt": "x",
+              "digest": "x",
+              "version": "x"
+            }
+          },
+          "objectIds": {
+            "x": "x"
+          }
+        },
+        "dependencies": {
+          "x": "x"
+        },
+        "target": {
+          "kind": "x",
+          "id": "x"
+        },
+        "created": "2026-01-02T03:04:05Z",
+        "leavesNothingOnTarget": true,
+        "installerStarted": true
+      },
+      "runs": [
+        {
+          "id": "x",
+          "action": "x",
+          "version": "x",
+          "digest": "x",
+          "target": {
+            "kind": "x",
+            "id": "x"
+          },
+          "status": "x",
+          "created": "2026-01-02T03:04:05Z",
+          "ended": "2026-01-02T03:04:05Z",
+          "message": "x"
+        }
+      ]
+    }
+  },
+  "lastOperation": {
+    "name": "x",
+    "status": "x",
+    "user": "x",
+    "time": "2026-01-02T03:04:05Z"
+  },
+  "otherTargets": {
+    "x": {
+      "installations": {
+        "x": {
+          "lastAppliedRun": {
+            "id": "x",
+            "action": "x",
+            "version": "x",
+            "digest": "x",
+            "target": {
+              "kind": "x",
+              "id": "x"
+            },
+            "status": "x",
+            "created": "2026-01-02T03:04:05Z",
+            "ended": "2026-01-02T03:04:05Z",
+            "message": "x"
+          },
+          "installed": true,
+          "bundle": {
+            "address": "x",
+            "repository": "x",
+            "version": "x",
+            "digest": "x",
+            "contractVersion": 1,
+            "hasStatusAction": true,
+            "images": {
+              "x": "x"
+            },
+            "imageSources": {
+              "x": "x"
+            }
+          },
+          "previousImages": {
+            "x": "x"
+          },
+          "inputs": {
+            "parameters": {
+              "x": {
+                "value": "x",
+                "salt": "x",
+                "digest": "x",
+                "version": "x"
+              }
+            },
+            "credentials": {
+              "x": {
+                "value": "x",
+                "salt": "x",
+                "digest": "x",
+                "version": "x"
+              }
+            },
+            "objectIds": {
+              "x": "x"
+            }
+          },
+          "dependencies": {
+            "x": "x"
+          },
+          "outputs": {
+            "x": {
+              "value": "x",
+              "runId": "x",
+              "lostRunId": "x"
+            }
+          },
+          "pendingRun": {
+            "id": "x",
+            "action": "x",
+            "bundle": {
+              "address": "x",
+              "repository": "x",
+              "version": "x",
+              "digest": "x",
+              "contractVersion": 1,
+              "hasStatusAction": true,
+              "images": {
+                "x": "x"
+              },
+              "imageSources": {
+                "x": "x"
+              }
+            },
+            "inputs": {
+              "parameters": {
+                "x": {
+                  "value": "x",
+                  "salt": "x",
+                  "digest": "x",
+                  "version": "x"
+                }
+              },
+              "credentials": {
+                "x": {
+                  "value": "x",
+                  "salt": "x",
+                  "digest": "x",
+                  "version": "x"
+                }
+              },
+              "objectIds": {
+                "x": "x"
+              }
+            },
+            "dependencies": {
+              "x": "x"
+            },
+            "target": {
+              "kind": "x",
+              "id": "x"
+            },
+            "created": "2026-01-02T03:04:05Z",
+            "leavesNothingOnTarget": true,
+            "installerStarted": true
+          },
+          "runs": [
+            {
+              "id": "x",
+              "action": "x",
+              "version": "x",
+              "digest": "x",
+              "target": {
+                "kind": "x",
+                "id": "x"
+              },
+              "status": "x",
+              "created": "2026-01-02T03:04:05Z",
+              "ended": "2026-01-02T03:04:05Z",
+              "message": "x"
+            }
+          ]
+        }
+      },
+      "lastOperation": {
+        "name": "x",
+        "status": "x",
+        "user": "x",
+        "time": "2026-01-02T03:04:05Z"
+      }
+    }
+  },
+  "bundles": {
+    "x": "x"
+  }
+}
