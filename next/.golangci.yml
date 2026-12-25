@@ -1,0 +1,60 @@
+version: "2"
+
+run:
+  build-tags:
+    - integration
+
+linters:
+  default: standard
+  enable:
+    - depguard
+    - nolintlint
+  exclusions:
+    rules:
+      # A test ignores a result with a blank.
+      - path: _test\.go$
+        source: '_ :?= '
+        linters: [errcheck]
+  settings:
+    # An error is returned, or emitted as a warning. An error that is ignored says
+    # why on its line.
+    errcheck:
+      check-blank: true
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+        - (io.Closer).Close
+        - (io.ReadCloser).Close
+        - (*os.File).Close
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    depguard:
+      rules:
+        former-tree:
+          files:
+            - "**/next/**"
+          deny:
+            - pkg: github.com/sntns/nemo/pkg
+              desc: next/ replaces the former packages, and does not use them
+            - pkg: github.com/sntns/nemo/internal
+              desc: next/ replaces the former packages, and does not use them
+            - pkg: github.com/sntns/nemo/cli
+              desc: next/ replaces the former packages, and does not use them
+        data-packages:
+          files:
+            - "**/next/pkg/errdefs/**"
+            - "**/next/pkg/event/**"
+            - "**/next/pkg/labels/**"
+            - "**/next/pkg/status/**"
+            - "**/next/pkg/target/**"
+          deny:
+            - pkg: github.com/moby/moby
+              desc: a data package does not call Docker
+            - pkg: k8s.io
+              desc: a data package does not call Kubernetes
+
+formatters:
+  enable:
+    - gofmt
