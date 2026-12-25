@@ -1,0 +1,164 @@
+{
+  "schemaVersion": 1,
+  "stack": "shop",
+  "direction": "up",
+  "policy": "on-change",
+  "installations": [
+    "api",
+    "web"
+  ],
+  "forceRecreate": [
+    "web"
+  ],
+  "removeVolumes": true,
+  "removeImages": true,
+  "createOnly": true,
+  "previousTarget": "swarm old1",
+  "serial": 7,
+  "target": "swarm k2x9",
+  "nodes": [
+    {
+      "id": "load:gill@sha256:1f",
+      "kind": "image",
+      "name": "gill@sha256:1f",
+      "action": "load"
+    },
+    {
+      "id": "network:shop_default",
+      "kind": "network",
+      "name": "shop_default",
+      "action": "create",
+      "causes": [
+        {
+          "code": "new"
+        }
+      ],
+      "object": {
+        "kind": "network",
+        "name": "shop_default",
+        "hash": "sha256:4e",
+        "driver": "overlay",
+        "internal": true,
+        "options": {
+          "encrypted": ""
+        },
+        "declaredBy": [
+          "api"
+        ]
+      }
+    },
+    {
+      "id": "volume:shop_data",
+      "kind": "volume",
+      "name": "shop_data",
+      "action": "recreate",
+      "causes": [
+        {
+          "code": "declaration changed"
+        }
+      ],
+      "object": {
+        "kind": "volume",
+        "name": "shop_data",
+        "hash": "sha256:5d",
+        "driver": "nfs"
+      }
+    },
+    {
+      "id": "installation:api",
+      "kind": "installation",
+      "name": "api",
+      "action": "upgrade",
+      "causes": [
+        {
+          "code": "bundle changed",
+          "subject": "api",
+          "from": "1.4.0",
+          "to": "1.5.0"
+        }
+      ],
+      "dependsOn": [
+        "load:gill@sha256:1f",
+        "network:shop_default",
+        "volume:shop_data"
+      ],
+      "bundle": {
+        "address": "docker://registry.example.com/shop/api:1.5.0",
+        "repository": "registry.example.com/shop/api",
+        "version": "1.5.0",
+        "digest": "sha256:aa"
+      },
+      "parametersDigest": "sha256:bb",
+      "unknownParameters": [
+        "db-url"
+      ],
+      "forceRecreate": true
+    },
+    {
+      "id": "installation:web",
+      "kind": "installation",
+      "name": "web",
+      "action": "install",
+      "causes": [
+        {
+          "code": "new"
+        }
+      ],
+      "dependsOn": [
+        "installation:api"
+      ]
+    }
+  ],
+  "versions": {
+    "api": "1.5.0"
+  },
+  "warnings": [
+    {
+      "severity": "warning",
+      "subject": "installation:api",
+      "summary": "its images stay",
+      "detail": "nothing removes them",
+      "remedy": {
+        "code": "give credential",
+        "installation": "api",
+        "inputs": [
+          "token"
+        ]
+      }
+    }
+  ],
+  "notes": [
+    {
+      "severity": "info",
+      "summary": "the last run ended while nemo was not running"
+    }
+  ],
+  "statuses": {
+    "api": {
+      "state": "Ready",
+      "report": {
+        "status": "Ready",
+        "message": "all run",
+        "components": {
+          "db": {
+            "status": "Pending"
+          }
+        }
+      }
+    }
+  },
+  "pins": {
+    "api": {
+      "bundleDigest": "sha256:aa",
+      "parametersDigest": "sha256:bb",
+      "secretNames": {
+        "credentials": [
+          "token"
+        ],
+        "parameters": [
+          "key"
+        ]
+      }
+    }
+  }
+}

@@ -38,7 +38,7 @@ const (
 	// NodeErrorInUse means that a container uses the volume or the image.
 	NodeErrorInUse NodeErrorCode = "in use"
 	// NodeErrorNotOwned means that the volume does not belong to the stack.
-	NodeErrorNotOwned NodeErrorCode = "not the stack's"
+	NodeErrorNotOwned NodeErrorCode = "not owned"
 	// NodeErrorFailed is for any other error.
 	NodeErrorFailed NodeErrorCode = "failed"
 )

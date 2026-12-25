@@ -30,7 +30,7 @@ const (
 	Unknown State = "unknown"
 )
 
-// IsDrifted reports whether a plan with the policy OnChange upgrades an
+// IsDrifted reports whether a plan with the policy on-change upgrades an
 // installation in this state. It does for Failed, and for a state that only the
 // bundle defines.
 func (s State) IsDrifted() bool {

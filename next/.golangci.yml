@@ -24,6 +24,7 @@ linters:
         - fmt.Fprint
         - fmt.Fprintf
         - fmt.Fprintln
+        - (*text/tabwriter.Writer).Flush
         - (io.Closer).Close
         - (io.ReadCloser).Close
         - (*os.File).Close
@@ -48,6 +49,8 @@ linters:
             - "**/next/pkg/errdefs/**"
             - "**/next/pkg/event/**"
             - "**/next/pkg/labels/**"
+            - "**/next/pkg/manifest/**"
+            - "**/next/pkg/plan/**"
             - "**/next/pkg/status/**"
             - "**/next/pkg/target/**"
           deny:
@@ -55,6 +58,26 @@ linters:
               desc: a data package does not call Docker
             - pkg: k8s.io
               desc: a data package does not call Kubernetes
+        plugin-interfaces:
+          files:
+            - "**/next/pkg/bundle/*.go"
+            - "**/next/pkg/plugin/*.go"
+            - "**/next/pkg/records/*.go"
+            - "!$test"
+          deny:
+            - pkg: github.com/sntns/nemo/next/internal
+              desc: a plugin can be written outside nemo
+            - pkg: github.com/sntns/nemo/next/pkg/manifest
+              desc: a plugin knows nothing of the manifest
+            - pkg: github.com/sntns/nemo/next/pkg/plan
+              desc: a plugin knows nothing of plans
+        manifest-and-plan:
+          files:
+            - "**/next/pkg/manifest/**"
+            - "**/next/pkg/plan/**"
+          deny:
+            - pkg: github.com/sntns/nemo/next/pkg/records
+              desc: the manifest and the plan know nothing of the records
         contract:
           files:
             - "**/next/pkg/contract/**"
