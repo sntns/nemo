@@ -1,0 +1,92 @@
+{
+  "schemaVersion": "1.2.0",
+  "name": "wordpress",
+  "version": "0.1.0",
+  "invocationImages": [
+    {
+      "imageType": "docker",
+      "image": "registry.example.com/wordpress:installer-v0.1.0"
+    }
+  ],
+  "requiredExtensions": [
+    "sh.porter.file-parameters",
+    "io.cnab.dependencies",
+    "io.cnab.parameter-sources",
+    "io.cnab.docker"
+  ],
+  "custom": {
+    "sh.porter": {
+      "manifestDigest": "",
+      "version": "v1.7.0"
+    },
+    "sh.porter.file-parameters": {},
+    "io.cnab.dependencies": {
+      "sequence": [
+        "mysql"
+      ],
+      "requires": {
+        "mysql": {
+          "bundle": "registry.example.com/mysql:v0.1.0"
+        }
+      }
+    },
+    "io.cnab.parameter-sources": {
+      "porter-state": {
+        "priority": [
+          "output"
+        ],
+        "sources": {
+          "output": {
+            "name": "porter-state"
+          }
+        }
+      },
+      "database-url": {
+        "priority": [
+          "dependencies.output"
+        ],
+        "sources": {
+          "dependencies.output": {
+            "dependency": "mysql",
+            "name": "url"
+          }
+        }
+      }
+    },
+    "io.cnab.docker": {
+      "privileged": true
+    }
+  },
+  "definitions": {
+    "porter-state": {
+      "$comment": "porter-internal",
+      "type": "string",
+      "contentEncoding": "base64",
+      "default": ""
+    },
+    "database-url": {
+      "type": "string",
+      "writeOnly": true
+    }
+  },
+  "parameters": {
+    "porter-state": {
+      "definition": "porter-state",
+      "destination": {
+        "path": "/porter/state.tgz"
+      }
+    },
+    "database-url": {
+      "definition": "database-url",
+      "destination": {
+        "env": "DATABASE_URL"
+      }
+    }
+  },
+  "outputs": {
+    "porter-state": {
+      "definition": "porter-state",
+      "path": "/cnab/app/outputs/porter-state"
+    }
+  }
+}

@@ -44,6 +44,7 @@ linters:
               desc: next/ replaces the former packages, and does not use them
         data-packages:
           files:
+            - "**/next/pkg/contract/**"
             - "**/next/pkg/errdefs/**"
             - "**/next/pkg/event/**"
             - "**/next/pkg/labels/**"
@@ -54,6 +55,12 @@ linters:
               desc: a data package does not call Docker
             - pkg: k8s.io
               desc: a data package does not call Kubernetes
+        contract:
+          files:
+            - "**/next/pkg/contract/**"
+          deny:
+            - pkg: github.com/sntns/nemo/next/internal
+              desc: nemo and gill both import the contract, and it imports neither
 
 formatters:
   enable:
