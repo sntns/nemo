@@ -1,0 +1,19 @@
+{
+    "$id": "https://github.com/sntns/nemo/pkg/cnab/schemas/io.nemo.outputs.schema.json",
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "nemo outputs extension",
+    "description": "The value of each output of the bundle, by name. As in a compose document, each ${VARIABLE} is replaced by the value of a parameter of the bundle.",
+    "type": "object",
+    "additionalProperties": {
+        "type": "object",
+        "properties": {
+            "value": {
+                "type": "string",
+                "description": "The value of the output, such as https://${DOMAIN}."
+            }
+        },
+        "required": ["value"],
+        "additionalProperties": false
+    },
+    "minProperties": 1
+}
