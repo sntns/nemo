@@ -33,6 +33,7 @@ integration: ## Run the integration suites of SUITES, one after the other, on th
 
 lint: ## Run golangci-lint
 	golangci-lint run ./...
+	golangci-lint run -c next/.golangci.yml ./next/...
 
 gill: ## Build gill's image into the local Docker, as $(GILL)
 	docker build -f build/gill/Dockerfile -t $(GILL) .
