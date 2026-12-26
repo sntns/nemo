@@ -1,0 +1,77 @@
+credentials:
+    - name: registry
+      source:
+        value: a<b>&c
+installations:
+    - bundle:
+        repository: registry.example.com/shop/api
+        version: 1.0.0
+      credentials:
+        - name: key
+          source:
+            path: $HOME/key
+      name: api
+      parameters:
+        cert:
+            path: /stacks/shop/api.pem
+        empty: ""
+    - external:
+        outputs:
+            url:
+                command: print-url
+      name: database
+installer:
+    driver: kubernetes
+    kubernetes:
+        namespace: nemo
+name: shop
+networks:
+    default:
+        driver: overlay
+        internal: true
+    edge:
+        external: true
+        name: edge-of-the-host
+parameters:
+    domain: example.com
+    replicas: "3"
+    token:
+        env: TOKEN
+records: /stacks/shop/state
+schemaVersion: 1
+target:
+    host: tcp://docker.example.com:2376
+    kubernetes:
+        kubeconfig:
+            path: /stacks/shop/kube/config
+    orchestrator: kubernetes
+    tls:
+        ca:
+            path: /stacks/shop/ca.pem
+        cert:
+            env: CERT
+        key:
+            command: pass show <key> && true
+    volumes:
+        plain:
+            driver: local
+        shared:
+            driver: local
+            options:
+                device: :/{{.Stack}}/{{.Name}}
+                type: nfs
+            provision:
+                directory: '{{.Stack}}/{{.Name}}'
+                volume:
+                    driver: local
+                    options:
+                        device: :/
+                        type: nfs
+volumes:
+    media:
+        external: true
+    uploads:
+        driver: local
+        driver_opts:
+            device: :/uploads
+            type: nfs
