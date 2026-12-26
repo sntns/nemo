@@ -22,6 +22,8 @@ type LockInfo struct {
 type LockError struct {
 	// Stack is set by nemo: a backend does not know the name of the stack.
 	Stack string
+	// Location is the place of the locked records. It is set by nemo too.
+	Location string
 	// Info is empty if the backend could not read it.
 	Info LockInfo
 	// OutlivesProcess is true if the lock remains when its nemo is killed. The

@@ -12,7 +12,7 @@ linters:
   exclusions:
     rules:
       # A test, or a suite of tests, ignores a result with a blank.
-      - path: (_test\.go$|orchestratortest/)
+      - path: (_test\.go$|orchestratortest/|drivertest/|kubesim/)
         source: '_ :?= '
         linters: [errcheck]
   settings:
@@ -61,6 +61,7 @@ linters:
         plugin-interfaces:
           files:
             - "**/next/pkg/bundle/*.go"
+            - "**/next/pkg/driver/*.go"
             - "**/next/pkg/orchestrator/*.go"
             - "**/next/pkg/plugin/*.go"
             - "**/next/pkg/records/*.go"
@@ -95,6 +96,8 @@ linters:
               desc: gill deploys one bundle; the records are those of nemo
             - pkg: github.com/sntns/nemo/next/pkg/plan
               desc: gill deploys one bundle; the plan is that of nemo
+            - pkg: github.com/sntns/nemo/next/pkg/driver
+              desc: a driver is the side of nemo; it runs gill
             - pkg: github.com/sntns/nemo/next/pkg/orchestrator$
               desc: an orchestrator is the side of nemo; gill uses dockerimage alone
             - pkg: github.com/sntns/nemo/next/pkg/orchestrator/compose
@@ -114,6 +117,35 @@ linters:
               desc: an orchestrator works on a target, and knows nothing of plans
             - pkg: github.com/sntns/nemo/next/pkg/records
               desc: an orchestrator works on a target, and knows nothing of the records
+        drivers:
+          files:
+            - "**/next/pkg/driver/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/sntns/nemo/next/pkg/manifest
+              desc: a driver runs an installer, and knows nothing of the manifest
+            - pkg: github.com/sntns/nemo/next/pkg/plan
+              desc: a driver runs an installer, and knows nothing of plans
+            - pkg: github.com/sntns/nemo/next/pkg/records
+              desc: a driver runs an installer, and knows nothing of the records
+            - pkg: github.com/sntns/nemo/next/pkg/orchestrator
+              desc: a driver is given what reaches the target, and does not know the orchestrator
+        runs:
+          files:
+            - "**/next/internal/bus/**"
+            - "**/next/internal/runner/**"
+            - "**/next/internal/sanitize/**"
+            - "**/next/internal/store/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/sntns/nemo/next/pkg/driver/
+              desc: a run knows a driver by its interface
+            - pkg: github.com/sntns/nemo/next/pkg/records/
+              desc: a run knows where the records are by an interface
+            - pkg: github.com/moby/moby
+              desc: Docker is behind the interface of a driver
+            - pkg: k8s.io
+              desc: Kubernetes is behind the interface of a driver
         dockerimage:
           files:
             - "**/next/pkg/orchestrator/dockerimage/**"

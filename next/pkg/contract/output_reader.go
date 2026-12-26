@@ -11,8 +11,8 @@ import (
 // OutputReader reads the lines of SealOutputs in the log of an installer, and
 // puts the outputs together again.
 type OutputReader struct {
-	run  string
-	keys outputKeys
+	runID string
+	keys  outputKeys
 	// chunks has the chunks read so far, by the name of the output, then by
 	// index.
 	chunks map[string]map[int][]byte
@@ -24,14 +24,14 @@ type OutputReader struct {
 }
 
 // NewOutputReader returns a reader of the outputs that were sealed for a run.
-func NewOutputReader(runKey []byte, run string) *OutputReader {
+func NewOutputReader(runKey []byte, runID string) *OutputReader {
 	keys, err := newOutputKeys(runKey)
 	if err != nil {
 		// Without a key, no line can be opened, so every output is lost.
 		keys = outputKeys{}
 	}
 	return &OutputReader{
-		run:         run,
+		runID:       runID,
 		keys:        keys,
 		chunks:      map[string]map[int][]byte{},
 		chunkCounts: map[string]int{},
@@ -44,14 +44,14 @@ func IsSealedOutput(line string) bool {
 	return strings.HasPrefix(line, outputChunkPrefix) || strings.HasPrefix(line, outputSummaryPrefix)
 }
 
-// ReadLine reads a line of the log. It ignores a line that it cannot open, and
-// CollectOutputs then reports the output as lost.
-func (r *OutputReader) ReadLine(line string) {
+// AddLine gives the reader the next line of the log. A line that cannot be opened
+// is ignored, and CollectOutputs then reports its output as lost.
+func (r *OutputReader) AddLine(line string) {
 	line = strings.TrimRight(line, "\r\n")
 
 	sealedSummary, ok := strings.CutPrefix(line, outputSummaryPrefix)
 	if ok {
-		summaryData, err := OpenValue(r.keys.sealKey, sealedSummary, formatSummaryAssociatedData(r.run))
+		summaryData, err := OpenValue(r.keys.sealKey, sealedSummary, formatSummaryAssociatedData(r.runID))
 		if err != nil {
 			return
 		}
@@ -79,7 +79,7 @@ func (r *OutputReader) ReadLine(line string) {
 	if header.Count < 1 || header.Index < 0 || header.Index >= header.Count {
 		return
 	}
-	chunk, err := OpenValue(r.keys.sealKey, sealedChunk, formatChunkAssociatedData(r.run, header))
+	chunk, err := OpenValue(r.keys.sealKey, sealedChunk, formatChunkAssociatedData(r.runID, header))
 	if err != nil {
 		return
 	}

@@ -23,9 +23,9 @@ const (
 	// OutputsEnv is the environment variable that has the paths of the outputs:
 	// a JSON object with the path of each output by its name.
 	OutputsEnv = "NEMO_OUTPUTS"
-	// SealKeyPath is the path of the key. gill entrypoint removes the file
-	// after it has read it.
-	SealKeyPath = "/nemo/bin/key"
+	// RunKeyPath is the path of the key of the run, which gill entrypoint seals the
+	// outputs with. It removes the file after it has read it.
+	RunKeyPath = "/nemo/bin/key"
 	// OutputChunkSize is the maximum number of bytes of an output in one line.
 	// The sealed line then has less than 8 KiB.
 	OutputChunkSize = 5 << 10
@@ -56,8 +56,10 @@ type outputSummary struct {
 
 // outputKeys has the two keys that are derived from the key of a run.
 type outputKeys struct {
+	// sealKey encrypts the chunks and the summary.
 	sealKey []byte
-	macKey  []byte
+	// macKey authenticates the whole value of each output.
+	macKey []byte
 }
 
 func newOutputKeys(runKey []byte) (outputKeys, error) {
@@ -80,10 +82,10 @@ func newOutputKeys(runKey []byte) (outputKeys, error) {
 
 // SealOutputs returns the lines that gill entrypoint prints for the outputs of
 // a run. Each output is cut into chunks, one per line. A chunk is sealed
-// together with the run, the name of the output, the index of the chunk and the
+// together with the ID of the run, the name of the output, the index of the chunk and the
 // number of chunks. The last line has the number of chunks and the MAC of each
 // output, so that the reader knows what is missing.
-func SealOutputs(runKey []byte, run string, outputs map[string][]byte) ([]string, error) {
+func SealOutputs(runKey []byte, runID string, outputs map[string][]byte) ([]string, error) {
 	keys, err := newOutputKeys(runKey)
 	if err != nil {
 		return nil, err
@@ -112,7 +114,7 @@ func SealOutputs(runKey []byte, run string, outputs map[string][]byte) ([]string
 			if err != nil {
 				return nil, err
 			}
-			sealedChunk, err := SealValue(keys.sealKey, chunk, formatChunkAssociatedData(run, header))
+			sealedChunk, err := SealValue(keys.sealKey, chunk, formatChunkAssociatedData(runID, header))
 			if err != nil {
 				return nil, err
 			}
@@ -126,7 +128,7 @@ func SealOutputs(runKey []byte, run string, outputs map[string][]byte) ([]string
 	if err != nil {
 		return nil, err
 	}
-	sealedSummary, err := SealValue(keys.sealKey, summaryData, formatSummaryAssociatedData(run))
+	sealedSummary, err := SealValue(keys.sealKey, summaryData, formatSummaryAssociatedData(runID))
 	if err != nil {
 		return nil, err
 	}
@@ -134,12 +136,12 @@ func SealOutputs(runKey []byte, run string, outputs map[string][]byte) ([]string
 	return lines, nil
 }
 
-// formatChunkAssociatedData returns the associated data of a chunk: its run and
-// its place in its output. A chunk that somebody moves to another place cannot
+// formatChunkAssociatedData returns the associated data of a chunk: the ID of its
+// run and its place in its output. A chunk that somebody moves to another place cannot
 // be opened.
-func formatChunkAssociatedData(run string, header outputChunkHeader) []byte {
+func formatChunkAssociatedData(runID string, header outputChunkHeader) []byte {
 	parts := []string{
-		run,
+		runID,
 		header.Output,
 		strconv.Itoa(header.Index),
 		strconv.Itoa(header.Count),
@@ -147,8 +149,8 @@ func formatChunkAssociatedData(run string, header outputChunkHeader) []byte {
 	return []byte(strings.Join(parts, "\x00"))
 }
 
-func formatSummaryAssociatedData(run string) []byte {
-	return []byte(run + "\x00" + "end")
+func formatSummaryAssociatedData(runID string) []byte {
+	return []byte(runID + "\x00" + "end")
 }
 
 func computeOutputMAC(macKey []byte, name string, value []byte) string {

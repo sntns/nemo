@@ -106,8 +106,8 @@ func TestPrepareInputs(t *testing.T) {
 func runShellInstaller(t *testing.T, shellCommand string) (exitCode int, printedText string, outputs map[string][]byte) {
 	t.Helper()
 	folder := t.TempDir()
-	sealKeyPath := filepath.Join(folder, "key")
-	writeTestFile(t, sealKeyPath, "k3y")
+	runKeyPath := filepath.Join(folder, "key")
+	writeTestFile(t, runKeyPath, "k3y")
 	outputPaths, err := json.Marshal(map[string]string{
 		"size":   filepath.Join(folder, "size"),
 		"none":   filepath.Join(folder, "none"),
@@ -125,7 +125,7 @@ func runShellInstaller(t *testing.T, shellCommand string) (exitCode int, printed
 	}
 	defer logFile.Close()
 
-	exitCode, err = runInstaller([]string{"--", "sh", "-c", shellCommand}, logFile, sealKeyPath)
+	exitCode, err = runInstaller([]string{"--", "sh", "-c", shellCommand}, logFile, runKeyPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func runShellInstaller(t *testing.T, shellCommand string) (exitCode int, printed
 	outputReader := contract.NewOutputReader([]byte("k3y"), "01RUN")
 	for line := range strings.Lines(string(logContent)) {
 		if contract.IsSealedOutput(line) {
-			outputReader.ReadLine(line)
+			outputReader.AddLine(line)
 		} else {
 			printedText += line
 		}
@@ -197,9 +197,9 @@ func TestRunInstaller(t *testing.T) {
 	})
 
 	t.Run("a program that is not there", func(t *testing.T) {
-		sealKeyPath := filepath.Join(t.TempDir(), "key")
-		writeTestFile(t, sealKeyPath, "k3y")
-		if _, err := runInstaller([]string{"--", "/none/run"}, os.Stdout, sealKeyPath); err == nil {
+		runKeyPath := filepath.Join(t.TempDir(), "key")
+		writeTestFile(t, runKeyPath, "k3y")
+		if _, err := runInstaller([]string{"--", "/none/run"}, os.Stdout, runKeyPath); err == nil {
 			t.Error("expected an error")
 		}
 	})

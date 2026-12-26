@@ -40,7 +40,7 @@ func TestFindTarget(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			targetID, err := stackRecords.FindTarget(tc.name)
+			targetID, err := records.FindTarget("shop", stackRecords.ListTargets(), tc.name)
 			if tc.expectedError != "" {
 				if !errors.Is(err, errdefs.ErrNotFound) || err.Error() != tc.expectedError {
 					t.Fatalf("expected an ErrNotFound with %q, got %v", tc.expectedError, err)
@@ -57,8 +57,7 @@ func TestFindTarget(t *testing.T) {
 	}
 
 	t.Run("a stack that is on no target", func(t *testing.T) {
-		stackRecords := &records.StackRecords{Name: "shop"}
-		_, err := stackRecords.FindTarget("swarm z")
+		_, err := records.FindTarget("shop", nil, "swarm z")
 		const expectedError = "stack shop has no target named swarm z, because it is on no target"
 		if !errors.Is(err, errdefs.ErrNotFound) || err.Error() != expectedError {
 			t.Errorf("expected an ErrNotFound with %q, got %v", expectedError, err)

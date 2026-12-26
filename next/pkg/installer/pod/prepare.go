@@ -19,9 +19,9 @@ import (
 
 // PrepareInputs writes the files of a run in the work folder. The files come
 // from the folders of several Secrets, cut into chunks. It also copies gill and
-// the key that seals the outputs into the bin folder. Every user can read and
-// write the files, because the installer may run as any user, and because
-// Porter writes in its inputs.
+// the key of the run into the bin folder. Every user can read and write the files,
+// because the installer may run as any user, and because Porter writes in its
+// inputs.
 func PrepareInputs(args []string) error {
 	flags := flag.NewFlagSet("gill prepare", flag.ContinueOnError)
 	inputsFolder := flags.String("inputs", "", "the folder that has one folder for each Secret")
@@ -61,7 +61,7 @@ func PrepareInputs(args []string) error {
 		}
 	}
 
-	sealKey, err := os.ReadFile(filepath.Join(filepath.Dir(indexPaths[0]), contract.SealKeyEntry))
+	runKey, err := os.ReadFile(filepath.Join(filepath.Dir(indexPaths[0]), contract.RunKeyEntry))
 	if err != nil {
 		return err
 	}
@@ -74,7 +74,7 @@ func PrepareInputs(args []string) error {
 		return err
 	}
 	return errors.Join(
-		writeFile(filepath.Join(*binFolder, filepath.Base(contract.SealKeyPath)), sealKey, 0o444),
+		writeFile(filepath.Join(*binFolder, filepath.Base(contract.RunKeyPath)), runKey, 0o444),
 		writeFile(filepath.Join(*binFolder, filepath.Base(contract.GillPath)), gillContent, 0o755),
 	)
 }

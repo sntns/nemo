@@ -1,0 +1,236 @@
+[
+  [
+    {
+      "kind": "Job",
+      "apiVersion": "batch/v1",
+      "metadata": {
+        "name": "nemo-run-shop-api-c70dc4d2bf67-01a-b7369fdb26",
+        "namespace": "nemo",
+        "labels": {
+          "app.kubernetes.io/managed-by": "nemo",
+          "io.nemo.installation": "api",
+          "io.nemo.run": "01B",
+          "io.nemo.run-action": "upgrade",
+          "io.nemo.run-modifies": "true",
+          "io.nemo.run-previous": "01A",
+          "io.nemo.run-stack": "shop",
+          "io.nemo.run-target": "c70dc4d2bf67248d979c84680015ac24"
+        }
+      },
+      "spec": {
+        "activeDeadlineSeconds": 300,
+        "backoffLimit": 0,
+        "template": {
+          "metadata": {
+            "labels": {
+              "app.kubernetes.io/managed-by": "nemo",
+              "io.nemo.installation": "api",
+              "io.nemo.run": "01B",
+              "io.nemo.run-action": "upgrade",
+              "io.nemo.run-modifies": "true",
+              "io.nemo.run-previous": "01A",
+              "io.nemo.run-stack": "shop",
+              "io.nemo.run-target": "c70dc4d2bf67248d979c84680015ac24"
+            }
+          },
+          "spec": {
+            "volumes": [
+              {
+                "name": "work",
+                "emptyDir": {
+                  "medium": "Memory"
+                }
+              },
+              {
+                "name": "bin",
+                "emptyDir": {
+                  "medium": "Memory"
+                }
+              },
+              {
+                "name": "outputs",
+                "emptyDir": {}
+              },
+              {
+                "name": "in-0",
+                "secret": {
+                  "secretName": "nemo-run-shop-api-c70dc4d2bf67-01a-b7369fdb26-3dfbd1e4-in-0"
+                }
+              }
+            ],
+            "initContainers": [
+              {
+                "name": "prepare",
+                "image": "registry.example.com/shop/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "command": [
+                  "/gill",
+                  "prepare",
+                  "--inputs",
+                  "/nemo/in",
+                  "--work",
+                  "/nemo/work",
+                  "--bin",
+                  "/nemo/bin"
+                ],
+                "resources": {},
+                "volumeMounts": [
+                  {
+                    "name": "work",
+                    "mountPath": "/nemo/work"
+                  },
+                  {
+                    "name": "bin",
+                    "mountPath": "/nemo/bin"
+                  },
+                  {
+                    "name": "in-0",
+                    "readOnly": true,
+                    "mountPath": "/nemo/in/nemo-run-shop-api-c70dc4d2bf67-01a-b7369fdb26-3dfbd1e4-in-0"
+                  }
+                ],
+                "imagePullPolicy": "IfNotPresent",
+                "securityContext": {
+                  "capabilities": {
+                    "drop": [
+                      "ALL"
+                    ]
+                  },
+                  "runAsUser": 65532,
+                  "runAsNonRoot": true,
+                  "readOnlyRootFilesystem": true,
+                  "allowPrivilegeEscalation": false,
+                  "seccompProfile": {
+                    "type": "RuntimeDefault"
+                  }
+                }
+              }
+            ],
+            "containers": [
+              {
+                "name": "installer",
+                "image": "registry.example.com/shop/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "command": [
+                  "/nemo/bin/gill",
+                  "entrypoint",
+                  "--",
+                  "/cnab/app/run"
+                ],
+                "env": [
+                  {
+                    "name": "NEMO_OUTPUTS",
+                    "valueFrom": {
+                      "secretKeyRef": {
+                        "name": "nemo-run-shop-api-c70dc4d2bf67-01a-b7369fdb26-3dfbd1e4-in-0",
+                        "key": "env.NEMO_OUTPUTS"
+                      }
+                    }
+                  },
+                  {
+                    "name": "NEMO_RUN",
+                    "valueFrom": {
+                      "secretKeyRef": {
+                        "name": "nemo-run-shop-api-c70dc4d2bf67-01a-b7369fdb26-3dfbd1e4-in-0",
+                        "key": "env.NEMO_RUN"
+                      }
+                    }
+                  },
+                  {
+                    "name": "REGION",
+                    "valueFrom": {
+                      "secretKeyRef": {
+                        "name": "nemo-run-shop-api-c70dc4d2bf67-01a-b7369fdb26-3dfbd1e4-in-0",
+                        "key": "env.REGION"
+                      }
+                    }
+                  }
+                ],
+                "resources": {},
+                "volumeMounts": [
+                  {
+                    "name": "bin",
+                    "mountPath": "/nemo/bin"
+                  },
+                  {
+                    "name": "outputs",
+                    "mountPath": "/cnab/app/outputs"
+                  },
+                  {
+                    "name": "work",
+                    "mountPath": "/cnab/app/tfvars",
+                    "subPath": "files/0"
+                  },
+                  {
+                    "name": "work",
+                    "mountPath": "/cnab/bundle.json",
+                    "subPath": "files/1"
+                  }
+                ],
+                "imagePullPolicy": "IfNotPresent",
+                "securityContext": {
+                  "capabilities": {
+                    "drop": [
+                      "ALL"
+                    ]
+                  },
+                  "runAsUser": 65532,
+                  "runAsNonRoot": true,
+                  "readOnlyRootFilesystem": true,
+                  "allowPrivilegeEscalation": false,
+                  "seccompProfile": {
+                    "type": "RuntimeDefault"
+                  }
+                }
+              }
+            ],
+            "restartPolicy": "Never",
+            "terminationGracePeriodSeconds": 30,
+            "automountServiceAccountToken": false,
+            "enableServiceLinks": false
+          }
+        },
+        "ttlSecondsAfterFinished": 300
+      },
+      "status": {}
+    }
+  ],
+  [
+    {
+      "kind": "Secret",
+      "apiVersion": "v1",
+      "metadata": {
+        "name": "nemo-run-shop-api-c70dc4d2bf67-01a-b7369fdb26-3dfbd1e4-in-0",
+        "namespace": "nemo",
+        "labels": {
+          "app.kubernetes.io/managed-by": "nemo",
+          "io.nemo.installation": "api",
+          "io.nemo.run": "01B",
+          "io.nemo.run-action": "upgrade",
+          "io.nemo.run-modifies": "true",
+          "io.nemo.run-previous": "01A",
+          "io.nemo.run-stack": "shop",
+          "io.nemo.run-target": "c70dc4d2bf67248d979c84680015ac24"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "batch/v1",
+            "kind": "Job",
+            "name": "nemo-run-shop-api-c70dc4d2bf67-01a-b7369fdb26",
+            "uid": "",
+            "controller": true,
+            "blockOwnerDeletion": true
+          }
+        ]
+      },
+      "immutable": true,
+      "data": {
+        "env.NEMO_OUTPUTS": "eyJ1cmwiOiIvY25hYi9hcHAvb3V0cHV0cy91cmwifQ==",
+        "env.NEMO_RUN": "MDFC",
+        "env.REGION": "Z3Jh",
+        "file.0.0": "YSA9IDE=",
+        "file.1.0": "eyJzY2hlbWFWZXJzaW9uIjoiMS4yLjAiLCJuYW1lIjoiYXBpIiwidmVyc2lvbiI6IjEuMC4wIiwiaW52b2NhdGlvbkltYWdlcyI6W3siaW1hZ2VUeXBlIjoiZG9ja2VyIiwiaW1hZ2UiOiJhcGk6MSJ9XSwiY3VzdG9tIjp7ImlvLm5lbW8uY29udHJhY3QiOjIsImlvLm5lbW8uY29tcG9zZSI6eyJzY2hlbWFWZXJzaW9uIjoiMS4wLjAiLCJjb21wb3NlIjpbeyJjb25maWciOnsic2VydmljZXMiOnsiYXBpIjp7ImltYWdlIjoiYXBpOjEifX19fV19fX0=",
+        "index": "eyJmaWxlcyI6eyIvY25hYi9hcHAvdGZ2YXJzIjp7InByZXBhcmVkUGF0aCI6ImZpbGVzLzAiLCJjaHVua3MiOlt7InNlY3JldCI6Im5lbW8tcnVuLXNob3AtYXBpLWM3MGRjNGQyYmY2Ny0wMWEtYjczNjlmZGIyNi0zZGZiZDFlNC1pbi0wIiwia2V5IjoiZmlsZS4wLjAifV19LCIvY25hYi9idW5kbGUuanNvbiI6eyJwcmVwYXJlZFBhdGgiOiJmaWxlcy8xIiwiY2h1bmtzIjpbeyJzZWNyZXQiOiJuZW1vLXJ1bi1zaG9wLWFwaS1jNzBkYzRkMmJmNjctMDFhLWI3MzY5ZmRiMjYtM2RmYmQxZTQtaW4tMCIsImtleSI6ImZpbGUuMS4wIn1dfX19",
+        "key": null
+      }
+    }
+  ]
+]

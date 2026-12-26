@@ -6,9 +6,9 @@ package contract
 const (
 	// IndexEntry is the InputsIndex, in the first Secret.
 	IndexEntry = "index"
-	// SealKeyEntry is the key that seals the outputs. gill prepare copies it to
-	// SealKeyPath.
-	SealKeyEntry = "key"
+	// RunKeyEntry is the key of the run, in the first Secret. It seals the outputs.
+	// gill prepare copies it to RunKeyPath.
+	RunKeyEntry = "key"
 	// GillPath is the path of gill in the container of the installer. gill
 	// prepare writes it there.
 	GillPath = "/nemo/bin/gill"
