@@ -1,0 +1,132 @@
+package command
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/sntns/nemo/next/pkg/engine"
+	"github.com/sntns/nemo/next/pkg/errdefs"
+	"github.com/sntns/nemo/next/pkg/labels"
+	"github.com/sntns/nemo/next/pkg/records"
+)
+
+// ExplainError adds to an error what to do about it: flags to pass, or keys to
+// write in the manifest. It leaves an error that is explained already.
+func ExplainError(err error) error {
+	var applyError *engine.ApplyError
+	if errors.As(err, &applyError) {
+		failedNodes := applyError.FailedNodes()
+		if len(failedNodes) == 0 {
+			return fmt.Errorf("%w. Run the same command again to continue.", applyError) //nolint:staticcheck,revive // a sentence for the user
+		}
+		message := "Fix the problem, then run the same command again."
+		for _, failedNode := range failedNodes {
+			for _, diagnostic := range errdefs.AsDiagnostics(failedNode.Err) {
+				remedy := formatRemedy(diagnostic.Remedy)
+				if remedy != "" {
+					message += "\n  " + remedy
+				}
+			}
+		}
+		return fmt.Errorf("%w. %s", applyError, message)
+	}
+
+	var diagnostics errdefs.Diagnostics
+	if errors.As(err, &diagnostics) {
+		// If the text of the error is not that of its diagnostics, a caller has
+		// wrapped them with its own explanation. Keep that one.
+		if err.Error() != diagnostics.Error() {
+			return err
+		}
+		return diagnostics.AddRemedyDetails(formatRemedy)
+	}
+	return err
+}
+
+// AddUnlockHint adds to the error of a locked stack the command that removes the
+// lock. It does so only for a lock that remains when the nemo that holds it is
+// killed. The file is the manifest given with -f, if any.
+func AddUnlockHint(err error, file string) error {
+	var lockError *records.LockError
+	if !errors.As(err, &lockError) {
+		return err
+	}
+	// If a caller has wrapped the lock error with its own explanation, keep it.
+	if err.Error() != lockError.Error() {
+		return err
+	}
+	if !lockError.OutlivesProcess || lockError.Info.ID == "" {
+		return err
+	}
+	stack := lockError.Stack
+	if file != "" {
+		stack = "-f " + file
+	}
+	return errdefs.Errorf(errdefs.ErrLocked, "stack %s is locked by %s\n  If that command is no longer running, remove the lock with: nemo stack unlock %s %s", lockError.Stack, lockError.DescribeHolder(), stack, lockError.Info.ID)
+}
+
+// AddUnlockHintWithRecords is AddUnlockHint for a stack that no saved manifest and no file
+// gives: the command names the stack and the location of its records.
+func AddUnlockHintWithRecords(err error, recordsLocation string) error {
+	var lockError *records.LockError
+	if !errors.As(err, &lockError) {
+		return err
+	}
+	// If a caller has wrapped the lock error with its own explanation, keep it.
+	if err.Error() != lockError.Error() {
+		return err
+	}
+	if !lockError.OutlivesProcess || lockError.Info.ID == "" {
+		return err
+	}
+	return errdefs.Errorf(errdefs.ErrLocked, "stack %s is locked by %s\n  If that command is no longer running, remove the lock with: nemo stack unlock %s %s --records %s", lockError.Stack, lockError.DescribeHolder(), lockError.Stack, lockError.Info.ID, recordsLocation)
+}
+
+// formatRemedy returns the flags to pass, or what to write in the manifest, to fix a problem.
+func formatRemedy(remedy errdefs.Remedy) string {
+	switch remedy.Code {
+	case errdefs.RemedyGiveCredential:
+		flags := []string{}
+		for _, credential := range remedy.Inputs {
+			flags = append(flags, "--credential "+credential+"=env:VARIABLE")
+		}
+		return fmt.Sprintf("Add %s to the credentials of the stack or of %s in the manifest, or pass %s.", strings.Join(remedy.Inputs, ", "), remedy.Installation, strings.Join(flags, " "))
+
+	case errdefs.RemedyGiveCredentialAgain:
+		flags := []string{}
+		for _, credential := range remedy.Inputs {
+			flags = append(flags, "--credential "+credential+"=env:VARIABLE")
+		}
+		return fmt.Sprintf("Pass %s, or add %s back to the credentials of the stack in the manifest until %s is uninstalled.", strings.Join(flags, " "), strings.Join(remedy.Inputs, ", "), remedy.Installation)
+
+	case errdefs.RemedyGiveParameterAgain:
+		flags := []string{}
+		for _, parameter := range remedy.Inputs {
+			flags = append(flags, "--param "+parameter+"=VALUE")
+		}
+		return fmt.Sprintf("Pass %s, or add %s back to the parameters of the stack in the manifest until %s is uninstalled.", strings.Join(flags, " "), strings.Join(remedy.Inputs, ", "), remedy.Installation)
+
+	case errdefs.RemedyGiveOutput:
+		return fmt.Sprintf("Add this output to external.outputs of installation %s in the manifest.", remedy.Installation)
+
+	case errdefs.RemedyBindDependency:
+		return fmt.Sprintf("Add dependencies: {%s: INSTALLATION} to installation %s in the manifest, to choose the installation that provides the dependency.", remedy.Dependency, remedy.Installation)
+
+	case errdefs.RemedyKeepImages:
+		return "Run the command without --rmi all, and remove the images on the target yourself."
+
+	case errdefs.RemedyRestoreInstaller:
+		return fmt.Sprintf("If the bundle no longer exists anywhere, remove by hand the resources with the label %s=%s, then run nemo stack rm --force %s to remove the records of the whole stack.", labels.Installation, remedy.Installation, remedy.Stack)
+
+	case errdefs.RemedyReadRunResult:
+		targetFlag := strings.Replace(remedy.Target, " ", ":", 1)
+		return fmt.Sprintf("Run nemo up on that target first, to read the result of the run. If %s no longer exists, run nemo stack rm %s --target %s --force, then check what the bundle created.", remedy.Target, remedy.Stack, targetFlag)
+
+	case errdefs.RemedyFindRecords:
+		return "Uninstall the stack where its records are: in the folder NEMO_HOME (by default ~/.nemo) of another user or computer, in a Terraform state, or in the location that a manifest gives in records. Or run nemo up, which records the installations here, then nemo down."
+
+	default:
+		return ""
+	}
+}
