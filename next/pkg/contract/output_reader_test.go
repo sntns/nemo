@@ -30,9 +30,9 @@ func TestOutputReader(t *testing.T) {
 	}
 
 	reader := contract.NewOutputReader(runKey, "01")
-	reader.ReadLine("installing")
+	reader.AddLine("installing")
 	for _, line := range sealedLines {
-		reader.ReadLine(line)
+		reader.AddLine(line)
 	}
 	outputs, lostOutputs := reader.CollectOutputs([]string{"url", "state", "empty", "never"})
 
@@ -159,7 +159,7 @@ func TestCollectOutputsLost(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			reader := contract.NewOutputReader(tc.runKey, tc.run)
 			for _, line := range tc.lines {
-				reader.ReadLine(line)
+				reader.AddLine(line)
 			}
 			outputs, lostOutputs := reader.CollectOutputs([]string{"url", "state"})
 
@@ -188,7 +188,7 @@ func TestOutputReaderOfAnEarlierNemo(t *testing.T) {
 		if !contract.IsSealedOutput(line) {
 			t.Errorf("expected a sealed output: %s", line)
 		}
-		reader.ReadLine(line)
+		reader.AddLine(line)
 	}
 
 	outputs, lostOutputs := reader.CollectOutputs([]string{"url"})

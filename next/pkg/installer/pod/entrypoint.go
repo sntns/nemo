@@ -21,21 +21,21 @@ import (
 // code. If a signal ended the installer, the code is 128 plus the number of the
 // signal, as in a shell.
 func RunEntrypoint(args []string, out *os.File) (int, error) {
-	return runInstaller(args, out, contract.SealKeyPath)
+	return runInstaller(args, out, contract.RunKeyPath)
 }
 
 // runInstaller does the work of RunEntrypoint. The tests give another
-// sealKeyPath.
-func runInstaller(args []string, out *os.File, sealKeyPath string) (int, error) {
+// runKeyPath.
+func runInstaller(args []string, out *os.File, runKeyPath string) (int, error) {
 	if len(args) < 2 || args[0] != "--" {
 		return 0, errors.New("usage: gill entrypoint -- COMMAND [ARGUMENT...]")
 	}
-	sealKey, err := os.ReadFile(sealKeyPath)
+	runKey, err := os.ReadFile(runKeyPath)
 	if err != nil {
 		return 0, err
 	}
 	// The installer must not read the key.
-	if err := os.Remove(sealKeyPath); err != nil {
+	if err := os.Remove(runKeyPath); err != nil {
 		return 0, err
 	}
 	var outputPaths map[string]string
@@ -93,7 +93,7 @@ func runInstaller(args []string, out *os.File, sealKeyPath string) (int, error) 
 		}
 		outputs[outputName] = content
 	}
-	sealedLines, err := contract.SealOutputs(sealKey, os.Getenv(contract.OutputsRunEnv), outputs)
+	sealedLines, err := contract.SealOutputs(runKey, os.Getenv(contract.OutputsRunEnv), outputs)
 	if err != nil {
 		return exitCode, err
 	}
