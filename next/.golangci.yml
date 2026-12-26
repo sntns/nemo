@@ -14,7 +14,7 @@ linters:
   exclusions:
     rules:
       # A test, or a suite of tests, ignores a result with a blank.
-      - path: (_test\.go$|orchestratortest/|drivertest/|kubesim/)
+      - path: (_test\.go$|orchestratortest/|drivertest/|enginetest/|kubesim/)
         source: '_ :?= '
         linters: [errcheck]
       # A test sets only the fields that it is about.
@@ -146,6 +146,53 @@ linters:
               desc: a driver runs an installer, and knows nothing of the records
             - pkg: github.com/sntns/nemo/next/pkg/orchestrator
               desc: a driver is given what reaches the target, and does not know the orchestrator
+        engine:
+          files:
+            - "**/next/pkg/engine/**"
+            - "!**/next/pkg/engine/enginetest/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/sntns/nemo/next/pkg/builtins
+              desc: a front end gives the engine its plugins
+            - pkg: github.com/sntns/nemo/next/pkg/bundle/
+              desc: the engine knows where the bundles are by an interface
+            - pkg: github.com/sntns/nemo/next/pkg/driver/
+              desc: the engine knows a driver by its interface
+            - pkg: github.com/sntns/nemo/next/pkg/orchestrator/
+              desc: the engine knows an orchestrator by its interface
+            - pkg: github.com/sntns/nemo/next/pkg/records/
+              desc: the engine knows where the records are by an interface
+            - pkg: github.com/sntns/nemo/next/pkg/source/
+              desc: the engine knows the sources of values by an interface
+            - pkg: github.com/moby/moby
+              desc: Docker is behind the interfaces of a driver and of an orchestrator
+            - pkg: k8s.io
+              desc: Kubernetes is behind the interfaces of a driver and of an orchestrator
+        below-the-engine:
+          files:
+            - "**/next/internal/**"
+            - "**/next/pkg/bundle/**"
+            - "**/next/pkg/driver/**"
+            - "**/next/pkg/installer/**"
+            - "**/next/pkg/orchestrator/**"
+            - "**/next/pkg/records/**"
+            - "**/next/pkg/source/**"
+          deny:
+            - pkg: github.com/sntns/nemo/next/pkg/engine
+              desc: the engine calls it, never the reverse
+            - pkg: github.com/sntns/nemo/next/pkg/builtins
+              desc: a front end gives the engine its plugins
+        library:
+          files:
+            - "**/next/internal/**"
+            - "**/next/pkg/**"
+          deny:
+            - pkg: github.com/sntns/nemo/next/cli
+              desc: the library serves the CLI, the Terraform provider and any other program
+            - pkg: github.com/spf13/cobra
+              desc: the library serves the CLI, the Terraform provider and any other program
+            - pkg: github.com/charmbracelet
+              desc: the library does not write on a terminal
         phases:
           files:
             - "**/next/internal/**"

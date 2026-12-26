@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "name": "shop",
+  "target": {
+    "host": "tcp://docker.example.com:2376",
+    "kubernetes": {
+      "kubeconfig": {
+        "path": "/stacks/shop/kube/config"
+      }
+    },
+    "orchestrator": "kubernetes",
+    "tls": {
+      "ca": {
+        "path": "/stacks/shop/ca.pem"
+      },
+      "cert": {
+        "env": "CERT"
+      },
+      "key": {
+        "command": "pass show \u003ckey\u003e \u0026\u0026 true"
+      }
+    },
+    "volumes": {
+      "plain": {
+        "driver": "local"
+      },
+      "shared": {
+        "driver": "local",
+        "options": {
+          "device": ":/{{.Stack}}/{{.Name}}",
+          "type": "nfs"
+        },
+        "provision": {
+          "directory": "{{.Stack}}/{{.Name}}",
+          "volume": {
+            "driver": "local",
+            "options": {
+              "device": ":/",
+              "type": "nfs"
+            }
+          }
+        }
+      }
+    }
+  },
+  "records": "./state",
+  "installer": {
+    "driver": "kubernetes",
+    "kubernetes": {
+      "namespace": "nemo"
+    }
+  },
+  "parameters": {
+    "domain": "example.com",
+    "replicas": "3",
+    "token": {
+      "env": "TOKEN"
+    }
+  },
+  "credentials": [
+    {
+      "name": "registry",
+      "source": {
+        "value": "a\u003cb\u003e\u0026c"
+      }
+    }
+  ],
+  "networks": {
+    "default": {
+      "driver": "overlay",
+      "internal": true
+    },
+    "edge": {
+      "name": "edge-of-the-host",
+      "external": true
+    }
+  },
+  "volumes": {
+    "media": {
+      "external": true
+    },
+    "uploads": {
+      "driver": "local",
+      "driver_opts": {
+        "device": ":/uploads",
+        "type": "nfs"
+      }
+    }
+  },
+  "installations": [
+    {
+      "name": "api",
+      "bundle": {
+        "repository": "registry.example.com/shop/api",
+        "version": "1.0.0"
+      },
+      "parameters": {
+        "cert": {
+          "path": "/stacks/shop/api.pem"
+        },
+        "empty": ""
+      },
+      "credentials": [
+        {
+          "name": "key",
+          "source": {
+            "path": "$HOME/key"
+          }
+        }
+      ]
+    },
+    {
+      "name": "database",
+      "external": {
+        "outputs": {
+          "url": {
+            "command": "print-url"
+          }
+        }
+      }
+    }
+  ]
+}

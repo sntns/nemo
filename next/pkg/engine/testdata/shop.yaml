@@ -1,0 +1,50 @@
+schemaVersion: 1
+name: shop
+records: ./state
+target:
+  orchestrator: kubernetes
+  host: tcp://docker.example.com:2376
+  tls:
+    ca: {path: ca.pem}
+    cert: {env: CERT}
+    key: {command: "pass show <key> && true"}
+  kubernetes:
+    kubeconfig: {path: kube/config}
+  volumes:
+    plain: {driver: local}
+    shared:
+      driver: local
+      options: {type: nfs, device: ":/{{.Stack}}/{{.Name}}"}
+      provision:
+        directory: "{{.Stack}}/{{.Name}}"
+        volume: {driver: local, options: {type: nfs, device: ":/"}}
+installer:
+  driver: kubernetes
+  kubernetes:
+    namespace: nemo
+networks:
+  default: {driver: overlay, internal: true}
+  edge: {external: true, name: edge-of-the-host}
+volumes:
+  uploads:
+    driver: local
+    driver_opts: {type: nfs, device: ":/uploads"}
+  media: {external: true}
+parameters:
+  domain: example.com
+  replicas: 3
+  token: {env: TOKEN}
+credentials:
+  - {name: registry, source: {value: "a<b>&c"}}
+installations:
+  - name: api
+    bundle: {version: 1.0.0, repository: registry.example.com/shop/api}
+    parameters:
+      cert: {path: api.pem}
+      empty: ""
+    credentials:
+      - {name: key, source: {path: $HOME/key}}
+  - name: database
+    external:
+      outputs:
+        url: {command: print-url}
