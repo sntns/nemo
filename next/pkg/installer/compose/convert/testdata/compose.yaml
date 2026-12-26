@@ -1,0 +1,133 @@
+name: shop
+services:
+  api:
+    image: registry.example/api:1.2
+    entrypoint: [/api]
+    command: [serve, --verbose]
+    environment:
+      REGION: gra
+      LEVEL: info
+    labels:
+      team: web
+    hostname: api
+    user: "1000:1000"
+    working_dir: /srv
+    platform: linux/arm64/v8
+    restart: on-failure:3
+    stop_signal: SIGINT
+    stop_grace_period: 1m30s
+    healthcheck:
+      test: [CMD, /api, check]
+      interval: 10s
+      timeout: 2s
+      start_period: 5s
+      retries: 4
+    dns: [1.1.1.1]
+    extra_hosts:
+      - "printer:10.0.0.9"
+      - "nas:10.0.0.8"
+    cpus: 0.1
+    mem_limit: 256m
+    pids_limit: 100
+    ulimits:
+      nproc: 512
+      nofile:
+        soft: 1024
+        hard: 2048
+    devices:
+      - /dev/ttyUSB0:/dev/ttyUSB0:rw
+    cap_add: [NET_ADMIN]
+    init: true
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+    expose: ["9000"]
+    ports:
+      - "127.0.0.1:8080:80"
+      - "443/tcp"
+      - "5353:53/udp"
+    networks:
+      back:
+        aliases: [backend]
+        ipv4_address: 10.1.0.10
+        priority: 10
+      front:
+    volumes:
+      - data:/var/lib/api
+      - /cache
+      - type: bind
+        source: /etc/ssl
+        target: /etc/ssl
+        read_only: true
+      - type: tmpfs
+        target: /work
+        tmpfs:
+          size: 1048576
+    tmpfs:
+      - /run:mode=755
+      - /tmp
+    configs:
+      - settings
+      - source: settings
+        target: /etc/api/settings.yaml
+        uid: "1000"
+        gid: "1000"
+        mode: 0400
+    secrets:
+      - token
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      proxy:
+        condition: service_started
+  migrate:
+    image: registry.example/api:1.2
+    network_mode: service:proxy
+    volumes_from:
+      - container:legacy
+    deploy:
+      restart_policy:
+        condition: on-failure
+        max_attempts: 2
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 64m
+          pids: 10
+        reservations:
+          memory: 32m
+  proxy:
+    image: nginx:1.27
+    healthcheck:
+      disable: true
+    networks: [front]
+    deploy:
+      replicas: 2
+networks:
+  back:
+    driver: bridge
+    internal: true
+    labels:
+      team: web
+    ipam:
+      config:
+        - subnet: 10.1.0.0/16
+          ip_range: 10.1.4.0/24
+          gateway: 10.1.0.1
+          aux_addresses:
+            printer: 10.1.0.9
+  front: {}
+volumes:
+  data:
+    driver: local
+    driver_opts:
+      type: nfs
+      o: addr=nas
+      device: ":/export/shop"
+configs:
+  settings:
+    content: "level: info"
+secrets:
+  token:
+    environment: TOKEN

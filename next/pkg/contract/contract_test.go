@@ -125,8 +125,8 @@ func TestContractDocuments(t *testing.T) {
 	}{
 		{
 			name:     "installer settings",
-			written:  contract.InstallerSettings{ExternalObjects: []string{"shop_default", "shop_data"}, ForceRecreate: true},
-			expected: `{"externalObjects":["shop_default","shop_data"],"forceRecreate":true}`,
+			written:  contract.InstallerSettings{StackObjects: []string{"shop_default", "shop_data"}, ForceRecreate: true},
+			expected: `{"stackObjects":["shop_default","shop_data"],"forceRecreate":true}`,
 		},
 		{
 			name:     "volume",

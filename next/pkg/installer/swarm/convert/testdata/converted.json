@@ -1,0 +1,442 @@
+{
+  "Services": {
+    "api": {
+      "Name": "shop_api",
+      "Labels": {
+        "io.nemo.hash": "01c199f6ebf9f5a8660f326bebf08b34709431b05aa12a0060cb035092f58bda",
+        "io.nemo.service": "api",
+        "io.nemo.stack": "shop",
+        "tier": "back"
+      },
+      "TaskTemplate": {
+        "ContainerSpec": {
+          "Image": "registry.example/api:1.2",
+          "Labels": {
+            "io.nemo.service": "api",
+            "io.nemo.stack": "shop",
+            "team": "web"
+          },
+          "Command": [
+            "/api"
+          ],
+          "Args": [
+            "serve",
+            "--verbose"
+          ],
+          "Hostname": "api",
+          "Env": [
+            "LEVEL=info",
+            "REGION=gra"
+          ],
+          "Dir": "/srv",
+          "User": "1000:1000",
+          "Init": true,
+          "StopSignal": "SIGINT",
+          "Mounts": [
+            {
+              "Type": "volume",
+              "Source": "shop_data",
+              "Target": "/var/lib/api",
+              "VolumeOptions": {
+                "Labels": {
+                  "io.nemo.stack": "shop"
+                },
+                "DriverConfig": {
+                  "Name": "local",
+                  "Options": {
+                    "device": ":/export/shop",
+                    "o": "addr=nas",
+                    "type": "nfs"
+                  }
+                }
+              }
+            },
+            {
+              "Type": "volume",
+              "Source": "archive",
+              "Target": "/archive",
+              "VolumeOptions": {}
+            },
+            {
+              "Type": "volume",
+              "Target": "/cache"
+            },
+            {
+              "Type": "bind",
+              "Source": "/etc/ssl",
+              "Target": "/etc/ssl",
+              "ReadOnly": true
+            },
+            {
+              "Type": "tmpfs",
+              "Target": "/work",
+              "TmpfsOptions": {
+                "SizeBytes": 1048576
+              }
+            },
+            {
+              "Type": "tmpfs",
+              "Target": "/tmp"
+            }
+          ],
+          "StopGracePeriod": 90000000000,
+          "Healthcheck": {
+            "Test": [
+              "CMD",
+              "/api",
+              "check"
+            ],
+            "Interval": 10000000000,
+            "Timeout": 2000000000,
+            "StartPeriod": 5000000000,
+            "Retries": 4
+          },
+          "Hosts": [
+            "10.0.0.8 nas",
+            "10.0.0.9 printer"
+          ],
+          "DNSConfig": {
+            "Nameservers": [
+              "1.1.1.1"
+            ],
+            "Search": [
+              "example.com"
+            ]
+          },
+          "Secrets": [
+            {
+              "File": {
+                "Name": "/run/secrets/token",
+                "UID": "0",
+                "GID": "0",
+                "Mode": 292
+              },
+              "SecretID": "",
+              "SecretName": "shop_token-1"
+            }
+          ],
+          "Configs": [
+            {
+              "File": {
+                "Name": "settings",
+                "UID": "0",
+                "GID": "0",
+                "Mode": 292
+              },
+              "ConfigID": "",
+              "ConfigName": "shop_settings-1"
+            },
+            {
+              "File": {
+                "Name": "/etc/api/settings.yaml",
+                "UID": "1000",
+                "GID": "1000",
+                "Mode": 256
+              },
+              "ConfigID": "",
+              "ConfigName": "shop_settings-1"
+            }
+          ],
+          "Isolation": "default",
+          "CapabilityAdd": [
+            "NET_ADMIN"
+          ],
+          "Ulimits": [
+            {
+              "Name": "nofile",
+              "Hard": 2048,
+              "Soft": 1024
+            },
+            {
+              "Name": "nproc",
+              "Hard": 512,
+              "Soft": 512
+            }
+          ]
+        },
+        "Resources": {
+          "Limits": {
+            "NanoCPUs": 500000000,
+            "MemoryBytes": 67108864,
+            "Pids": 10
+          },
+          "Reservations": {
+            "NanoCPUs": 100000000,
+            "MemoryBytes": 33554432,
+            "GenericResources": [
+              {
+                "DiscreteResourceSpec": {
+                  "Kind": "gpu",
+                  "Value": 2
+                }
+              }
+            ]
+          }
+        },
+        "RestartPolicy": {
+          "Condition": "on-failure",
+          "Delay": 5000000000,
+          "MaxAttempts": 2,
+          "Window": 60000000000
+        },
+        "Placement": {
+          "Constraints": [
+            "node.role == worker"
+          ],
+          "Preferences": [
+            {
+              "Spread": {
+                "SpreadDescriptor": "node.labels.zone"
+              }
+            }
+          ],
+          "MaxReplicas": 1,
+          "Platforms": [
+            {
+              "Architecture": "arm64",
+              "OS": "linux"
+            }
+          ]
+        },
+        "Networks": [
+          {
+            "Target": "shop_back",
+            "Aliases": [
+              "backend",
+              "api"
+            ]
+          },
+          {
+            "Target": "shop_front",
+            "Aliases": [
+              "api"
+            ]
+          }
+        ],
+        "LogDriver": {
+          "Name": "local",
+          "Options": {
+            "max-size": "10m"
+          }
+        },
+        "ForceUpdate": 0
+      },
+      "Mode": {
+        "Replicated": {
+          "Replicas": 3
+        }
+      },
+      "UpdateConfig": {
+        "Parallelism": 2,
+        "Delay": 10000000000,
+        "FailureAction": "pause",
+        "MaxFailureRatio": 0,
+        "Order": "start-first"
+      },
+      "RollbackConfig": {
+        "Parallelism": 1,
+        "FailureAction": "continue",
+        "MaxFailureRatio": 0,
+        "Order": ""
+      },
+      "EndpointSpec": {
+        "Mode": "dnsrr",
+        "Ports": [
+          {
+            "Protocol": "tcp",
+            "TargetPort": 80,
+            "PublishedPort": 8080,
+            "PublishMode": "ingress"
+          },
+          {
+            "Protocol": "udp",
+            "TargetPort": 53,
+            "PublishedPort": 5353,
+            "PublishMode": "host"
+          }
+        ]
+      }
+    },
+    "migrate": {
+      "Name": "shop_migrate",
+      "Labels": {
+        "io.nemo.hash": "80631d02d7f16bbc9705c98c776f8b7aa329c2682a569b5a150b071012072fd2",
+        "io.nemo.service": "migrate",
+        "io.nemo.stack": "shop"
+      },
+      "TaskTemplate": {
+        "ContainerSpec": {
+          "Image": "registry.example/api:1.2",
+          "Labels": {
+            "io.nemo.service": "migrate",
+            "io.nemo.stack": "shop"
+          },
+          "Isolation": "default"
+        },
+        "Resources": {},
+        "Placement": {},
+        "Networks": [
+          {
+            "Target": "shop_default",
+            "Aliases": [
+              "migrate"
+            ]
+          }
+        ],
+        "ForceUpdate": 0
+      },
+      "Mode": {
+        "ReplicatedJob": {
+          "MaxConcurrent": 1,
+          "TotalCompletions": 1
+        }
+      },
+      "EndpointSpec": {
+        "Mode": "vip"
+      }
+    },
+    "proxy": {
+      "Name": "shop_proxy",
+      "Labels": {
+        "io.nemo.hash": "17f98f350c32533da6505176e8e1237967ddd6ccb32b44b75db5cad993a92889",
+        "io.nemo.service": "proxy",
+        "io.nemo.stack": "shop"
+      },
+      "TaskTemplate": {
+        "ContainerSpec": {
+          "Image": "nginx:1.27",
+          "Labels": {
+            "io.nemo.service": "proxy",
+            "io.nemo.stack": "shop"
+          },
+          "Isolation": "default"
+        },
+        "Resources": {},
+        "Placement": {},
+        "Networks": [
+          {
+            "Target": "shop_front",
+            "Aliases": [
+              "proxy"
+            ]
+          }
+        ],
+        "ForceUpdate": 0
+      },
+      "Mode": {
+        "Global": {}
+      },
+      "UpdateConfig": {
+        "Parallelism": 1,
+        "FailureAction": "continue",
+        "MaxFailureRatio": 0,
+        "Order": ""
+      },
+      "RollbackConfig": {
+        "Parallelism": 1,
+        "FailureAction": "continue",
+        "MaxFailureRatio": 0,
+        "Order": ""
+      },
+      "EndpointSpec": {
+        "Mode": "vip"
+      }
+    }
+  },
+  "Networks": {
+    "back": {
+      "Name": "shop_back",
+      "Options": {
+        "Driver": "overlay",
+        "Scope": "swarm",
+        "EnableIPv4": null,
+        "EnableIPv6": null,
+        "IPAM": {
+          "Driver": "",
+          "Options": null,
+          "Config": [
+            {
+              "Subnet": "10.1.0.0/16",
+              "IPRange": "10.1.4.0/24",
+              "Gateway": "10.1.0.1"
+            }
+          ]
+        },
+        "Internal": true,
+        "Attachable": true,
+        "Ingress": false,
+        "ConfigOnly": false,
+        "ConfigFrom": "",
+        "Options": null,
+        "Labels": {
+          "io.nemo.stack": "shop",
+          "team": "web"
+        }
+      }
+    },
+    "default": {
+      "Name": "shop_default",
+      "Options": {
+        "Driver": "overlay",
+        "Scope": "swarm",
+        "EnableIPv4": null,
+        "EnableIPv6": null,
+        "IPAM": null,
+        "Internal": false,
+        "Attachable": false,
+        "Ingress": false,
+        "ConfigOnly": false,
+        "ConfigFrom": "",
+        "Options": null,
+        "Labels": {
+          "io.nemo.stack": "shop"
+        }
+      }
+    },
+    "front": {
+      "Name": "shop_front",
+      "Options": {
+        "Driver": "overlay",
+        "Scope": "swarm",
+        "EnableIPv4": null,
+        "EnableIPv6": null,
+        "IPAM": null,
+        "Internal": false,
+        "Attachable": false,
+        "Ingress": false,
+        "ConfigOnly": false,
+        "ConfigFrom": "",
+        "Options": null,
+        "Labels": {
+          "io.nemo.stack": "shop"
+        }
+      }
+    }
+  },
+  "Volumes": {
+    "archive": {
+      "Driver": "",
+      "Labels": {
+        "io.nemo.stack": "shop"
+      },
+      "Mountpoint": "",
+      "Name": "archive",
+      "Options": null,
+      "Scope": ""
+    },
+    "data": {
+      "Driver": "local",
+      "Labels": {
+        "io.nemo.stack": "shop"
+      },
+      "Mountpoint": "",
+      "Name": "shop_data",
+      "Options": {
+        "device": ":/export/shop",
+        "o": "addr=nas",
+        "type": "nfs"
+      },
+      "Scope": ""
+    }
+  }
+}
