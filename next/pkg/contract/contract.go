@@ -27,7 +27,7 @@ const (
 const (
 	// ParameterOrchestrator is the name of the orchestrator of the target.
 	ParameterOrchestrator = "nemo-orchestrator"
-	// ParameterVolumes is a JSON object with the shared volumes of the stack: a
+	// ParameterVolumes is a JSON object with the volumes of the stack: a
 	// Volume by its name.
 	ParameterVolumes = "nemo-volumes"
 	// ParameterVolumeTypes is a JSON object with the volume types of the
@@ -62,7 +62,7 @@ const CredentialOverride = "nemo-credentials"
 // set it.
 const ParameterTimeout = "nemo-timeout"
 
-// Volume is a shared volume of the stack, in ParameterVolumes.
+// Volume is a volume of the stack, in ParameterVolumes.
 type Volume struct {
 	Name     string            `json:"name,omitempty"`
 	External bool              `json:"external,omitempty"`

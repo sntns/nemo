@@ -1,0 +1,144 @@
+name: shop
+services:
+  api:
+    image: registry.example/api:1.2
+    entrypoint: [/api]
+    command: [serve, --verbose]
+    environment:
+      REGION: gra
+      LEVEL: info
+    # The labels of the containers.
+    labels:
+      team: web
+    hostname: api
+    user: "1000:1000"
+    working_dir: /srv
+    platform: linux/arm64/v8
+    stop_signal: SIGINT
+    stop_grace_period: 1m30s
+    healthcheck:
+      test: [CMD, /api, check]
+      interval: 10s
+      timeout: 2s
+      start_period: 5s
+      retries: 4
+    dns: [1.1.1.1]
+    dns_search: [example.com]
+    extra_hosts:
+      - "printer:10.0.0.9"
+      - "nas:10.0.0.8"
+    ulimits:
+      nproc: 512
+      nofile:
+        soft: 1024
+        hard: 2048
+    cap_add: [NET_ADMIN]
+    init: true
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+    ports:
+      - "8080:80"
+      - target: 53
+        published: "5353"
+        protocol: udp
+        mode: host
+    networks:
+      back:
+        aliases: [backend]
+      front:
+    volumes:
+      - data:/var/lib/api
+      - archive:/archive
+      - /cache
+      - type: bind
+        source: /etc/ssl
+        target: /etc/ssl
+        read_only: true
+      - type: tmpfs
+        target: /work
+        tmpfs:
+          size: 1048576
+    tmpfs:
+      - /tmp
+    configs:
+      - settings
+      - source: settings
+        target: /etc/api/settings.yaml
+        uid: "1000"
+        gid: "1000"
+        mode: 0400
+    secrets:
+      - token
+    deploy:
+      replicas: 3
+      # The labels of the service.
+      labels:
+        tier: back
+      endpoint_mode: dnsrr
+      update_config:
+        parallelism: 2
+        delay: 10s
+        order: start-first
+        failure_action: pause
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 2
+        window: 1m
+      placement:
+        constraints: [node.role == worker]
+        preferences:
+          - spread: node.labels.zone
+        max_replicas_per_node: 1
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 64m
+          pids: 10
+        reservations:
+          cpus: "0.1"
+          memory: 32m
+          generic_resources:
+            - discrete_resource_spec:
+                kind: gpu
+                value: 2
+  migrate:
+    image: registry.example/api:1.2
+    deploy:
+      mode: replicated-job
+      replicas: 1
+  proxy:
+    image: nginx:1.27
+    networks: [front]
+    deploy:
+      mode: global
+networks:
+  back:
+    internal: true
+    attachable: true
+    labels:
+      team: web
+    ipam:
+      config:
+        - subnet: 10.1.0.0/16
+          ip_range: 10.1.4.0/24
+          gateway: 10.1.0.1
+  front: {}
+volumes:
+  archive:
+    name: archive
+    external: true
+  data:
+    driver: local
+    driver_opts:
+      type: nfs
+      o: addr=nas
+      device: ":/export/shop"
+configs:
+  settings:
+    content: "level: info"
+secrets:
+  token:
+    environment: TOKEN

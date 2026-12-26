@@ -78,6 +78,22 @@ linters:
           deny:
             - pkg: github.com/sntns/nemo/next/pkg/records
               desc: the manifest and the plan know nothing of the records
+        gill:
+          list-mode: lax
+          files:
+            - "**/next/pkg/installer/**"
+            - "**/next/cmd/gill/**"
+          allow:
+            - github.com/sntns/nemo/next/internal/decode
+          deny:
+            - pkg: github.com/sntns/nemo/next/internal
+              desc: gill runs without nemo
+            - pkg: github.com/sntns/nemo/next/pkg/manifest
+              desc: gill is given parameters, not the manifest
+            - pkg: github.com/sntns/nemo/next/pkg/records
+              desc: gill deploys one bundle; the records are those of nemo
+            - pkg: github.com/sntns/nemo/next/pkg/plan
+              desc: gill deploys one bundle; the plan is that of nemo
         contract:
           files:
             - "**/next/pkg/contract/**"

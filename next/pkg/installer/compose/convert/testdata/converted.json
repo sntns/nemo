@@ -1,0 +1,595 @@
+{
+  "Services": {
+    "api": {
+      "Name": "api",
+      "Replicas": 1,
+      "Config": {
+        "Hostname": "api",
+        "Domainname": "",
+        "User": "1000:1000",
+        "AttachStdin": false,
+        "AttachStdout": false,
+        "AttachStderr": false,
+        "ExposedPorts": {
+          "443/tcp": {},
+          "53/udp": {},
+          "80/tcp": {},
+          "9000/tcp": {}
+        },
+        "Tty": false,
+        "OpenStdin": false,
+        "StdinOnce": false,
+        "Env": [
+          "LEVEL=info",
+          "REGION=gra"
+        ],
+        "Cmd": [
+          "serve",
+          "--verbose"
+        ],
+        "Healthcheck": {
+          "Test": [
+            "CMD",
+            "/api",
+            "check"
+          ],
+          "Interval": 10000000000,
+          "Timeout": 2000000000,
+          "StartPeriod": 5000000000,
+          "Retries": 4
+        },
+        "Image": "registry.example/api:1.2",
+        "Volumes": null,
+        "WorkingDir": "/srv",
+        "Entrypoint": [
+          "/api"
+        ],
+        "Labels": {
+          "com.docker.compose.oneoff": "False",
+          "com.docker.compose.service": "api",
+          "io.nemo.service": "api",
+          "io.nemo.stack": "shop",
+          "team": "web"
+        },
+        "StopSignal": "SIGINT",
+        "StopTimeout": 90
+      },
+      "Host": {
+        "Binds": null,
+        "ContainerIDFile": "",
+        "LogConfig": {
+          "Type": "local",
+          "Config": {
+            "max-size": "10m"
+          }
+        },
+        "NetworkMode": "shop_back",
+        "PortBindings": {
+          "53/udp": [
+            {
+              "HostIp": "",
+              "HostPort": "5353"
+            }
+          ],
+          "80/tcp": [
+            {
+              "HostIp": "127.0.0.1",
+              "HostPort": "8080"
+            }
+          ]
+        },
+        "RestartPolicy": {
+          "Name": "on-failure",
+          "MaximumRetryCount": 3
+        },
+        "AutoRemove": false,
+        "VolumeDriver": "",
+        "VolumesFrom": null,
+        "ConsoleSize": [
+          0,
+          0
+        ],
+        "CapAdd": [
+          "NET_ADMIN"
+        ],
+        "CapDrop": null,
+        "CgroupnsMode": "",
+        "Dns": [
+          "1.1.1.1"
+        ],
+        "DnsOptions": null,
+        "DnsSearch": null,
+        "ExtraHosts": [
+          "nas:10.0.0.8",
+          "printer:10.0.0.9"
+        ],
+        "GroupAdd": null,
+        "IpcMode": "",
+        "Cgroup": "",
+        "Links": null,
+        "OomScoreAdj": 0,
+        "PidMode": "",
+        "Privileged": false,
+        "PublishAllPorts": false,
+        "ReadonlyRootfs": false,
+        "SecurityOpt": null,
+        "Tmpfs": {
+          "/run": "mode=755",
+          "/tmp": ""
+        },
+        "UTSMode": "",
+        "UsernsMode": "",
+        "ShmSize": 0,
+        "Isolation": "",
+        "CpuShares": 0,
+        "Memory": 268435456,
+        "NanoCpus": 100000000,
+        "CgroupParent": "",
+        "BlkioWeight": 0,
+        "BlkioWeightDevice": null,
+        "BlkioDeviceReadBps": null,
+        "BlkioDeviceWriteBps": null,
+        "BlkioDeviceReadIOps": null,
+        "BlkioDeviceWriteIOps": null,
+        "CpuPeriod": 0,
+        "CpuQuota": 0,
+        "CpuRealtimePeriod": 0,
+        "CpuRealtimeRuntime": 0,
+        "CpusetCpus": "",
+        "CpusetMems": "",
+        "Devices": [
+          {
+            "PathOnHost": "/dev/ttyUSB0",
+            "PathInContainer": "/dev/ttyUSB0",
+            "CgroupPermissions": "rw"
+          }
+        ],
+        "DeviceCgroupRules": null,
+        "DeviceRequests": null,
+        "MemoryReservation": 0,
+        "MemorySwap": 0,
+        "MemorySwappiness": null,
+        "OomKillDisable": null,
+        "PidsLimit": 100,
+        "Ulimits": [
+          {
+            "Name": "nofile",
+            "Hard": 2048,
+            "Soft": 1024
+          },
+          {
+            "Name": "nproc",
+            "Hard": 512,
+            "Soft": 512
+          }
+        ],
+        "CpuCount": 0,
+        "CpuPercent": 0,
+        "IOMaximumIOps": 0,
+        "IOMaximumBandwidth": 0,
+        "Mounts": [
+          {
+            "Type": "volume",
+            "Source": "shop_data",
+            "Target": "/var/lib/api",
+            "VolumeOptions": {}
+          },
+          {
+            "Type": "volume",
+            "Target": "/cache",
+            "VolumeOptions": {}
+          },
+          {
+            "Type": "bind",
+            "Source": "/etc/ssl",
+            "Target": "/etc/ssl",
+            "ReadOnly": true
+          },
+          {
+            "Type": "tmpfs",
+            "Target": "/work",
+            "TmpfsOptions": {
+              "SizeBytes": 1048576
+            }
+          }
+        ],
+        "MaskedPaths": null,
+        "ReadonlyPaths": null,
+        "Init": true
+      },
+      "Networking": {
+        "EndpointsConfig": {
+          "shop_back": {
+            "IPAMConfig": {
+              "IPv4Address": "10.1.0.10"
+            },
+            "Links": null,
+            "Aliases": [
+              "api",
+              "backend"
+            ],
+            "DriverOpts": null,
+            "GwPriority": 0,
+            "NetworkID": "",
+            "EndpointID": "",
+            "Gateway": "",
+            "IPAddress": "",
+            "MacAddress": "",
+            "IPPrefixLen": 0,
+            "IPv6Gateway": "",
+            "GlobalIPv6Address": "",
+            "GlobalIPv6PrefixLen": 0,
+            "DNSNames": null
+          },
+          "shop_front": {
+            "IPAMConfig": null,
+            "Links": null,
+            "Aliases": [
+              "api"
+            ],
+            "DriverOpts": null,
+            "GwPriority": 0,
+            "NetworkID": "",
+            "EndpointID": "",
+            "Gateway": "",
+            "IPAddress": "",
+            "MacAddress": "",
+            "IPPrefixLen": 0,
+            "IPv6Gateway": "",
+            "GlobalIPv6Address": "",
+            "GlobalIPv6PrefixLen": 0,
+            "DNSNames": null
+          }
+        }
+      },
+      "Platform": {
+        "architecture": "arm64",
+        "os": "linux",
+        "variant": "v8"
+      },
+      "Files": [
+        {
+          "Path": "/etc/api/settings.yaml",
+          "Digest": "sha256:dad9e804111c1992163cb47a4b66398287e28aa42bfcd5d34465eb65c6e03bbe",
+          "UID": 1000,
+          "GID": 1000,
+          "Mode": 256
+        },
+        {
+          "Path": "/run/secrets/token",
+          "Digest": "sha256:f52fbd32b2b3b86ff88ef6c490628285f482af15ddcb29541f94bcf526a3f6c7",
+          "UID": 0,
+          "GID": 0,
+          "Mode": 292
+        },
+        {
+          "Path": "/settings",
+          "Digest": "sha256:dad9e804111c1992163cb47a4b66398287e28aa42bfcd5d34465eb65c6e03bbe",
+          "UID": 0,
+          "GID": 0,
+          "Mode": 292
+        }
+      ],
+      "IsJob": false,
+      "HasMissingContent": false,
+      "Condition": "",
+      "Hash": ""
+    },
+    "migrate": {
+      "Name": "migrate",
+      "Replicas": 1,
+      "Config": {
+        "Hostname": "",
+        "Domainname": "",
+        "User": "",
+        "AttachStdin": false,
+        "AttachStdout": false,
+        "AttachStderr": false,
+        "Tty": false,
+        "OpenStdin": false,
+        "StdinOnce": false,
+        "Env": null,
+        "Cmd": null,
+        "Image": "registry.example/api:1.2",
+        "Volumes": null,
+        "WorkingDir": "",
+        "Entrypoint": null,
+        "Labels": {
+          "com.docker.compose.oneoff": "False",
+          "com.docker.compose.service": "migrate",
+          "io.nemo.service": "migrate",
+          "io.nemo.stack": "shop"
+        }
+      },
+      "Host": {
+        "Binds": null,
+        "ContainerIDFile": "",
+        "LogConfig": {
+          "Type": "",
+          "Config": null
+        },
+        "NetworkMode": "container:shop-proxy-1",
+        "PortBindings": null,
+        "RestartPolicy": {
+          "Name": "on-failure",
+          "MaximumRetryCount": 2
+        },
+        "AutoRemove": false,
+        "VolumeDriver": "",
+        "VolumesFrom": [
+          "legacy"
+        ],
+        "ConsoleSize": [
+          0,
+          0
+        ],
+        "CapAdd": null,
+        "CapDrop": null,
+        "CgroupnsMode": "",
+        "Dns": null,
+        "DnsOptions": null,
+        "DnsSearch": null,
+        "ExtraHosts": null,
+        "GroupAdd": null,
+        "IpcMode": "",
+        "Cgroup": "",
+        "Links": null,
+        "OomScoreAdj": 0,
+        "PidMode": "",
+        "Privileged": false,
+        "PublishAllPorts": false,
+        "ReadonlyRootfs": false,
+        "SecurityOpt": null,
+        "UTSMode": "",
+        "UsernsMode": "",
+        "ShmSize": 0,
+        "Isolation": "",
+        "CpuShares": 0,
+        "Memory": 67108864,
+        "NanoCpus": 500000000,
+        "CgroupParent": "",
+        "BlkioWeight": 0,
+        "BlkioWeightDevice": null,
+        "BlkioDeviceReadBps": null,
+        "BlkioDeviceWriteBps": null,
+        "BlkioDeviceReadIOps": null,
+        "BlkioDeviceWriteIOps": null,
+        "CpuPeriod": 0,
+        "CpuQuota": 0,
+        "CpuRealtimePeriod": 0,
+        "CpuRealtimeRuntime": 0,
+        "CpusetCpus": "",
+        "CpusetMems": "",
+        "Devices": null,
+        "DeviceCgroupRules": null,
+        "DeviceRequests": null,
+        "MemoryReservation": 33554432,
+        "MemorySwap": 0,
+        "MemorySwappiness": null,
+        "OomKillDisable": null,
+        "PidsLimit": 10,
+        "Ulimits": null,
+        "CpuCount": 0,
+        "CpuPercent": 0,
+        "IOMaximumIOps": 0,
+        "IOMaximumBandwidth": 0,
+        "MaskedPaths": null,
+        "ReadonlyPaths": null
+      },
+      "Networking": null,
+      "Platform": null,
+      "Files": null,
+      "IsJob": false,
+      "HasMissingContent": false,
+      "Condition": "",
+      "Hash": ""
+    },
+    "proxy": {
+      "Name": "proxy",
+      "Replicas": 2,
+      "Config": {
+        "Hostname": "",
+        "Domainname": "",
+        "User": "",
+        "AttachStdin": false,
+        "AttachStdout": false,
+        "AttachStderr": false,
+        "Tty": false,
+        "OpenStdin": false,
+        "StdinOnce": false,
+        "Env": null,
+        "Cmd": null,
+        "Healthcheck": {
+          "Test": [
+            "NONE"
+          ]
+        },
+        "Image": "nginx:1.27",
+        "Volumes": null,
+        "WorkingDir": "",
+        "Entrypoint": null,
+        "Labels": {
+          "com.docker.compose.oneoff": "False",
+          "com.docker.compose.service": "proxy",
+          "io.nemo.service": "proxy",
+          "io.nemo.stack": "shop"
+        }
+      },
+      "Host": {
+        "Binds": null,
+        "ContainerIDFile": "",
+        "LogConfig": {
+          "Type": "",
+          "Config": null
+        },
+        "NetworkMode": "shop_front",
+        "PortBindings": null,
+        "RestartPolicy": {
+          "Name": "",
+          "MaximumRetryCount": 0
+        },
+        "AutoRemove": false,
+        "VolumeDriver": "",
+        "VolumesFrom": null,
+        "ConsoleSize": [
+          0,
+          0
+        ],
+        "CapAdd": null,
+        "CapDrop": null,
+        "CgroupnsMode": "",
+        "Dns": null,
+        "DnsOptions": null,
+        "DnsSearch": null,
+        "ExtraHosts": null,
+        "GroupAdd": null,
+        "IpcMode": "",
+        "Cgroup": "",
+        "Links": null,
+        "OomScoreAdj": 0,
+        "PidMode": "",
+        "Privileged": false,
+        "PublishAllPorts": false,
+        "ReadonlyRootfs": false,
+        "SecurityOpt": null,
+        "UTSMode": "",
+        "UsernsMode": "",
+        "ShmSize": 0,
+        "Isolation": "",
+        "CpuShares": 0,
+        "Memory": 0,
+        "NanoCpus": 0,
+        "CgroupParent": "",
+        "BlkioWeight": 0,
+        "BlkioWeightDevice": null,
+        "BlkioDeviceReadBps": null,
+        "BlkioDeviceWriteBps": null,
+        "BlkioDeviceReadIOps": null,
+        "BlkioDeviceWriteIOps": null,
+        "CpuPeriod": 0,
+        "CpuQuota": 0,
+        "CpuRealtimePeriod": 0,
+        "CpuRealtimeRuntime": 0,
+        "CpusetCpus": "",
+        "CpusetMems": "",
+        "Devices": null,
+        "DeviceCgroupRules": null,
+        "DeviceRequests": null,
+        "MemoryReservation": 0,
+        "MemorySwap": 0,
+        "MemorySwappiness": null,
+        "OomKillDisable": null,
+        "PidsLimit": null,
+        "Ulimits": null,
+        "CpuCount": 0,
+        "CpuPercent": 0,
+        "IOMaximumIOps": 0,
+        "IOMaximumBandwidth": 0,
+        "MaskedPaths": null,
+        "ReadonlyPaths": null
+      },
+      "Networking": {
+        "EndpointsConfig": {
+          "shop_front": {
+            "IPAMConfig": null,
+            "Links": null,
+            "Aliases": [
+              "proxy"
+            ],
+            "DriverOpts": null,
+            "GwPriority": 0,
+            "NetworkID": "",
+            "EndpointID": "",
+            "Gateway": "",
+            "IPAddress": "",
+            "MacAddress": "",
+            "IPPrefixLen": 0,
+            "IPv6Gateway": "",
+            "GlobalIPv6Address": "",
+            "GlobalIPv6PrefixLen": 0,
+            "DNSNames": null
+          }
+        }
+      },
+      "Platform": null,
+      "Files": null,
+      "IsJob": false,
+      "HasMissingContent": false,
+      "Condition": "",
+      "Hash": ""
+    }
+  },
+  "Networks": {
+    "back": {
+      "Name": "shop_back",
+      "Options": {
+        "Driver": "bridge",
+        "Scope": "",
+        "EnableIPv4": null,
+        "EnableIPv6": null,
+        "IPAM": {
+          "Driver": "",
+          "Options": null,
+          "Config": [
+            {
+              "Subnet": "10.1.0.0/16",
+              "IPRange": "10.1.4.0/24",
+              "Gateway": "10.1.0.1",
+              "AuxiliaryAddresses": {
+                "printer": "10.1.0.9"
+              }
+            }
+          ]
+        },
+        "Internal": true,
+        "Attachable": false,
+        "Ingress": false,
+        "ConfigOnly": false,
+        "ConfigFrom": "",
+        "Options": null,
+        "Labels": {
+          "com.docker.compose.network": "back",
+          "io.nemo.stack": "shop",
+          "team": "web"
+        }
+      }
+    },
+    "front": {
+      "Name": "shop_front",
+      "Options": {
+        "Driver": "",
+        "Scope": "",
+        "EnableIPv4": null,
+        "EnableIPv6": null,
+        "IPAM": null,
+        "Internal": false,
+        "Attachable": false,
+        "Ingress": false,
+        "ConfigOnly": false,
+        "ConfigFrom": "",
+        "Options": null,
+        "Labels": {
+          "com.docker.compose.network": "front",
+          "io.nemo.stack": "shop"
+        }
+      }
+    }
+  },
+  "Volumes": {
+    "data": {
+      "Driver": "local",
+      "Labels": {
+        "com.docker.compose.volume": "data",
+        "io.nemo.stack": "shop"
+      },
+      "Mountpoint": "",
+      "Name": "shop_data",
+      "Options": {
+        "device": ":/export/shop",
+        "o": "addr=nas",
+        "type": "nfs"
+      },
+      "Scope": ""
+    }
+  }
+}
