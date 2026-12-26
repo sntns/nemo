@@ -146,6 +146,28 @@ linters:
               desc: a driver runs an installer, and knows nothing of the records
             - pkg: github.com/sntns/nemo/next/pkg/orchestrator
               desc: a driver is given what reaches the target, and does not know the orchestrator
+        cli:
+          files:
+            - "**/next/cli/**"
+            - "**/next/cmd/nemo/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/sntns/nemo/next/internal
+              desc: the CLI calls the engine, and nothing below it
+            - pkg: github.com/sntns/nemo/next/pkg/bundle/
+              desc: the CLI takes its plugins from builtins
+            - pkg: github.com/sntns/nemo/next/pkg/driver/
+              desc: the CLI takes its plugins from builtins
+            - pkg: github.com/sntns/nemo/next/pkg/orchestrator/
+              desc: the CLI takes its plugins from builtins
+            - pkg: github.com/sntns/nemo/next/pkg/records/
+              desc: the CLI takes its plugins from builtins
+            - pkg: github.com/sntns/nemo/next/pkg/source/
+              desc: the CLI takes its plugins from builtins
+            - pkg: github.com/moby/moby
+              desc: the CLI does not call Docker
+            - pkg: k8s.io
+              desc: the CLI does not call Kubernetes
         engine:
           files:
             - "**/next/pkg/engine/**"
