@@ -11,8 +11,8 @@ linters:
     - nolintlint
   exclusions:
     rules:
-      # A test ignores a result with a blank.
-      - path: _test\.go$
+      # A test, or a suite of tests, ignores a result with a blank.
+      - path: (_test\.go$|orchestratortest/)
         source: '_ :?= '
         linters: [errcheck]
   settings:
@@ -61,6 +61,7 @@ linters:
         plugin-interfaces:
           files:
             - "**/next/pkg/bundle/*.go"
+            - "**/next/pkg/orchestrator/*.go"
             - "**/next/pkg/plugin/*.go"
             - "**/next/pkg/records/*.go"
             - "!$test"
@@ -94,6 +95,33 @@ linters:
               desc: gill deploys one bundle; the records are those of nemo
             - pkg: github.com/sntns/nemo/next/pkg/plan
               desc: gill deploys one bundle; the plan is that of nemo
+            - pkg: github.com/sntns/nemo/next/pkg/orchestrator$
+              desc: an orchestrator is the side of nemo; gill uses dockerimage alone
+            - pkg: github.com/sntns/nemo/next/pkg/orchestrator/compose
+              desc: an orchestrator is the side of nemo; gill uses dockerimage alone
+            - pkg: github.com/sntns/nemo/next/pkg/orchestrator/kubernetes
+              desc: an orchestrator is the side of nemo; gill uses dockerimage alone
+            - pkg: github.com/sntns/nemo/next/pkg/orchestrator/swarm
+              desc: an orchestrator is the side of nemo; gill uses dockerimage alone
+        orchestrators:
+          files:
+            - "**/next/pkg/orchestrator/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/sntns/nemo/next/pkg/manifest
+              desc: an orchestrator works on a target, and knows nothing of the manifest
+            - pkg: github.com/sntns/nemo/next/pkg/plan
+              desc: an orchestrator works on a target, and knows nothing of plans
+            - pkg: github.com/sntns/nemo/next/pkg/records
+              desc: an orchestrator works on a target, and knows nothing of the records
+        dockerimage:
+          files:
+            - "**/next/pkg/orchestrator/dockerimage/**"
+          deny:
+            - pkg: github.com/sntns/nemo/next/pkg/orchestrator/compose
+              desc: compose and swarm use dockerimage, which uses neither
+            - pkg: github.com/sntns/nemo/next/pkg/orchestrator/swarm
+              desc: compose and swarm use dockerimage, which uses neither
         contract:
           files:
             - "**/next/pkg/contract/**"

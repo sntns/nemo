@@ -16,8 +16,9 @@ import (
 
 // writeArchive writes an image as docker save does. The archive is an OCI layout,
 // which the containerd store reads. It also has the manifest.json that the older
-// store reads. The archive has only one platform of the image.
-func writeArchive(output io.Writer, image target.Image, tag string) error {
+// store reads. The archive has only one platform of the image. taggedName is the name
+// that Docker gives to the image: REPOSITORY:TAG.
+func writeArchive(output io.Writer, image target.Image, taggedName string) error {
 	archive := tar.NewWriter(output)
 
 	for _, blob := range image.Blobs() {
@@ -42,6 +43,7 @@ func writeArchive(output io.Writer, image target.Image, tag string) error {
 	}
 
 	rootManifest := image.Manifests[0]
+	tag := taggedName[strings.LastIndex(taggedName, ":")+1:]
 	index, err := json.Marshal(ocispec.Index{
 		Versioned: specs.Versioned{SchemaVersion: 2},
 		MediaType: ocispec.MediaTypeImageIndex,
@@ -51,8 +53,8 @@ func writeArchive(output io.Writer, image target.Image, tag string) error {
 				Digest:    digest.Digest(rootManifest.Digest),
 				Size:      rootManifest.Size,
 				Annotations: map[string]string{
-					"io.containerd.image.name": tag,
-					ocispec.AnnotationRefName:  tag[strings.LastIndex(tag, ":")+1:],
+					"io.containerd.image.name": taggedName,
+					ocispec.AnnotationRefName:  tag,
 				},
 			},
 		},
@@ -72,7 +74,7 @@ func writeArchive(output io.Writer, image target.Image, tag string) error {
 	savedImages, err := json.Marshal([]map[string]any{
 		{
 			"Config":   buildBlobPath(image.Config),
-			"RepoTags": []string{tag},
+			"RepoTags": []string{taggedName},
 			"Layers":   layerPaths,
 		},
 	})

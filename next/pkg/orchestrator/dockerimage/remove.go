@@ -29,20 +29,23 @@ func (store *Store) RemoveImage(ctx context.Context, imageName string) error {
 	if err := store.removeImageReference(ctx, imageName, imageName); err != nil {
 		return err
 	}
-	tagPrefix, err := buildLoadedTagPrefix(imageName)
+	taggedNamePrefix, err := buildTaggedNamePrefix(imageName)
 	if err != nil {
 		return nil // nemo loads no image without a digest
 	}
-	_, loadedTags, err := store.listImageNames(ctx)
+	images, err := store.dockerClient.API().ImageList(ctx, client.ImageListOptions{})
 	if err != nil {
-		return err
+		return fmt.Errorf("listing images: %w", err)
 	}
-	for tag := range loadedTags {
-		if !strings.HasPrefix(tag, tagPrefix) {
-			continue
-		}
-		if err := store.removeImageReference(ctx, imageName, tag); err != nil {
-			return err
+	for _, foundImage := range images.Items {
+		for _, repoTag := range foundImage.RepoTags {
+			taggedName := normalizeImageName(repoTag)
+			if !strings.HasPrefix(taggedName, taggedNamePrefix) {
+				continue
+			}
+			if err := store.removeImageReference(ctx, imageName, taggedName); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -66,7 +69,11 @@ func (store *Store) removeImageReference(ctx context.Context, imageName, imageRe
 			return inUseError
 		}
 		containers, err := store.dockerClient.ContainerList(ctx, client.Filters{}.Add("ancestor", imageReference))
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		if err != nil {
+			// The refusal of Docker says more than the failure of the list.
 			return inUseError
 		}
 		for _, summary := range containers {
@@ -76,7 +83,7 @@ func (store *Store) removeImageReference(ctx context.Context, imageName, imageRe
 		}
 		select {
 		case <-ctx.Done():
-			return inUseError
+			return ctx.Err()
 		case <-time.After(containerPollInterval):
 		}
 	}
