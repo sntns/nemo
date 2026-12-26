@@ -19,11 +19,11 @@ import (
 // content under another name, it only adds a tag, as docker tag does. It calls
 // reportSentBytes with the number of bytes sent so far, as it sends them.
 func (store *Store) LoadImage(ctx context.Context, image target.Image, reportSentBytes func(sentBytes int64)) error {
-	tagPrefix, err := buildLoadedTagPrefix(image.Name)
+	taggedNamePrefix, err := buildTaggedNamePrefix(image.Name)
 	if err != nil {
 		return err
 	}
-	tag := tagPrefix + digest.Digest(image.Config.Digest).Encoded()
+	taggedName := taggedNamePrefix + digest.Digest(image.Config.Digest).Encoded()
 
 	// Two names of the same content may be loaded at the same time. The second
 	// one waits, and then finds the content in Docker.
@@ -32,34 +32,12 @@ func (store *Store) LoadImage(ctx context.Context, image target.Image, reportSen
 	contentLock.Lock()
 	defer contentLock.Unlock()
 
-	// Look for the content under any name. The ID of an image is the digest of
-	// its manifest in the containerd store, and the digest of its config in the
-	// older one. The containerd store may have the image for another platform
-	// only.
-	existingID := ""
-	foundImages, err := store.dockerClient.API().ImageList(ctx, client.ImageListOptions{Manifests: true})
+	existingID, err := store.findImageContent(ctx, image)
 	if err != nil {
-		return fmt.Errorf("listing images: %w", err)
+		return err
 	}
-	platformManifest := image.Manifests[len(image.Manifests)-1]
-	for _, foundImage := range foundImages.Items {
-		if foundImage.ID != image.Manifests[0].Digest && foundImage.ID != image.Config.Digest {
-			continue
-		}
-		isPlatformMissing := false
-		for _, manifest := range foundImage.Manifests {
-			if manifest.ID == platformManifest.Digest && !manifest.Available {
-				isPlatformMissing = true
-			}
-		}
-		if !isPlatformMissing {
-			existingID = foundImage.ID
-			break
-		}
-	}
-
 	if existingID != "" {
-		_, err := store.dockerClient.API().ImageTag(ctx, client.ImageTagOptions{Source: existingID, Target: tag})
+		_, err := store.dockerClient.API().ImageTag(ctx, client.ImageTagOptions{Source: existingID, Target: taggedName})
 		if err != nil {
 			return fmt.Errorf("tagging the image: %w", err)
 		}
@@ -67,19 +45,22 @@ func (store *Store) LoadImage(ctx context.Context, image target.Image, reportSen
 		archiveReader, archiveWriter := io.Pipe()
 		archiveError := make(chan error, 1)
 		go func() {
-			err := writeArchive(&progressWriter{writer: archiveWriter, reportSentBytes: reportSentBytes}, image, tag)
+			err := writeArchive(&progressWriter{writer: archiveWriter, reportSentBytes: reportSentBytes}, image, taggedName)
 			archiveWriter.CloseWithError(err)
 			archiveError <- err
 		}()
-		loadResult, loadError := store.dockerClient.API().ImageLoad(ctx, archiveReader, client.ImageLoadWithQuiet(true))
+		messages, loadError := store.dockerClient.API().ImageLoad(ctx, archiveReader, client.ImageLoadWithQuiet(true))
+		// Docker reports a load that fails in its messages.
+		var messageError error
 		if loadError == nil {
-			loadError = errors.Join(
-				jsonmessage.DisplayJSONMessagesStream(loadResult, io.Discard, 0, false, nil),
-				loadResult.Close(),
+			messageError = errors.Join(
+				jsonmessage.DisplayJSONMessagesStream(messages, io.Discard, 0, false, nil),
+				messages.Close(),
 			)
 		}
 		archiveReader.CloseWithError(io.ErrClosedPipe)
-		// ErrClosedPipe means that Docker stopped reading: loadError says why.
+		// ErrClosedPipe means that Docker stopped reading: loadError or messageError
+		// says why.
 		err := <-archiveError
 		if err != nil && !errors.Is(err, io.ErrClosedPipe) {
 			return fmt.Errorf("reading the image: %w", err)
@@ -87,16 +68,48 @@ func (store *Store) LoadImage(ctx context.Context, image target.Image, reportSen
 		if loadError != nil {
 			return fmt.Errorf("loading the image: %w", loadError)
 		}
+		if messageError != nil {
+			return fmt.Errorf("loading the image: %w", messageError)
+		}
 	}
 
-	loadedImages, err := store.FindLoadedImages(ctx, []string{image.Name})
+	loadedID, err := store.findImageContent(ctx, image)
 	if err != nil {
 		return err
 	}
-	if loadedImages[image.Name] == "" {
-		return errdefs.Errorf(errdefs.ErrIntegrity, "the image that Docker loaded does not have the expected digest")
+	if loadedID == "" {
+		return errdefs.Errorf(errdefs.ErrIntegrity, "Docker loaded image %s, but the loaded image does not have the expected digest", image.Name)
 	}
 	return nil
+}
+
+// findImageContent returns the ID of the image of this Docker that has the same
+// content, for the same platform, under any name. It returns an empty string if
+// there is none.
+func (store *Store) findImageContent(ctx context.Context, image target.Image) (string, error) {
+	foundImages, err := store.dockerClient.API().ImageList(ctx, client.ImageListOptions{Manifests: true})
+	if err != nil {
+		return "", fmt.Errorf("listing images: %w", err)
+	}
+	platformManifest := image.Manifests[len(image.Manifests)-1]
+	for _, foundImage := range foundImages.Items {
+		// The ID of an image is the digest of its manifest in the containerd store,
+		// and the digest of its config in the older one.
+		if foundImage.ID != image.Manifests[0].Digest && foundImage.ID != image.Config.Digest {
+			continue
+		}
+		// The containerd store may have the image for another platform only.
+		hasPlatform := true
+		for _, manifest := range foundImage.Manifests {
+			if manifest.ID == platformManifest.Digest && !manifest.Available {
+				hasPlatform = false
+			}
+		}
+		if hasPlatform {
+			return foundImage.ID, nil
+		}
+	}
+	return "", nil
 }
 
 // progressWriter reports how many bytes were written through it.

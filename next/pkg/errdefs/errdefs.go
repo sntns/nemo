@@ -24,7 +24,8 @@ var (
 	// ErrPrecondition is something to do first: give a credential, wait for an
 	// installer.
 	ErrPrecondition error = cerrdefs.ErrFailedPrecondition
-	// ErrIntegrity is records that cannot be read, or that a newer nemo wrote.
+	// ErrIntegrity is content that is damaged or that does not have its digest, or
+	// records that this nemo cannot read.
 	ErrIntegrity error = cerrdefs.ErrDataLoss
 
 	// ErrLocked is a lock that another nemo holds.
