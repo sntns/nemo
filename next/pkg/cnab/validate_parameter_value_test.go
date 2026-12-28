@@ -3,6 +3,7 @@ package cnab_test
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -86,7 +87,11 @@ func TestValidateParameterValueWithSchemaFile(t *testing.T) {
 	if err := os.WriteFile(schemaPath, []byte(`{"type": "string", "enum": ["example.com"]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	extendedBundle := mustNewBundle(t, newParameterBundle(&definition.Schema{Ref: "file://" + schemaPath}))
+	schemaURL := "file://" + schemaPath
+	if runtime.GOOS == "windows" {
+		schemaURL = "file:///" + filepath.ToSlash(schemaPath)
+	}
+	extendedBundle := mustNewBundle(t, newParameterBundle(&definition.Schema{Ref: schemaURL}))
 
 	err := extendedBundle.ValidateParameterValue("domain", "example.com")
 	checkErrorContains(t, err, "a definition cannot refer to another schema: file://")

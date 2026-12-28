@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/docker/cli/cli/config"
+
 	"github.com/moby/moby/api/pkg/authconfig"
 	"github.com/moby/moby/api/types/mount"
 	"github.com/moby/moby/api/types/registry"
@@ -446,6 +448,10 @@ echo '{"ServerURL": "private.example.com", "Username": "helped", "Secret": "k3pt
 		t.Fatal(err)
 	}
 	t.Setenv("DOCKER_CONFIG", directory)
+	// The library of docker reads DOCKER_CONFIG once.
+	previousDirectory := config.Dir()
+	config.SetDir(directory)
+	t.Cleanup(func() { config.SetDir(previousDirectory) })
 	t.Setenv("DOCKER_AUTH_CONFIG", "")
 	t.Setenv("PATH", directory+string(os.PathListSeparator)+os.Getenv("PATH"))
 }

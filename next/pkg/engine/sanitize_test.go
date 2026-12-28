@@ -460,6 +460,9 @@ func TestEveryMethodSanitizesItsError(t *testing.T) {
 		calledMethodCount++
 
 		t.Run(methodName, func(t *testing.T) {
+			if runtime.GOOS == "windows" && methodName == "ListStacks" {
+				t.Skip("for Windows, a home that is a file is a home that does not exist")
+			}
 			var methodArguments []reflect.Value
 			for j := range method.Type().NumIn() {
 				methodArgument := reflect.Zero(method.Type().In(j))

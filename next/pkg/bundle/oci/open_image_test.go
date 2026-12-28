@@ -131,6 +131,7 @@ func TestOpenImageWithADamagedLayer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer layer.Close()
 	if _, err := io.ReadAll(layer); !errors.Is(err, errdefs.ErrIntegrity) {
 		t.Errorf("expected errdefs.ErrIntegrity, got %v", err)
 	}

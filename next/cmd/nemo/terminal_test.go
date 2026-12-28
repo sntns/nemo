@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"runtime"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -41,6 +42,12 @@ func TestProgressOnTerminal(t *testing.T) {
 		{name: "json", term: "xterm-256color", args: []string{"--progress", "json"}, expected: `"kind":"plan"`},
 		{name: "terminal without cursor", term: "dumb", expected: "plan: web: install"},
 		{name: "unknown terminal", term: "", expected: "plan: web: install"},
+	}
+	if runtime.GOOS == "windows" {
+		// Windows has no TERM: its terminal is known without it.
+		unknownTerminal := &tests[len(tests)-1]
+		unknownTerminal.expected = "shop · up · 4/4 done"
+		unknownTerminal.isLive = true
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

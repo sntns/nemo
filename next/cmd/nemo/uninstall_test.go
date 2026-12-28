@@ -51,7 +51,7 @@ func TestInstallationUninstallNeverInstalled(t *testing.T) {
 	env.mustRun("up")
 
 	// An installation that was added to the manifest since the last up.
-	addon := "  - {name: addon, bundle: {file: \"" + env.addonAddress() + "\"}}\n"
+	addon := "  - {name: addon, bundle: {file: '" + env.addonAddress() + "'}}\n"
 	env.mustRun("stack", "import", env.writeFile("shop.yaml", shopYAML+addon))
 	actionCount := len(env.modifyingActions())
 	result := env.mustRun("installation", "uninstall", "addon", "--format", "json")
