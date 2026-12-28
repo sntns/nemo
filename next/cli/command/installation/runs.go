@@ -96,7 +96,7 @@ func runRuns(ctx context.Context, nemoCli *command.NemoCli, opts runsOptions) er
 			run.Created.Local().Format(time.DateTime),
 			run.Action,
 			run.Version,
-			string(run.Status),
+			command.FormatRunStatus(run.Status),
 			duration,
 		}
 		if hasTargets {

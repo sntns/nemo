@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/moby/term"
 	"github.com/spf13/pflag"
 
 	"github.com/sntns/nemo/next/cli/stack/store"
@@ -28,9 +29,11 @@ type NemoCli struct {
 // NewNemoCli returns a NemoCli that uses the standard streams, the default home
 // and the version of this build, unless an option says otherwise.
 func NewNemoCli(opts ...CLIOption) (*NemoCli, error) {
+	// On Windows, this makes the console understand the escape sequences.
+	_, stdout, stderr := term.StdStreams()
 	cli := &NemoCli{
-		out:     os.Stdout,
-		err:     os.Stderr,
+		out:     stdout,
+		err:     stderr,
 		version: version.Version(),
 	}
 	for _, opt := range opts {

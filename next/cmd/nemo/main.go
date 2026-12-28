@@ -14,6 +14,7 @@ import (
 
 	"github.com/sntns/nemo/next/cli/command"
 	"github.com/sntns/nemo/next/cli/command/commands"
+	"github.com/sntns/nemo/next/cli/command/formatter"
 	"github.com/sntns/nemo/next/pkg/builtins"
 	"github.com/sntns/nemo/next/pkg/engine"
 )
@@ -88,5 +89,5 @@ func printCommandError(stderr io.Writer, err error) {
 	if errors.As(err, &pathError) && errors.Is(pathError, syscall.EPIPE) {
 		return
 	}
-	_, _ = fmt.Fprintln(stderr, "error:", err)
+	_, _ = fmt.Fprintln(formatter.NewWriter(stderr, os.Environ()), formatter.Red.Render("error:"), err)
 }

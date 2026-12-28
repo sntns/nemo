@@ -96,7 +96,7 @@ func (e *Engine) applyDownPlan(ctx context.Context, stack Stack, reviewedPlan *p
 	if err != nil {
 		return nil, err
 	}
-	session.emitPlan(downPlan)
+	session.emitPlan(downPlan, load.ManifestBundles{}, installedBundles)
 	difference := reviewedPlan.DescribeDifference(sanitizeValue(downPlan))
 	if difference != "" {
 		return nil, errdefs.Errorf(errdefs.ErrConflict, "stack %s changed since the plan was made: %s. Plan again", stack.Manifest.Name, difference)

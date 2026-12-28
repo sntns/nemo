@@ -3,19 +3,28 @@ package engine
 import (
 	"strings"
 
+	"github.com/sntns/nemo/next/internal/load"
 	"github.com/sntns/nemo/next/pkg/event"
 	"github.com/sntns/nemo/next/pkg/plan"
 )
 
 // emitPlan emits what the command is about to do, with the notes and the warnings of
-// its plan.
-func (s *stackSession) emitPlan(stackPlan *plan.Plan) {
+// its plan. The event of an installation has its number of services, for a front end that
+// shows how far it is.
+func (s *stackSession) emitPlan(stackPlan *plan.Plan, manifestBundles load.ManifestBundles, installedBundles load.InstalledBundles) {
 	for _, node := range stackPlan.Nodes {
+		serviceCount := 0
+		if node.Kind == plan.KindInstallation && node.Action == plan.ActionUninstall {
+			serviceCount = len(installedBundles.Bundles[node.Name].ServiceNames)
+		} else if node.Kind == plan.KindInstallation {
+			serviceCount = len(manifestBundles.Bundles[node.Name].ServiceNames)
+		}
 		s.events.Emit(event.Event{
 			Kind:   event.Plan,
 			NodeID: node.ID,
 			Action: event.Action(node.Action),
 			Text:   node.DescribeAction(),
+			Total:  int64(serviceCount),
 		})
 	}
 	for _, note := range stackPlan.Notes {

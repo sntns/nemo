@@ -50,6 +50,7 @@ is given.`,
 	cmd.Flags().StringVar(&opts.removeImages, "rmi", "", "remove the images too; the only value is `all`")
 	opts.lock.AddFlags(cmd.Flags())
 	opts.output.AddFlags(cmd.Flags())
+	opts.output.AddAllServicesFlag(cmd.Flags())
 
 	return cmd
 }

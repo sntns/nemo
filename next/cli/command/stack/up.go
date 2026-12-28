@@ -59,6 +59,7 @@ YAML file such as this one:
 	cmd.Flags().BoolVar(&opts.forceRecreate, "force-recreate", false, "restart the services even if nothing changed")
 	opts.lock.AddFlags(cmd.Flags())
 	opts.output.AddFlags(cmd.Flags())
+	opts.output.AddAllServicesFlag(cmd.Flags())
 
 	return cmd
 }

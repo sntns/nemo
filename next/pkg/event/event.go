@@ -43,9 +43,11 @@ type Event struct {
 	// Reason is the error that the installer of a node reported. It is empty if
 	// the installer reported none, and only its last log lines can then tell
 	// why it failed.
-	Reason  string `json:"reason,omitempty"`
-	Current int64  `json:"current,omitempty"`
-	Total   int64  `json:"total,omitempty"`
+	Reason string `json:"reason,omitempty"`
+	// Current and Total are how far the step is. In a Plan event, Total is the number of
+	// services of the installation.
+	Current int64 `json:"current,omitempty"`
+	Total   int64 `json:"total,omitempty"`
 }
 
 // Kind is the kind of an event.
