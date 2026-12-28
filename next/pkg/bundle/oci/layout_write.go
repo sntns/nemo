@@ -13,7 +13,6 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/match"
 	"github.com/google/go-containerregistry/pkg/v1/mutate"
 	"github.com/google/go-containerregistry/pkg/v1/partial"
-	"github.com/moby/sys/atomicwriter"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"github.com/sntns/nemo/next/pkg/errdefs"
@@ -88,7 +87,7 @@ func (f layoutFolder) writeIndexFile(index v1.ImageIndex) error {
 	if err := os.MkdirAll(string(f.path), 0o755); err != nil {
 		return err
 	}
-	return atomicwriter.WriteFile(filepath.Join(string(f.path), "index.json"), content, 0o644)
+	return replaceFile(filepath.Join(string(f.path), "index.json"), content)
 }
 
 // removeDamagedBlobs removes the damaged files of the manifests and of the

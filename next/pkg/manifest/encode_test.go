@@ -104,8 +104,8 @@ target:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(data) != expected {
-		t.Errorf("expected\n%s\ngot\n%s", expected, data)
+	if document := formatUnixPaths(t, string(data)); document != expected {
+		t.Errorf("expected\n%s\ngot\n%s", expected, document)
 	}
 
 	t.Run("reads the same from another folder", func(t *testing.T) {
@@ -117,8 +117,8 @@ target:
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(movedData) != expected {
-			t.Errorf("expected\n%s\ngot\n%s", expected, movedData)
+		if document := formatUnixPaths(t, string(movedData)); document != expected {
+			t.Errorf("expected\n%s\ngot\n%s", expected, document)
 		}
 	})
 }

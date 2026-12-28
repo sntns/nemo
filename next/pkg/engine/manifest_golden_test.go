@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"flag"
 	"os"
+	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/sntns/nemo/next/pkg/manifest"
@@ -39,10 +41,23 @@ func TestManifestGoldenFiles(t *testing.T) {
 	compareWithGolden(t, "testdata/shop.json", append(encodedJSON, '\n'))
 }
 
-// compareWithGolden compares a document with a golden file. With -update, it writes the file
-// first.
+// compareWithGolden compares a document with a golden file, which has the paths of Unix. With
+// -update, it writes the file first.
 func compareWithGolden(t *testing.T, path string, got []byte) {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		workingFolder, err := os.Getwd()
+		if err != nil {
+			t.Fatal(err)
+		}
+		separator := `\`
+		if filepath.Ext(path) == ".json" {
+			// JSON writes a backslash twice, and has others, such as that of \u0026.
+			separator = `\\`
+		}
+		got = bytes.ReplaceAll(got, []byte(filepath.VolumeName(workingFolder)+separator), []byte("/"))
+		got = bytes.ReplaceAll(got, []byte(separator), []byte("/"))
+	}
 	if *update {
 		if err := os.WriteFile(path, got, 0o644); err != nil {
 			t.Fatal(err)

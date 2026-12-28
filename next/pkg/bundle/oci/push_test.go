@@ -7,9 +7,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sntns/nemo/next/pkg/bundle"
 	"github.com/sntns/nemo/next/pkg/errdefs"
@@ -208,6 +210,9 @@ func TestPushRefusesALayoutWithALinkedBlob(t *testing.T) {
 // If nemo wrote in index.json, a kill would leave a part of it, without its tags.
 // Here, the file that was opened before the push does not change.
 func TestPushReplacesTheIndexFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not replace a file that is open")
+	}
 	bench := newTestBench(t)
 	bench.pushBundle("1.4.0", bench.layoutAddress("api"))
 	indexPath := filepath.Join(bench.layoutPath("api"), "index.json")
@@ -237,6 +242,19 @@ func TestPushReplacesTheIndexFile(t *testing.T) {
 	if !slices.Equal(tags, []string{"1.4.0", "1.5.0"}) {
 		t.Errorf("expected the tags 1.4.0 and 1.5.0, got %v", tags)
 	}
+}
+
+// Windows refuses to replace a file that another program reads.
+func TestPushWhileAnotherReadsTheIndexFile(t *testing.T) {
+	bench := newTestBench(t)
+	bench.pushBundle("1.4.0", bench.layoutAddress("api"))
+	reader, err := os.Open(filepath.Join(bench.layoutPath("api"), "index.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(200*time.Millisecond, func() { reader.Close() })
+
+	bench.pushBundle("1.5.0", bench.layoutAddress("api"))
 }
 
 // The version of a bundle is what its author wrote.

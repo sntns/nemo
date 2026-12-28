@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -174,7 +175,7 @@ func TestUpOrchestratorSettingsSources(t *testing.T) {
 		{
 			name:               "relative path",
 			source:             "{path: ./kube.yaml}",
-			expectedSettings:   `{"kubeconfig":{"path":"` + kubeconfigFile + `"}}`,
+			expectedSettings:   `{"kubeconfig":{"path":` + strconv.Quote(kubeconfigFile) + `}}`,
 			expectedKubeconfig: "from the file",
 		},
 		{

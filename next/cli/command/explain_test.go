@@ -2,6 +2,7 @@ package command
 
 import (
 	"errors"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -156,7 +157,7 @@ func TestAddUnlockHintOfFileWithSpaces(t *testing.T) {
 		Info:            records.LockInfo{ID: "7", Operation: "up", Who: "ana"},
 		OutlivesProcess: true,
 	}
-	expected := "nemo stack unlock -f '/srv/my stacks/shop.yaml' 7"
+	expected := "nemo stack unlock -f " + quoteForShell("/srv/my stacks/shop.yaml") + " 7"
 	if err := AddUnlockHint(lockErr, "/srv/my stacks/shop.yaml"); !strings.HasSuffix(err.Error(), expected) {
 		t.Errorf("expected %q, got %q", expected, err)
 	}
@@ -191,9 +192,9 @@ func TestAddUnlockHintWithRecords(t *testing.T) {
 		expectedLocation string
 	}{
 		{name: "plain", recordsLocation: "s3://state/team", expectedLocation: "s3://state/team"},
-		{name: "settings", recordsLocation: "s3://state/team?region=eu-west-3&profile=ops", expectedLocation: "'s3://state/team?region=eu-west-3&profile=ops'"},
+		{name: "settings", recordsLocation: "s3://state/team?region=eu-west-3&profile=ops", expectedLocation: quoteForShell("s3://state/team?region=eu-west-3&profile=ops")},
 		{name: "Windows", recordsLocation: `C:\nemo\records`, expectedLocation: `C:\nemo\records`},
-		{name: "quote", recordsLocation: "/srv/ana's records", expectedLocation: `'/srv/ana'\''s records'`},
+		{name: "quote", recordsLocation: "/srv/ana's records", expectedLocation: quoteForShell("/srv/ana's records")},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -201,6 +202,31 @@ func TestAddUnlockHintWithRecords(t *testing.T) {
 			expected := "nemo stack unlock shop 7 --records " + tc.expectedLocation
 			if !strings.HasSuffix(err.Error(), expected) {
 				t.Errorf("expected %q, got %q", expected, err)
+			}
+		})
+	}
+}
+
+func TestQuoteForShell(t *testing.T) {
+	tests := map[string]string{
+		"s3://state/nemo?a=b&c=d":     "'s3://state/nemo?a=b&c=d'",
+		"/srv/ana's records":          `'/srv/ana'\''s records'`,
+		"shop.yaml":                   "shop.yaml",
+		`C:\Users\RUNNER~1\shop.yaml`: `C:\Users\RUNNER~1\shop.yaml`,
+		"~ana/shop.yaml":              "'~ana/shop.yaml'",
+		"my shop.yaml":                "'my shop.yaml'",
+		"s3://state/nemo?region=x":    "'s3://state/nemo?region=x'",
+	}
+	for argument, expected := range tests {
+		t.Run(argument, func(t *testing.T) {
+			if runtime.GOOS == "windows" {
+				expected = argument
+				if strings.ContainsAny(argument, " ?") || strings.HasPrefix(argument, "~") {
+					expected = `"` + argument + `"`
+				}
+			}
+			if quoted := quoteForShell(argument); quoted != expected {
+				t.Errorf("expected %s, got %s", expected, quoted)
 			}
 		})
 	}

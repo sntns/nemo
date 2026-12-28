@@ -81,7 +81,7 @@ func Decode(data []byte, baseDirectory string) (*Manifest, error) {
 			overrideErrors = append(overrideErrors, fmt.Errorf("installations[%d].override: expected a compose document as a string, or {file: PATH}", index))
 			continue
 		}
-		if !filepath.IsAbs(overrideFile) {
+		if !IsAbsolutePath(overrideFile) {
 			overrideFile = filepath.Join(baseDirectory, overrideFile)
 		}
 		override, err := os.ReadFile(overrideFile)

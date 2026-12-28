@@ -14,8 +14,12 @@ func TestReadFileWithDigest(t *testing.T) {
 	nemoEngine := newShopEngine()
 	manifestYAML := strings.Replace(shopYAML, "docker://registry.example.com/shop/{{ .Component }}:{{ .Version }}", "/kit/{{ .Component }}/bundle.json", 1)
 	openTestEditor(t, nemoEngine, decodeManifest(t, manifestYAML), ModeEdit)
-	if !slices.Contains(nemoEngine.readAddresses, "/kit/database/bundle.json") {
-		t.Errorf("expected /kit/database/bundle.json read, got %v", nemoEngine.readAddresses)
+	expectedAddress, err := filepath.Abs("/kit/database/bundle.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(nemoEngine.readAddresses, expectedAddress) {
+		t.Errorf("expected %s read, got %v", expectedAddress, nemoEngine.readAddresses)
 	}
 }
 
@@ -47,7 +51,7 @@ func TestAnswerWhileReading(t *testing.T) {
 		session.openLine(questionBundleSource, "")
 		session.press("enter")
 		session.model.Update(enter)
-		session.expectText("Reading the bundles of /media/kit")
+		session.expectText("Reading the bundles of ", filepath.FromSlash("/media/kit"))
 		session.model.Update(enter)
 		session.expectText("! nemo is still reading the folder")
 	})

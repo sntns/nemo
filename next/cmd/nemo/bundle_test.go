@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/google/go-containerregistry/pkg/registry"
@@ -298,7 +299,7 @@ func TestBundleBuildAndCopyErrors(t *testing.T) {
 		{
 			name:          "missing compose file",
 			args:          []string{"bundle", "build", "-f", "C"},
-			expectedError: "open C: no such file or directory",
+			expectedError: "open C: " + syscall.ENOENT.Error(),
 		},
 		{
 			name:          "image flag without source",

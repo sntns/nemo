@@ -106,14 +106,14 @@ func shortenText(text string) string {
 // manifest is saved, then read from another folder. A path that starts with a variable, such
 // as $HOME/token, stays as it is: the variable is replaced when the file is read.
 func makeTypedPathAbsolute(path string) string {
-	withoutHome, startsWithHome := strings.CutPrefix(path, "~/")
+	withoutHome, startsWithHome := strings.CutPrefix(filepath.ToSlash(path), "~/")
 	if startsWithHome {
 		userHome, err := os.UserHomeDir()
 		if err == nil {
 			return filepath.Join(userHome, withoutHome)
 		}
 	}
-	if filepath.IsAbs(os.ExpandEnv(path)) {
+	if manifest.IsAbsolutePath(os.ExpandEnv(path)) {
 		return path
 	}
 	return filepath.Join(getWorkingDirectory(), path)

@@ -2,7 +2,9 @@ package manifest_test
 
 import (
 	"errors"
+	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -79,7 +81,7 @@ func TestDecodeInvalid(t *testing.T) {
 		{
 			name:     "override file that does not exist",
 			text:     "schemaVersion: 1\nname: shop\ninstallations: [{name: api, override: {file: api.yaml}}]",
-			expected: "/srv/api.yaml",
+			expected: filepath.FromSlash("/srv/api.yaml"),
 		},
 	}
 	for _, tc := range tests {
@@ -258,7 +260,7 @@ installations:
 	if !reflect.DeepEqual(stackManifest.Credentials, expectedCredentials) {
 		t.Errorf("expected credentials %+v, got %+v", expectedCredentials, stackManifest.Credentials)
 	}
-	const expectedSettings = `{"kubeconfig":{"path":"/stacks/shop/kube/config"},"namespace":"nemo"}`
+	expectedSettings := `{"kubeconfig":{"path":` + strconv.Quote(filepath.FromSlash("/stacks/shop/kube/config")) + `},"namespace":"nemo"}`
 	settings := string(stackManifest.Installer.Settings["kubernetes"])
 	if settings != expectedSettings {
 		t.Errorf("expected settings %s, got %s", expectedSettings, settings)

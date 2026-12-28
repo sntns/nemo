@@ -66,7 +66,7 @@ func (o *InputOptions) ParseCredentials() ([]manifest.Credential, error) {
 			return nil, errdefs.Errorf(errdefs.ErrInvalid, "invalid --credential %[1]s: expected %[1]s=env:VARIABLE, %[1]s=path:FILE or %[1]s=command:COMMAND", name)
 		}
 		// The manifest may be saved, then read from another folder.
-		if strings.EqualFold(sourceKey, host.SourcePath) && !filepath.IsAbs(os.ExpandEnv(sourceValue)) {
+		if strings.EqualFold(sourceKey, host.SourcePath) && !manifest.IsAbsolutePath(os.ExpandEnv(sourceValue)) {
 			absolutePath, err := filepath.Abs(sourceValue)
 			if err != nil {
 				return nil, err

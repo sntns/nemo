@@ -1,6 +1,7 @@
 package manifest
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -48,8 +49,12 @@ func ParseAddress(text string) (Address, error) {
 		}, nil
 	}
 
-	if filepath.IsAbs(text) {
-		return Address{Path: filepath.Clean(text)}, nil
+	if IsAbsolutePath(text) {
+		absolutePath, err := filepath.Abs(text)
+		if err != nil {
+			return Address{}, err
+		}
+		return Address{Path: absolutePath}, nil
 	}
 
 	namedReference, err := reference.ParseNormalizedNamed(strings.TrimPrefix(text, "docker://"))
@@ -92,8 +97,14 @@ func MakeAddressAbsolute(address, baseDirectory string) string {
 	return makePathAbsolute(address, baseDirectory)
 }
 
+// IsAbsolutePath reports whether a path that a person writes is the same from every folder.
+// On Windows, /srv/shop is on the current drive.
+func IsAbsolutePath(path string) bool {
+	return filepath.IsAbs(path) || (path != "" && os.IsPathSeparator(path[0]))
+}
+
 func makePathAbsolute(path, baseDirectory string) string {
-	if !filepath.IsAbs(path) {
+	if !IsAbsolutePath(path) {
 		path = filepath.Join(baseDirectory, path)
 	}
 	absolutePath, err := filepath.Abs(path)

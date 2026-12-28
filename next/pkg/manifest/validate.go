@@ -115,7 +115,7 @@ func (m *Manifest) validateRecords() errdefs.Diagnostics {
 	if isURL && scheme == "" {
 		return errdefs.NewInvalidFieldError("records", "%q is not a folder or a URL", m.Records)
 	}
-	if isURL || filepath.IsAbs(m.Records) {
+	if isURL || IsAbsolutePath(m.Records) {
 		return nil
 	}
 	firstFolder, _, _ := strings.Cut(filepath.ToSlash(m.Records), "/")

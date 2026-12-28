@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -124,7 +125,7 @@ func TestInvalidArguments(t *testing.T) {
 		},
 		{
 			args:          []string{"logs", "-f", "api"},
-			expectedError: "open api: no such file or directory\n  -f gives the manifest of the stack. To follow the logs, use --follow",
+			expectedError: "open api: " + syscall.ENOENT.Error() + "\n  -f gives the manifest of the stack. To follow the logs, use --follow",
 		},
 		{
 			args:          []string{"installation", "install", "addon", "--bundle", env.addonAddress(), "--stack", "blog"},
@@ -176,7 +177,7 @@ func TestFlagPathsRelativeToWorkingDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertContains(t, env.mustRun("stack", "inspect", "tools").stdout, "remote: oci:"+currentDir+"/build/")
+	assertContains(t, env.mustRun("stack", "inspect", "tools").stdout, "remote: oci:"+filepath.Join(currentDir, "build")+string(filepath.Separator))
 
 	// The paths were stored as absolute ones: another folder works too.
 	t.Chdir(t.TempDir())

@@ -30,14 +30,14 @@ func TestStackSet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertContains(t, env.mustRun("stack", "inspect", "shop").stdout, "oci:"+workingDirectory+"/build/")
+	assertContains(t, env.mustRun("stack", "inspect", "shop").stdout, "oci:"+filepath.Join(workingDirectory, "build", "{{"))
 	env.mustRun("stack", "set", "shop", "--remote", "./build/{{.Component}}/bundle.json")
-	assertContains(t, env.mustRun("stack", "inspect", "shop").stdout, "remote: "+workingDirectory+"/build/")
+	assertContains(t, env.mustRun("stack", "inspect", "shop").stdout, "remote: "+filepath.Join(workingDirectory, "build", "{{"))
 	env.mustRun("stack", "import", env.writeFile("shop.yaml", shopYAML), "--remote", "other/{{.Component}}/bundle.json")
-	assertContains(t, env.mustRun("stack", "inspect", "shop").stdout, "remote: "+workingDirectory+"/other/")
+	assertContains(t, env.mustRun("stack", "inspect", "shop").stdout, "remote: "+filepath.Join(workingDirectory, "other", "{{"))
 
 	env.mustFail("remote", "stack", "set", "shop", "--remote", "docker://mirror.example.com/{{.Nothing}}")
-	assertContains(t, env.mustRun("stack", "inspect", "shop").stdout, "remote: "+workingDirectory+"/other/")
+	assertContains(t, env.mustRun("stack", "inspect", "shop").stdout, "remote: "+filepath.Join(workingDirectory, "other", "{{"))
 	env.mustFail("stack cache not found", "stack", "set", "cache", "--param", "a=b")
 }
 

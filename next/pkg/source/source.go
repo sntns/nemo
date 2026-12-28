@@ -21,7 +21,7 @@ var (
 // HostStore reads an environment variable (env), a file (path), the output of a
 // command (command), or a value written in the manifest (value). It is the host
 // store of cnab-go, with a better error when a variable is not set: that of
-// cnab-go does not name the variable.
+// cnab-go does not name the variable, and it reads /token for the path $HOME/token.
 type HostStore struct{ host.SecretStore }
 
 // Resolve reads a value.
@@ -29,6 +29,18 @@ func (h *HostStore) Resolve(key, value string) (string, error) {
 	if strings.EqualFold(key, host.SourceEnv) {
 		if _, ok := os.LookupEnv(value); !ok {
 			return "", errdefs.Errorf(errdefs.ErrNotFound, "environment variable %s is not set", value)
+		}
+	}
+	if strings.EqualFold(key, host.SourcePath) {
+		missingVariable := ""
+		os.Expand(value, func(name string) string {
+			if _, ok := os.LookupEnv(name); !ok {
+				missingVariable = name
+			}
+			return ""
+		})
+		if missingVariable != "" {
+			return "", errdefs.Errorf(errdefs.ErrNotFound, "environment variable %s is not set, and the path of a file contains it", missingVariable)
 		}
 	}
 	return h.SecretStore.Resolve(key, value)

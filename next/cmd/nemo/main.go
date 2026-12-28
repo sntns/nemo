@@ -84,9 +84,9 @@ default ~/.nemo). A manifest may give another location for the records, such as 
 
 func printCommandError(stderr io.Writer, err error) {
 	// Print nothing if the reader of stdout has left. A broken network
-	// connection is also an EPIPE, but it is not an os.PathError.
+	// connection gives the same error, but it is not an os.PathError.
 	var pathError *os.PathError
-	if errors.As(err, &pathError) && errors.Is(pathError, syscall.EPIPE) {
+	if errors.As(err, &pathError) && isClosedPipe(pathError) {
 		return
 	}
 	_, _ = fmt.Fprintln(formatter.NewWriter(stderr, os.Environ()), formatter.Red.Render("error:"), err)

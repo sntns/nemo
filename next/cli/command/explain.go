@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"runtime"
 	"strings"
 
 	"github.com/sntns/nemo/next/pkg/engine"
@@ -137,9 +138,14 @@ func formatRemedy(remedy errdefs.Remedy) string {
 }
 
 // quoteForShell quotes an argument of a command to copy, if a shell would read it otherwise.
+// A Windows path may have a tilde in the middle, such as C:\Users\RUNNER~1.
 func quoteForShell(argument string) string {
-	if !strings.ContainsAny(argument, " \t\n?&*;|<>()$`\"'#~=[]{}!") {
+	if !strings.HasPrefix(argument, "~") && !strings.ContainsAny(argument, " \t\n?&*;|<>()$`\"'#=[]{}!") {
 		return argument
+	}
+	if runtime.GOOS == "windows" {
+		// cmd.exe does not know the single quote, and no path has a double quote.
+		return `"` + argument + `"`
 	}
 	return "'" + strings.ReplaceAll(argument, "'", `'\''`) + "'"
 }

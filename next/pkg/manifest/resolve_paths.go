@@ -82,7 +82,7 @@ func resolveSourcePath(source Source, baseDirectory string) Source {
 	}
 	// A path such as $HOME/token is absolute too. It does not change, because
 	// the variable is replaced when the source is read.
-	if filepath.IsAbs(os.ExpandEnv(source.Value)) {
+	if IsAbsolutePath(os.ExpandEnv(source.Value)) {
 		return source
 	}
 	return Source{

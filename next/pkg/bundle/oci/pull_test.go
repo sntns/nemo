@@ -407,7 +407,7 @@ func TestPullErrors(t *testing.T) {
 		"no layout": {
 			address:       bench.layoutAddress("nowhere"),
 			expectedKind:  errdefs.ErrNotFound,
-			expectedError: "no such file or directory",
+			expectedError: "open " + bench.layoutPath("nowhere"),
 		},
 		"no bundle.json": {
 			address:       filepath.Join(bench.folder, "bundle.json"),

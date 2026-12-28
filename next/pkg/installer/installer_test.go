@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"maps"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -386,6 +387,9 @@ func TestRunOperationErrors(t *testing.T) {
 // The compose documents take the parameters, and the credentials reach a secret
 // alone.
 func TestProject(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("gill reads the paths of a compose file as Linux does")
+	}
 	container := &testContainer{
 		compose: `{
 			"services": {
