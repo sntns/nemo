@@ -216,13 +216,14 @@ func TestQuoteForShell(t *testing.T) {
 		"~ana/shop.yaml":              "'~ana/shop.yaml'",
 		"my shop.yaml":                "'my shop.yaml'",
 		"s3://state/nemo?region=x":    "'s3://state/nemo?region=x'",
+		`my "new" shop.yaml`:          `'my "new" shop.yaml'`,
 	}
 	for argument, expected := range tests {
 		t.Run(argument, func(t *testing.T) {
 			if runtime.GOOS == "windows" {
 				expected = argument
 				if strings.ContainsAny(argument, " ?") || strings.HasPrefix(argument, "~") {
-					expected = `"` + argument + `"`
+					expected = `"` + strings.ReplaceAll(argument, `"`, `""`) + `"`
 				}
 			}
 			if quoted := quoteForShell(argument); quoted != expected {

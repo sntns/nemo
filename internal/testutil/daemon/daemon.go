@@ -15,7 +15,6 @@ import (
 	"io"
 	"net/netip"
 	"os"
-	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -213,31 +212,32 @@ func (daemon *Daemon) connect(ctx context.Context) error {
 
 // copyCertificates writes the certificate of a client in certificatesPath.
 func (daemon *Daemon) copyCertificates(ctx context.Context) error {
-	copied, err := daemon.localClient.CopyFromContainer(ctx, daemon.containerID, client.CopyFromContainerOptions{SourcePath: certificatesFolder})
-	if err != nil {
-		return err
-	}
-	defer func() { _ = copied.Content.Close() }()
-	archive := tar.NewReader(copied.Content)
-	for {
-		header, err := archive.Next()
-		if errors.Is(err, io.EOF) {
-			return nil
-		}
+	for _, fileName := range []string{"ca.pem", "cert.pem", "key.pem"} {
+		copied, err := daemon.localClient.CopyFromContainer(ctx, daemon.containerID, client.CopyFromContainerOptions{
+			SourcePath: certificatesFolder + "/" + fileName,
+		})
 		if err != nil {
 			return err
 		}
-		if header.Typeflag != tar.TypeReg {
-			continue
-		}
-		content, err := io.ReadAll(archive)
+		content, err := readFirstFile(copied.Content)
 		if err != nil {
-			return err
+			return fmt.Errorf("%s: %w", fileName, err)
 		}
-		if err := os.WriteFile(filepath.Join(daemon.certificatesPath, path.Base(header.Name)), content, 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(daemon.certificatesPath, fileName), content, 0o600); err != nil {
 			return err
 		}
 	}
+	return nil
+}
+
+// readFirstFile returns the content of the first file of a tar archive, and closes it.
+func readFirstFile(archive io.ReadCloser) ([]byte, error) {
+	defer func() { _ = archive.Close() }()
+	reader := tar.NewReader(archive)
+	if _, err := reader.Next(); err != nil {
+		return nil, err
+	}
+	return io.ReadAll(reader)
 }
 
 // readLogs returns what the Docker printed, for the error of a Docker that does not start.
