@@ -4,7 +4,10 @@
 package source
 
 import (
+	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 
 	"github.com/cnabio/cnab-go/secrets"
@@ -22,6 +25,7 @@ var (
 // command (command), or a value written in the manifest (value). It is the host
 // store of cnab-go, with a better error when a variable is not set: that of
 // cnab-go does not name the variable, and it reads /token for the path $HOME/token.
+// The value of a command is also only what it prints on stdout: cnab-go adds stderr.
 type HostStore struct{ host.SecretStore }
 
 // Resolve reads a value.
@@ -43,7 +47,24 @@ func (h *HostStore) Resolve(key, value string) (string, error) {
 			return "", errdefs.Errorf(errdefs.ErrNotFound, "environment variable %s is not set, and the path of a file contains it", missingVariable)
 		}
 	}
+	if strings.EqualFold(key, host.SourceCommand) {
+		return readCommandOutput(value)
+	}
 	return h.SecretStore.Resolve(key, value)
+}
+
+// readCommandOutput runs a command without a shell, with the arguments that cnab-go gives it.
+func readCommandOutput(commandLine string) (string, error) {
+	arguments := strings.Split(commandLine, " ")
+	stdout, err := exec.Command(arguments[0], arguments[1:]...).Output()
+	exitError := &exec.ExitError{}
+	if errors.As(err, &exitError) && len(exitError.Stderr) > 0 {
+		return "", fmt.Errorf("%w: %s", err, strings.TrimSpace(string(exitError.Stderr)))
+	}
+	if err != nil {
+		return "", err
+	}
+	return string(stdout), nil
 }
 
 // Func is a function used as a secrets.Store.
