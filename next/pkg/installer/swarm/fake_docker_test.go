@@ -35,6 +35,8 @@ type fakeDocker struct {
 	serviceWrites int
 	// networks are what a list of the networks returns.
 	networks []network.Summary
+	// inspectedNetwork is what a look at a network returns.
+	inspectedNetwork network.Inspect
 	// logs are what a task printed, or nothing if its machine keeps no logs.
 	logs io.ReadCloser
 }
@@ -114,6 +116,10 @@ func (f *fakeDocker) NetworkRemove(_ context.Context, networkID string, _ client
 
 func (f *fakeDocker) NetworkList(context.Context, client.NetworkListOptions) (client.NetworkListResult, error) {
 	return client.NetworkListResult{Items: f.networks}, nil
+}
+
+func (f *fakeDocker) NetworkInspect(context.Context, string, client.NetworkInspectOptions) (client.NetworkInspectResult, error) {
+	return client.NetworkInspectResult{Network: f.inspectedNetwork}, nil
 }
 
 func newExistingNetwork() network.Summary {
