@@ -54,7 +54,19 @@ func (d *Deployer) waitForService(ctx context.Context, serviceSpec *convert.Serv
 	waitGroup, waitCtx := errgroup.WithContext(ctx)
 	for _, serviceContainer := range serviceContainers {
 		waitGroup.Go(func() error {
-			if err := d.waitForContainer(waitCtx, serviceContainer, serviceSpec.Condition); err != nil {
+			// Docker restarts a container that exits: say why, instead of a service that
+			// only seems slow.
+			emitRestart := func(restart error) {
+				d.events.Emit(event.Event{
+					Kind:     event.Step,
+					Resource: resource,
+					Status:   event.Working,
+					Text:     fmt.Sprintf("%d/%d %s, %s", readyCount.Load(), containerCount, serviceSpec.Condition, restart),
+					Current:  readyCount.Load(),
+					Total:    containerCount,
+				})
+			}
+			if err := d.waitForContainer(waitCtx, serviceContainer, serviceSpec.Condition, emitRestart); err != nil {
 				return err
 			}
 			currentCount := readyCount.Add(1)
@@ -107,8 +119,9 @@ func (d *Deployer) waitForService(ctx context.Context, serviceSpec *convert.Serv
 // waitForContainer waits until a container reaches a condition. A container
 // without a health check must also run for monitorDuration without a restart.
 // Otherwise, one that Docker restarts again and again would seem to run each
-// time gill looks at it.
-func (d *Deployer) waitForContainer(ctx context.Context, serviceContainer serviceContainer, condition convert.Condition) error {
+// time gill looks at it. Each time that Docker restarts the container, it calls onRestart
+// with the reason.
+func (d *Deployer) waitForContainer(ctx context.Context, serviceContainer serviceContainer, condition convert.Condition, onRestart func(restart error)) error {
 	// monitoredStart is the start of the container, and readySince is when gill
 	// first saw it ready since then. Both change if Docker restarts the container.
 	monitoredStart := ""
@@ -125,7 +138,12 @@ func (d *Deployer) waitForContainer(ctx context.Context, serviceContainer servic
 		if err != nil {
 			return err
 		}
+		hasRestarted := inspectedContainer.State != nil && currentContainer.RestartCount > inspectedContainer.RestartCount
 		inspectedContainer = currentContainer
+		if hasRestarted {
+			restart := errors.New("after " + formatRestartCount(inspectedContainer.RestartCount))
+			onRestart(d.explainContainerFailure(ctx, restart, inspectedContainer))
+		}
 		state := inspectedContainer.State
 		isReached, err := isConditionReached(state, condition)
 		if err != nil {
@@ -174,9 +192,16 @@ func (d *Deployer) explainWaitEnd(ctx context.Context, condition convert.Conditi
 	}
 	err := fmt.Errorf("not %s: %w", condition, context.Cause(ctx))
 	if inspectedContainer.RestartCount > 0 {
-		err = fmt.Errorf("%w, after %d restarts", err, inspectedContainer.RestartCount)
+		err = fmt.Errorf("%w, after %s", err, formatRestartCount(inspectedContainer.RestartCount))
 	}
 	return d.explainContainerFailure(ctx, err, inspectedContainer)
+}
+
+func formatRestartCount(restartCount int) string {
+	if restartCount == 1 {
+		return "1 restart"
+	}
+	return fmt.Sprintf("%d restarts", restartCount)
 }
 
 // isConditionReached reports whether a container has reached a condition. It

@@ -88,7 +88,7 @@ func (e *Engine) Down(ctx context.Context, stack Stack, options DownOptions) (_ 
 	if err != nil {
 		return nil, err
 	}
-	session.emitPlan(downPlan)
+	session.emitPlan(downPlan, load.ManifestBundles{}, installedBundles)
 	if stackRecords.Serial == 0 && len(downPlan.Nodes) == 0 {
 		// The stack has no records and nothing to uninstall: do not create records.
 		return sanitizeValue(&Result{

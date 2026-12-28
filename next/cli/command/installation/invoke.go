@@ -82,7 +82,7 @@ func runInvoke(ctx context.Context, nemoCli *command.NemoCli, opts invokeOptions
 
 	printer := &invocationPrinter{
 		out:          nemoCli.Out(),
-		progress:     opts.output.NewProgressPrinter(nemoCli),
+		progress:     opts.output.NewLinePrinter(nemoCli),
 		jsonResult:   opts.output.Format == command.FormatJSON,
 		jsonProgress: opts.output.Progress == command.FormatJSON,
 	}

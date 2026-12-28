@@ -11,6 +11,7 @@ import (
 
 	"github.com/sntns/nemo/next/cli/command"
 	"github.com/sntns/nemo/next/cli/command/completion"
+	"github.com/sntns/nemo/next/cli/command/formatter"
 	"github.com/sntns/nemo/next/pkg/engine"
 	"github.com/sntns/nemo/next/pkg/errdefs"
 	"github.com/sntns/nemo/next/pkg/records"
@@ -31,7 +32,7 @@ func newOutputsCommand(nemoCli *command.NemoCli) *cobra.Command {
 		Use:   "outputs INSTALLATION [OUTPUT]",
 		Short: "List the outputs of an installation, or print the value of one",
 		Long: `List the outputs that the bundle of an installation gave, or print the value of OUTPUT. The value is
-printed as the bundle wrote it, with nothing after it, even if it is sensitive: it can go to a file
+printed as the bundle wrote it, with nothing after it except on a terminal, even if it is sensitive: it can go to a file
 or to a variable. nemo reads the outputs in the records, and does not connect to the target.
 
 In the list, the sensitive outputs are hidden, except with --format json.`,
@@ -109,5 +110,11 @@ func runOutputs(ctx context.Context, nemoCli *command.NemoCli, opts outputsOptio
 		return opts.output.PrintJSONResult(nemoCli, newJSONOutput(output))
 	}
 	_, err = io.WriteString(nemoCli.Out(), string(*output.Value))
+	if err != nil {
+		return err
+	}
+	if formatter.IsTerminal(nemoCli.Out()) {
+		_, err = io.WriteString(nemoCli.Out(), "\n") // the prompt of the shell comes next
+	}
 	return err
 }

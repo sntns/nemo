@@ -103,6 +103,7 @@ func TestOutputFlags(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "json", args: []string{"--format", "json", "--progress", "json"}},
+		{name: "plain", args: []string{"--progress", "plain"}},
 		{name: "unknown format", args: []string{"--format", "yaml"}, wantErr: true},
 		{name: "unknown progress", args: []string{"--format", "json", "--progress", "tty"}, wantErr: true},
 	}

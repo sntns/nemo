@@ -96,9 +96,9 @@ func (p *TextPrinter) Emit(e event.Event) {
 		if action != "" && e.Text != "" {
 			action += ", "
 		}
-		p.printLine(e.Time, "plan: "+formatSubject(p.withImageNames(e))+action+e.Text)
+		p.printLine(e.Time, "plan: "+formatSubject(withImageNames(p.imageNames, e))+action+e.Text)
 	case event.Warning:
-		e = p.withImageNames(e)
+		e = withImageNames(p.imageNames, e)
 		resource := formatResource(e)
 		if resource != "" {
 			resource += ": "
@@ -133,7 +133,7 @@ func (p *TextPrinter) printRunningStep(e event.Event) {
 		p.resetHeartbeat()
 		return
 	}
-	e = p.withImageNames(e)
+	e = withImageNames(p.imageNames, e)
 	p.printLine(e.Time, formatSubject(e)+formatRunningStep(e, 0))
 }
 
@@ -142,7 +142,7 @@ func (p *TextPrinter) printEndedResource(e event.Event) {
 	if e.Status != event.Failed && e.Text == "" && duration < slowStepDuration {
 		return
 	}
-	e = p.withImageNames(e)
+	e = withImageNames(p.imageNames, e)
 	p.printLine(e.Time, formatSubject(e)+formatEndedStep(e, started, duration))
 }
 
@@ -155,7 +155,7 @@ func (p *TextPrinter) printEndedNode(e event.Event) {
 	}
 	p.endedNodes[e.Status]++
 
-	namedEvent := p.withImageNames(e)
+	namedEvent := withImageNames(p.imageNames, e)
 	p.printLine(e.Time, formatSubject(namedEvent)+formatEndedStep(namedEvent, started, duration))
 	if e.Status == event.Failed {
 		for _, logLine := range p.logs.ListLines(e) {
@@ -233,7 +233,7 @@ func (p *TextPrinter) printRunningSteps() {
 		}
 
 		step := p.runningSteps[key]
-		e := p.withImageNames(step.lastEvent)
+		e := withImageNames(p.imageNames, step.lastEvent)
 		duration := time.Since(step.startedAt).Round(time.Second)
 		line := formatSubject(e) + "still " + formatRunningStep(e, duration)
 		logLines := p.logs.ListLines(step.lastEvent)
@@ -247,12 +247,12 @@ func (p *TextPrinter) printRunningSteps() {
 
 // withImageNames returns the event with the names of its images in place of
 // their digests.
-func (p *TextPrinter) withImageNames(e event.Event) event.Event {
+func withImageNames(imageNames plan.ImageNameFormatter, e event.Event) event.Event {
 	if image, ok := parseImageID(e.NodeID); ok {
-		e.NodeID = plan.NodeID(plan.KindImage, p.imageNames.FormatImage(image))
+		e.NodeID = plan.NodeID(plan.KindImage, imageNames.FormatImage(image))
 	}
 	if image, ok := parseImageID(e.Resource); ok {
-		e.Resource = plan.NodeID(plan.KindImage, p.imageNames.FormatImage(image))
+		e.Resource = plan.NodeID(plan.KindImage, imageNames.FormatImage(image))
 	}
 	return e
 }

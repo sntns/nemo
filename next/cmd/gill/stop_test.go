@@ -50,7 +50,7 @@ services:
 	web.parameters["COLOR"] = "blue"
 	web.mustRun("install")
 	web.parameters["COLOR"] = "teapot"
-	web.runUntilEvent("upgrade", "service:web working 0/1 running")
+	web.runUntilEvent("upgrade", "/1 running") // 0/1 or 1/1: the update has begun
 
 	web.checkFailure("upgrade", "Swarm rolled back the update")
 }

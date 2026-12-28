@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/sntns/nemo/next/cli/command"
+	"github.com/sntns/nemo/next/cli/command/formatter"
 	"github.com/sntns/nemo/next/pkg/engine"
 	"github.com/sntns/nemo/next/pkg/records"
 	"github.com/sntns/nemo/next/pkg/status"
@@ -53,10 +54,10 @@ func formatInstallations(report *engine.StatusReport, opts statusOptions) string
 		rows = append(rows, []string{
 			installation.Name,
 			cmp.Or(installation.Bundle.Version, installation.LastRun.Version),
-			installation.LastRun.Action + " " + string(installation.LastRun.Status),
+			installation.LastRun.Action + " " + command.FormatRunStatus(installation.LastRun.Status),
 			runTime,
 			formatReadyServices(installation.ReadyServices, installation.ServiceCount),
-			cmp.Or(string(installation.State), command.EmptyCell),
+			command.FormatState(installation.State),
 		})
 	}
 
@@ -87,7 +88,7 @@ func formatInstallations(report *engine.StatusReport, opts statusOptions) string
 			"not in the records",
 			command.EmptyCell,
 			formatReadyServices(readyServices[installationName], serviceCounts[installationName]),
-			string(state),
+			command.FormatState(state),
 		})
 	}
 	if len(rows) == 1 {
@@ -104,10 +105,14 @@ func formatServices(report *engine.StatusReport, opts statusOptions) string {
 		if service.IsReady() && !opts.all {
 			continue
 		}
+		serviceState := service.State
+		if !service.IsReady() {
+			serviceState = formatter.Yellow.Render(serviceState)
+		}
 		rows = append(rows, []string{
 			service.Name,
 			cmp.Or(service.Installation, command.EmptyCell),
-			service.State,
+			serviceState,
 			fmt.Sprintf("%d/%d", service.Running, service.Desired),
 		})
 	}

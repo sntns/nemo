@@ -3,34 +3,45 @@ package command
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
+	"os"
 	"strings"
-	"text/tabwriter"
 	"time"
 
 	"github.com/spf13/pflag"
 
+	"github.com/sntns/nemo/next/cli/command/formatter"
 	"github.com/sntns/nemo/next/cli/command/progress"
 	"github.com/sntns/nemo/next/pkg/engine"
 	"github.com/sntns/nemo/next/pkg/errdefs"
 	"github.com/sntns/nemo/next/pkg/event"
 )
 
-// FormatJSON is the value of --format and --progress for JSON.
-const FormatJSON = "json"
+const (
+	// FormatJSON is the value of --format and --progress for JSON.
+	FormatJSON = "json"
+	// ProgressPlain is the value of --progress for lines that do not change, as in a file.
+	ProgressPlain = "plain"
+)
 
 // OutputOptions are the flags on how a command prints its progress, on stderr,
 // and its result, on stdout.
 type OutputOptions struct {
 	Format   string
 	Progress string
+	// AllServices shows the services of all the installations at work in the live view.
+	AllServices bool
 }
 
 // AddFlags adds --format and --progress.
 func (o *OutputOptions) AddFlags(flags *pflag.FlagSet) {
 	o.AddFormatFlag(flags)
-	flags.Var(&formatValue{value: &o.Progress}, "progress", "print the progress as JSON on stderr, one event per line")
+	flags.Var(&progressValue{value: &o.Progress}, "progress", "how to print the progress on stderr: plain, for lines that do not change, or json, for one event per line (default: a live view on a terminal, and plain elsewhere)")
+}
+
+// AddAllServicesFlag adds --all, for a command that changes several installations at once.
+func (o *OutputOptions) AddAllServicesFlag(flags *pflag.FlagSet) {
+	flags.BoolVarP(&o.AllServices, "all", "a", false, "show the services of all the installations at work, not only of those in trouble")
 }
 
 // AddFormatFlag adds only --format, for a command that only reads.
@@ -60,13 +71,45 @@ func (f *formatValue) String() string {
 
 func (*formatValue) Type() string { return FormatJSON }
 
-// NewProgressPrinter returns the sink that prints events on stderr. --format json
-// does not silence it, because the log of a CI job must show the progress.
-func (o OutputOptions) NewProgressPrinter(nemoCli *NemoCli) event.Sink {
+// progressValue is the value of --progress.
+type progressValue struct {
+	value *string
+}
+
+func (p *progressValue) Set(value string) error {
+	if value != "" && value != FormatJSON && value != ProgressPlain {
+		return errors.New("must be plain or json")
+	}
+	*p.value = value
+	return nil
+}
+
+func (p *progressValue) String() string {
+	if p.value == nil {
+		return ""
+	}
+	return *p.value
+}
+
+func (*progressValue) Type() string { return "plain|json" }
+
+// NewLinePrinter returns the sink that prints events on stderr as lines, or as JSON. It is
+// for a command that also writes on stdout while it runs: a live view would erase that.
+func (o OutputOptions) NewLinePrinter(nemoCli *NemoCli) event.Sink {
 	if o.Progress == FormatJSON {
 		return progress.NewJSONPrinter(nemoCli.Err())
 	}
 	return progress.NewTextPrinter(nemoCli.Err())
+}
+
+// NewProgressPrinter returns the sink that prints events on stderr. --format json
+// does not silence it, because the log of a CI job must show the progress.
+func (o OutputOptions) NewProgressPrinter(nemoCli *NemoCli) event.Sink {
+	environment := os.Environ()
+	if o.Progress == "" && formatter.IsTerminal(nemoCli.Err()) && formatter.CanMoveCursor(environment) {
+		return progress.NewLivePrinter(nemoCli.Err(), formatter.NewWriter(nemoCli.Err(), environment), o.AllServices)
+	}
+	return o.NewLinePrinter(nemoCli)
 }
 
 // PrintWarning prints a warning of the command itself.
@@ -86,7 +129,8 @@ type writeError struct {
 
 func (e writeError) Unwrap() error { return e.error }
 
-// PrintResult prints text, or the result as JSON with --format json.
+// PrintResult prints text, or the result as JSON with --format json. The text keeps its
+// styles only on a terminal.
 func (o OutputOptions) PrintResult(nemoCli *NemoCli, result any, text string) error {
 	if o.Format == FormatJSON {
 		if err := writeJSON(nemoCli.Out(), result); err != nil {
@@ -94,7 +138,7 @@ func (o OutputOptions) PrintResult(nemoCli *NemoCli, result any, text string) er
 		}
 		return nil
 	}
-	if _, err := io.WriteString(nemoCli.Out(), text); err != nil {
+	if _, err := io.WriteString(formatter.NewWriter(nemoCli.Out(), os.Environ()), text); err != nil {
 		return writeError{err}
 	}
 	return nil
@@ -156,17 +200,5 @@ const EmptyCell = "—"
 
 // FormatTable aligns the columns of a table and returns it as text.
 func FormatTable(rows [][]string) string {
-	var aligned strings.Builder
-	writer := tabwriter.NewWriter(&aligned, 0, 0, 2, ' ', 0)
-	for _, row := range rows {
-		_, _ = fmt.Fprintln(writer, strings.Join(row, "\t"))
-	}
-	_ = writer.Flush()
-
-	var table strings.Builder
-	for line := range strings.Lines(aligned.String()) {
-		table.WriteString(strings.TrimRight(line, " \n"))
-		table.WriteString("\n")
-	}
-	return table.String()
+	return strings.Join(formatter.AlignColumns(rows), "\n") + "\n"
 }

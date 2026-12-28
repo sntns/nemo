@@ -54,7 +54,7 @@ func TestWaitForContainerTimeoutDuringInspect(t *testing.T) {
 		ctx, cancel := context.WithTimeoutCause(t.Context(), 12*time.Second, timedOut)
 		defer cancel()
 
-		err := deployer.waitForContainer(ctx, serviceContainer{id: newContainerID}, convert.Running)
+		err := deployer.waitForContainer(ctx, serviceContainer{id: newContainerID}, convert.Running, func(error) {})
 		if !errors.Is(err, timedOut) {
 			t.Fatalf("expected the timeout, got %v", err)
 		}

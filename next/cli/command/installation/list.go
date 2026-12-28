@@ -112,7 +112,7 @@ func formatLastRun(run records.Run) string {
 	if run.Action == "" {
 		return command.EmptyCell
 	}
-	return run.Action + " " + string(run.Status)
+	return run.Action + " " + command.FormatRunStatus(run.Status)
 }
 
 func formatRunTime(run records.Run) string {

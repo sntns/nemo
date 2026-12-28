@@ -107,7 +107,7 @@ func runList(ctx context.Context, nemoCli *command.NemoCli, output command.Outpu
 				lastOperation = "unreadable records: " + summary.Records.Error
 			} else {
 				installations = strconv.Itoa(summary.Records.Installations)
-				lastOperation = strings.TrimSpace(summary.Records.LastOperation.Name + " " + string(summary.Records.LastOperation.Status))
+				lastOperation = strings.TrimSpace(summary.Records.LastOperation.Name + " " + command.FormatRunStatus(summary.Records.LastOperation.Status))
 			}
 		}
 		rows = append(rows, []string{summary.Name, manifestSource, target, installations, lastOperation})

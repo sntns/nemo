@@ -103,7 +103,7 @@ func (e *Engine) Up(ctx context.Context, stack Stack, options UpOptions) (_ *Res
 	if err != nil {
 		return nil, err
 	}
-	session.emitPlan(upPlan)
+	session.emitPlan(upPlan, manifestBundles, installedBundles)
 
 	// Remove the containers or the jobs of the runs that are now recorded
 	installerRunner := session.newRunner()

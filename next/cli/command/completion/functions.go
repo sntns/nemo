@@ -142,7 +142,7 @@ func RegisterFlags(cmd *cobra.Command, nemoCli *command.NemoCli) {
 			return nemoEngine.ListDrivers(), cobra.ShellCompDirectiveNoFileComp
 		},
 		"format":   cobra.FixedCompletions([]string{command.FormatJSON}, cobra.ShellCompDirectiveNoFileComp),
-		"progress": cobra.FixedCompletions([]string{command.FormatJSON}, cobra.ShellCompDirectiveNoFileComp),
+		"progress": cobra.FixedCompletions([]string{command.FormatJSON, command.ProgressPlain}, cobra.ShellCompDirectiveNoFileComp),
 	}
 	for flagName, completionFunc := range completionFuncs {
 		if cmd.Flags().Lookup(flagName) != nil {
