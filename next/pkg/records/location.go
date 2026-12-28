@@ -41,6 +41,9 @@ func ParseLocation(rawLocation string) (Location, error) {
 	if parsedURL.User != nil {
 		return Location{}, errdefs.Errorf(errdefs.ErrInvalid, "records: credentials are not allowed in the location, give them in the environment")
 	}
+	if parsedURL.Scheme == "file" {
+		return Location{}, errdefs.Errorf(errdefs.ErrInvalid, "records: write the path of the folder, without file://")
+	}
 	return Location{Scheme: parsedURL.Scheme, URL: parsedURL}, nil
 }
 

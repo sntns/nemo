@@ -40,6 +40,13 @@ func TestParseLocationRelativeFolder(t *testing.T) {
 	}
 }
 
+func TestParseLocationFileURL(t *testing.T) {
+	_, err := records.ParseLocation("file:///var/nemo")
+	if !errors.Is(err, errdefs.ErrInvalid) || !strings.Contains(err.Error(), "write the path of the folder, without file://") {
+		t.Errorf("expected an ErrInvalid that asks for a path, got %v", err)
+	}
+}
+
 func TestLocationWithStackName(t *testing.T) {
 	tests := []struct {
 		name        string
