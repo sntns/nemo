@@ -396,6 +396,18 @@ func TestBuildRefusesAnInvalidFile(t *testing.T) {
 			file:           "x-nemo-bundle: {name: web, version: 0.1.0}\nservices: {web: {image: web}}\nsecrets: {key: {environment: NEMO_CREDENTIALS}}",
 			expectedErrors: []string{"secrets.key.environment: variable NEMO_CREDENTIALS: names that start with NEMO_ are reserved"},
 		},
+		"a variable that a secret also reads": {
+			file:           "x-nemo-bundle: {name: web, version: 0.1.0}\nservices: {web: {image: web}}\nx-more: ${DATABASE_PASSWORD}\nsecrets: {key: {environment: DATABASE_PASSWORD}}",
+			expectedErrors: []string{"variable DATABASE_PASSWORD: secret key reads it, so it is a credential, which only reaches the services as a file: read the file of the secret instead"},
+		},
+		"an output with a variable that a secret reads": {
+			file:           "x-nemo-bundle: {name: web, version: 0.1.0, outputs: {url: {value: 'db://${DATABASE_PASSWORD}'}}}\nservices: {web: {image: web}}\nsecrets: {key: {environment: DATABASE_PASSWORD}}",
+			expectedErrors: []string{"variable DATABASE_PASSWORD: secret key reads it"},
+		},
+		"an image with a variable": {
+			file:           "x-nemo-bundle: {name: web, version: 0.1.0}\nservices: {web: {image: 'web:${TAG:-latest}'}}",
+			expectedErrors: []string{"services.web.image: web:${TAG:-latest} has a variable, but a bundle has the digest of one image: write its name without a variable"},
+		},
 		"two variables of one parameter": {
 			file:           "x-nemo-bundle: {name: web, version: 0.1.0}\nservices: {web: {image: web}}\nx-more: ${LOG_LEVEL} ${log_level}",
 			expectedErrors: []string{"variable log_level: variable LOG_LEVEL already has the parameter name log-level"},
