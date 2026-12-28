@@ -17,13 +17,13 @@ func (e *Engine) ListStacksInLocation(ctx context.Context, recordsLocation strin
 	if err != nil {
 		return nil, err
 	}
-	recordsBackend, err := e.plugins.Records.Open(location)
+	openedStore, err := e.plugins.Records.Open(location)
 	if err != nil {
 		return nil, err
 	}
-	stackLister, ok := recordsBackend.(records.StackLister)
+	stackLister, ok := openedStore.(records.StackLister)
 	if !ok {
-		return nil, errdefs.Errorf(errdefs.ErrUnsupported, "%s: listing the stacks is not supported for %s records", recordsBackend.Describe(), location.Scheme)
+		return nil, errdefs.Errorf(errdefs.ErrUnsupported, "%s: listing the stacks is not supported for %s records", openedStore.Describe(), location.Scheme)
 	}
 	return stackLister.ListStacks(ctx)
 }

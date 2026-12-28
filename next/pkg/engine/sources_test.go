@@ -92,8 +92,8 @@ func TestUpParameterSources(t *testing.T) {
 				return driver.Exit{}
 			})
 			shop := Stack{
-				Manifest:       decodeManifest(t, newManifestWithLogLevel(tc.source)),
-				RecordsBackend: memory.New(nil),
+				Manifest: decodeManifest(t, newManifestWithLogLevel(tc.source)),
+				Records:  memory.New(nil),
 			}
 
 			_, err := world.engine.Up(t.Context(), shop, UpOptions{})
@@ -136,8 +136,8 @@ func TestUpDriverSourceThatEngineRefuses(t *testing.T) {
 		},
 	}
 	shop := Stack{
-		Manifest:       decodeManifest(t, shopManifest),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, shopManifest),
+		Records:  memory.New(nil),
 	}
 
 	_, err := world.engine.Up(t.Context(), shop, UpOptions{})
@@ -230,8 +230,8 @@ func TestUpOrchestratorSettingsSources(t *testing.T) {
 					return world.target.Open(config)
 				}
 				shop := Stack{
-					Manifest:       shopManifest,
-					RecordsBackend: memory.New(nil),
+					Manifest: shopManifest,
+					Records:  memory.New(nil),
 				}
 
 				_, err := world.engine.Up(t.Context(), shop, UpOptions{})

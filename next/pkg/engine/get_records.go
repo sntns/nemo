@@ -11,11 +11,11 @@ import (
 // values of the parameters and of the outputs.
 func (e *Engine) GetRecords(ctx context.Context, stack Stack) (_ *records.StackRecords, _ RecordsInfo, err error) {
 	defer sanitizeError(&err)
-	recordsBackend, recordsInfo, err := e.openRecords(stack)
+	openedStore, recordsInfo, err := e.openRecords(stack)
 	if err != nil {
 		return nil, RecordsInfo{}, err
 	}
-	stackRecords, err := e.newRecordsStore(recordsBackend, stack.name(), nil).Load(ctx)
+	stackRecords, err := e.newRecordsStore(openedStore, stack.name(), nil).Load(ctx)
 	if err != nil {
 		return nil, recordsInfo, err
 	}

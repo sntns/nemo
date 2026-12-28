@@ -41,10 +41,10 @@ func TestServicesOfUnrecordedStack(t *testing.T) {
 					State:        "running",
 				}, "")
 			}
-			backend := memory.New(nil)
+			recordsStore := memory.New(nil)
 			stack := Stack{
-				Manifest:       decodeManifest(t, shopManifest),
-				RecordsBackend: backend,
+				Manifest: decodeManifest(t, shopManifest),
+				Records:  recordsStore,
 			}
 
 			// Then a down is refused: it knows no bundle that uninstalls them
@@ -53,8 +53,8 @@ func TestServicesOfUnrecordedStack(t *testing.T) {
 				t.Errorf("expected error %v, got %v", errdefs.ErrPrecondition, err)
 			}
 			checkErrorContains(t, err, "services of api, database are running on swarm k2x9")
-			if backend.Document() != nil {
-				t.Errorf("expected no records written, got %s", backend.Document())
+			if recordsStore.Document() != nil {
+				t.Errorf("expected no records written, got %s", recordsStore.Document())
 			}
 
 			// And the status shows them

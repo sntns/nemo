@@ -191,7 +191,7 @@ func TestPlanUpLocalImages(t *testing.T) {
 
 // Up, build again, down: the former build is in the records alone.
 func TestUpAndDownWithRebuiltBundles(t *testing.T) {
-	for name, backend := range map[string]records.Backend{
+	for name, recordsStore := range map[string]records.Store{
 		"records in the home": nil,
 		"records elsewhere":   memory.New(nil),
 	} {
@@ -212,7 +212,7 @@ func TestUpAndDownWithRebuiltBundles(t *testing.T) {
 						Bundle: manifest.BundleRef{Version: "1.0.0"},
 					})
 				}
-				return Stack{Manifest: stackManifest, RecordsBackend: backend}
+				return Stack{Manifest: stackManifest, Records: recordsStore}
 			}
 			// buildBundles removes the former build.
 			buildBundles := func() {

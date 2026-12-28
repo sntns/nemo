@@ -177,8 +177,8 @@ func playBundleAction(s *terminalSession, shopFile string) {
 }
 
 func playLockedUp(s *terminalSession, shopFile string) {
-	backend := file.New(filepath.Join(s.home, "shop", "records"))
-	lockID, err := backend.Lock(s.t.Context(), records.LockInfo{
+	recordsStore := file.New(filepath.Join(s.home, "shop", "records"))
+	lockID, err := recordsStore.Lock(s.t.Context(), records.LockInfo{
 		ID:        "01JHOLDER",
 		Operation: "up",
 		Who:       "ana@mac",
@@ -190,7 +190,7 @@ func playLockedUp(s *terminalSession, shopFile string) {
 	}
 	go func() {
 		time.Sleep(50 * time.Second)
-		_ = backend.Unlock(context.Background(), lockID)
+		_ = recordsStore.Unlock(context.Background(), lockID)
 	}()
 	s.runCommand(s.t.Context(), "up", "-f", shopFile)
 }

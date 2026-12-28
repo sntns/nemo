@@ -13,10 +13,10 @@ import (
 func TestApplyUpPlan(t *testing.T) {
 	// Given a stack whose database failed, and the plan that repairs it
 	world := newFakeWorld(t)
-	backend := memory.New(nil)
+	recordsStore := memory.New(nil)
 	stack := Stack{
-		Manifest:       decodeManifest(t, shopManifest),
-		RecordsBackend: backend,
+		Manifest: decodeManifest(t, shopManifest),
+		Records:  recordsStore,
 	}
 	options := UpOptions{Policy: plan.PolicyOnChange, CheckStatuses: true}
 	if _, err := world.engine.Up(t.Context(), stack, options); err != nil {
@@ -33,8 +33,8 @@ func TestApplyUpPlan(t *testing.T) {
 	changedManifest := decodeManifest(t, shopManifest)
 	changedManifest.Installations[1].Parameters["log-level"] = manifest.NewLiteralValue("debug")
 	changedStack := Stack{
-		Manifest:       changedManifest,
-		RecordsBackend: backend,
+		Manifest: changedManifest,
+		Records:  recordsStore,
 	}
 	_, err = world.engine.Apply(t.Context(), changedStack, reviewedPlan, ApplyOptions{})
 	if !errors.Is(err, errdefs.ErrConflict) {
@@ -69,11 +69,11 @@ func TestApplyDownPlanChangedParameter(t *testing.T) {
 	world := newFakeWorld(t)
 	pushForeignBundle(t, world, "vendor", "1.0.0", decodeBundleDocument(t, vendorBundleWithOptionalPurgeJSON))
 	world.driver.RegisterProgram("registry.example.com/shop/vendor:1.0.0-installer", succeedInstaller)
-	backend := memory.New(nil)
+	recordsStore := memory.New(nil)
 	newStackWithPurge := func(purge string) Stack {
 		return Stack{
-			Manifest:       decodeManifest(t, manifestWithoutAPI+"  - {name: vendor, bundle: {version: 1.0.0}, parameters: {purge: "+purge+"}}\n"),
-			RecordsBackend: backend,
+			Manifest: decodeManifest(t, manifestWithoutAPI+"  - {name: vendor, bundle: {version: 1.0.0}, parameters: {purge: "+purge+"}}\n"),
+			Records:  recordsStore,
 		}
 	}
 	reviewedStack := newStackWithPurge("none")

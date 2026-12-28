@@ -2,7 +2,7 @@ package s3
 
 import "context"
 
-// Client is what this backend needs from S3, on one bucket.
+// Client is what this store needs from S3, on one bucket.
 type Client interface {
 	// GetObject returns errdefs.ErrNotFound if the object does not exist, and
 	// another error if the bucket does not.

@@ -145,8 +145,8 @@ func TestGetStatusOfForeignBundle(t *testing.T) {
 				return tc.actionExit
 			})
 			shop := Stack{
-				Manifest:       decodeManifest(t, manifestWithoutAPI+bucketYAML+bucketCredentialYAML),
-				RecordsBackend: memory.New(nil),
+				Manifest: decodeManifest(t, manifestWithoutAPI+bucketYAML+bucketCredentialYAML),
+				Records:  memory.New(nil),
 			}
 			_, err := world.engine.Up(t.Context(), shop, UpOptions{})
 			if err != nil {
@@ -224,8 +224,8 @@ func TestGetStatusMasksSecretOutput(t *testing.T) {
 		return driver.Exit{}
 	})
 	shop := Stack{
-		Manifest:       decodeManifest(t, manifestWithoutAPI+bucketYAML),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, manifestWithoutAPI+bucketYAML),
+		Records:  memory.New(nil),
 	}
 	_, err := world.engine.Up(t.Context(), shop, UpOptions{})
 	if err != nil {
@@ -255,8 +255,8 @@ func TestGetStatusWithoutCredential(t *testing.T) {
 		return driver.Exit{}
 	})
 	shop := Stack{
-		Manifest:       decodeManifest(t, manifestWithoutAPI+bucketYAML+bucketCredentialYAML),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, manifestWithoutAPI+bucketYAML+bucketCredentialYAML),
+		Records:  memory.New(nil),
 	}
 	_, err := world.engine.Up(t.Context(), shop, UpOptions{})
 	if err != nil {
@@ -397,7 +397,7 @@ func TestGetStatusAndLogsOpenNoDriver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	recordKilledRun(t, world.fakeWorld, shop.RecordsBackend, "keeper", "1.0.0", "01KILLED", "upgrade")
+	recordKilledRun(t, world.fakeWorld, shop.Records, "keeper", "1.0.0", "01KILLED", "upgrade")
 	keeperService := orchestrator.Service{
 		Installation: "keeper",
 		Name:         "keeper",

@@ -27,8 +27,8 @@ func (unauthorizedSource) Pull(context.Context, string, string) (bundle.PulledBu
 func TestStatusAndDownWithoutRegistry(t *testing.T) {
 	world := newFakeWorld(t)
 	shop := Stack{
-		Manifest:       decodeManifest(t, shopManifest),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, shopManifest),
+		Records:  memory.New(nil),
 	}
 	_, err := world.engine.Up(t.Context(), shop, UpOptions{})
 	if err != nil {

@@ -96,8 +96,8 @@ installations: []
 				return driver.Exit{Outputs: map[string][]byte{"status": []byte(`{"status":"Ready"}`)}}
 			})
 			shop := Stack{
-				Manifest:       decodeManifest(t, manifestWithStore),
-				RecordsBackend: memory.New(nil),
+				Manifest: decodeManifest(t, manifestWithStore),
+				Records:  memory.New(nil),
 			}
 
 			// When it is installed, asked for its status and uninstalled
@@ -155,8 +155,8 @@ func checkAPIAloneRefused(t *testing.T, world *fakeWorld, shop Stack) {
 func TestUpOneInstallationWithoutItsDependency(t *testing.T) {
 	world := newFakeWorld(t)
 	shop := Stack{
-		Manifest:       decodeManifest(t, shopManifest),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, shopManifest),
+		Records:  memory.New(nil),
 	}
 
 	// Nothing is installed.
@@ -248,7 +248,7 @@ func TestParametersOfStatusAndUninstall(t *testing.T) {
 parameters:
   grace: 10s
 `),
-		RecordsBackend: memory.New(nil),
+		Records: memory.New(nil),
 	}
 
 	// When it is installed
@@ -317,7 +317,7 @@ func TestPlanUpMissingDependency(t *testing.T) {
     bundle:
       version: 1.0.0
 `),
-		RecordsBackend: memory.New(nil),
+		Records: memory.New(nil),
 	}
 
 	_, err := world.engine.PlanUp(t.Context(), shop, UpOptions{})
@@ -367,8 +367,8 @@ func TestDownOutputMissingFromRecords(t *testing.T) {
 		return driver.Exit{}
 	})
 	shop := Stack{
-		Manifest:       decodeManifest(t, manifestWithStore),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, manifestWithStore),
+		Records:  memory.New(nil),
 	}
 	_, err := world.engine.Up(t.Context(), shop, UpOptions{})
 	if err != nil {
@@ -479,8 +479,8 @@ func TestStatusOutputMissingFromRecords(t *testing.T) {
 				return driver.Exit{Outputs: map[string][]byte{"status": []byte(`{"status":"Ready"}`)}}
 			})
 			shop := Stack{
-				Manifest:       decodeManifest(t, manifestWithStore),
-				RecordsBackend: memory.New(nil),
+				Manifest: decodeManifest(t, manifestWithStore),
+				Records:  memory.New(nil),
 			}
 			_, err := world.engine.Up(t.Context(), shop, UpOptions{})
 			if err != nil {
@@ -514,8 +514,8 @@ func TestPlanUpMissingRequiredParameter(t *testing.T) {
 		"custom": {}
 	}`))
 	shop := Stack{
-		Manifest:       decodeManifest(t, manifestWithStore),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, manifestWithStore),
+		Records:  memory.New(nil),
 	}
 
 	// The whole message is compared: it once had the problem twice.

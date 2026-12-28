@@ -15,14 +15,14 @@ import (
 
 var errConnectionReset = errors.New("connection reset by peer")
 
-func newBackend(bucket *s3fake.Bucket) *s3.Backend {
+func newStore(bucket *s3fake.Bucket) *s3.Store {
 	return s3.New(bucket, "example-state", "nemo/shop")
 }
 
-func TestBackend(t *testing.T) {
-	recordstest.RunBackendSuite(t, func(*testing.T) func() records.Backend {
+func TestStore(t *testing.T) {
+	recordstest.RunStoreSuite(t, func(*testing.T) func() records.Store {
 		bucket := s3fake.New()
-		return func() records.Backend { return newBackend(bucket) }
+		return func() records.Store { return newStore(bucket) }
 	})
 }
 
@@ -34,11 +34,11 @@ func TestObjectKeys(t *testing.T) {
 		calls = append(calls, call+" "+key)
 		return false, nil
 	}
-	backend := newBackend(bucket)
-	if _, err := backend.Lock(t.Context(), records.LockInfo{ID: "01B"}); err != nil {
+	recordsStore := newStore(bucket)
+	if _, err := recordsStore.Lock(t.Context(), records.LockInfo{ID: "01B"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := backend.Put(t.Context(), []byte("{}")); err != nil {
+	if err := recordsStore.Put(t.Context(), []byte("{}")); err != nil {
 		t.Fatal(err)
 	}
 	expected := []string{"Create nemo/shop/stack.json.lock", "Put nemo/shop/stack.json"}
@@ -56,12 +56,12 @@ func TestLockAnswerLost(t *testing.T) {
 		}
 		return false, nil
 	}
-	backend := newBackend(bucket)
-	lockID, err := backend.Lock(t.Context(), records.LockInfo{ID: "1"})
+	recordsStore := newStore(bucket)
+	lockID, err := recordsStore.Lock(t.Context(), records.LockInfo{ID: "1"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := backend.Unlock(t.Context(), lockID); err != nil {
+	if err := recordsStore.Unlock(t.Context(), lockID); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -76,8 +76,8 @@ func TestLockAnswerLostAndUnreadable(t *testing.T) {
 		}
 		return false, nil
 	}
-	backend := newBackend(bucket)
-	_, err := backend.Lock(t.Context(), records.LockInfo{ID: "01JFX"})
+	recordsStore := newStore(bucket)
+	_, err := recordsStore.Lock(t.Context(), records.LockInfo{ID: "01JFX"})
 	if !errors.Is(err, errConnectionReset) || errors.Is(err, errdefs.ErrLocked) {
 		t.Fatalf("expected the error of the connection, got %v", err)
 	}
@@ -85,7 +85,7 @@ func TestLockAnswerLostAndUnreadable(t *testing.T) {
 		t.Fatalf("expected the command that removes the lock in the error, got %v", err)
 	}
 	bucket.FailCall = nil
-	if err := backend.Unlock(t.Context(), "01JFX"); err != nil {
+	if err := recordsStore.Unlock(t.Context(), "01JFX"); err != nil {
 		t.Errorf("expected that ID to unlock, got %v", err)
 	}
 }
@@ -98,7 +98,7 @@ func TestLockNotCreated(t *testing.T) {
 		}
 		return false, nil
 	}
-	_, err := newBackend(bucket).Lock(t.Context(), records.LockInfo{ID: "1"})
+	_, err := newStore(bucket).Lock(t.Context(), records.LockInfo{ID: "1"})
 	if !errors.Is(err, errConnectionReset) || errors.Is(err, errdefs.ErrLocked) {
 		t.Fatalf("expected the error of the connection, got %v", err)
 	}
@@ -114,7 +114,7 @@ func TestLockUnlockedMeanwhile(t *testing.T) {
 		}
 		return false, nil
 	}
-	if _, err := newBackend(bucket).Lock(t.Context(), records.LockInfo{ID: "1"}); !errors.Is(err, errdefs.ErrLocked) {
+	if _, err := newStore(bucket).Lock(t.Context(), records.LockInfo{ID: "1"}); !errors.Is(err, errdefs.ErrLocked) {
 		t.Fatalf("expected an ErrLocked, got %v", err)
 	}
 }
@@ -124,12 +124,12 @@ func TestLockOutlivesProcess(t *testing.T) {
 	bucket := s3fake.New()
 
 	// Given the lock of a nemo that was killed
-	if _, err := newBackend(bucket).Lock(ctx, records.LockInfo{ID: "1", Operation: "up", Who: "ci@runner"}); err != nil {
+	if _, err := newStore(bucket).Lock(ctx, records.LockInfo{ID: "1", Operation: "up", Who: "ci@runner"}); err != nil {
 		t.Fatal(err)
 	}
 
 	// When another one tries to take it
-	_, err := newBackend(bucket).Lock(ctx, records.LockInfo{ID: "2"})
+	_, err := newStore(bucket).Lock(ctx, records.LockInfo{ID: "2"})
 
 	// Then it learns who has it
 	var lockError *records.LockError
@@ -141,16 +141,16 @@ func TestLockOutlivesProcess(t *testing.T) {
 	}
 
 	// And its ID unlocks it, once, and no later lock
-	if err := newBackend(bucket).Unlock(ctx, "1"); err != nil {
+	if err := newStore(bucket).Unlock(ctx, "1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := newBackend(bucket).Unlock(ctx, "1"); !errors.Is(err, errdefs.ErrNotFound) {
+	if err := newStore(bucket).Unlock(ctx, "1"); !errors.Is(err, errdefs.ErrNotFound) {
 		t.Errorf("a second Unlock: expected an ErrNotFound, got %v", err)
 	}
-	if _, err := newBackend(bucket).Lock(ctx, records.LockInfo{ID: "2"}); err != nil {
+	if _, err := newStore(bucket).Lock(ctx, records.LockInfo{ID: "2"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := newBackend(bucket).Unlock(ctx, "1"); !errors.Is(err, errdefs.ErrNotFound) {
+	if err := newStore(bucket).Unlock(ctx, "1"); !errors.Is(err, errdefs.ErrNotFound) {
 		t.Errorf("Unlock with the ID of a previous lock: expected an ErrNotFound, got %v", err)
 	}
 }

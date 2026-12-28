@@ -8,17 +8,17 @@ import (
 	"github.com/sntns/nemo/next/pkg/records/recordstest"
 )
 
-func TestBackend(t *testing.T) {
-	recordstest.RunBackendSuite(t, func(*testing.T) func() records.Backend {
-		backend := memory.New(nil)
-		return func() records.Backend { return backend }
+func TestStore(t *testing.T) {
+	recordstest.RunStoreSuite(t, func(*testing.T) func() records.Store {
+		recordsStore := memory.New(nil)
+		return func() records.Store { return recordsStore }
 	})
 }
 
 func TestDocumentReturnsCopy(t *testing.T) {
-	backend := memory.New([]byte("{}"))
-	backend.Document()[0] = 'x'
-	if string(backend.Document()) != "{}" {
-		t.Fatalf("expected the document unchanged, got %q", backend.Document())
+	recordsStore := memory.New([]byte("{}"))
+	recordsStore.Document()[0] = 'x'
+	if string(recordsStore.Document()) != "{}" {
+		t.Fatalf("expected the document unchanged, got %q", recordsStore.Document())
 	}
 }

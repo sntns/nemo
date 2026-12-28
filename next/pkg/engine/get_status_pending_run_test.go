@@ -21,8 +21,8 @@ func TestGetStatusDoesNotAskABundleWithAPendingRun(t *testing.T) {
 		return driver.Exit{}
 	})
 	shop := Stack{
-		Manifest:       decodeManifest(t, manifestWithoutAPI+bucketYAML+bucketCredentialYAML),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, manifestWithoutAPI+bucketYAML+bucketCredentialYAML),
+		Records:  memory.New(nil),
 	}
 	_, err := world.engine.Up(t.Context(), shop, UpOptions{})
 	if err != nil {

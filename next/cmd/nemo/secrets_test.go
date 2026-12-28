@@ -78,8 +78,8 @@ func TestOutputHidesSecretsAndRecordsLocation(t *testing.T) {
 			assertHidden("web", "up")
 			assertHidden("web: io.cnab.status", "installation", "invoke", "web", "io.cnab.status")
 
-			backend := file.New(filepath.Join(env.home, "shop", "records"))
-			lockID, err := backend.Lock(t.Context(), records.LockInfo{
+			recordsStore := file.New(filepath.Join(env.home, "shop", "records"))
+			lockID, err := recordsStore.Lock(t.Context(), records.LockInfo{
 				ID:        "01JHOLDER",
 				Operation: "up",
 				Who:       "ana@mac",
@@ -89,7 +89,7 @@ func TestOutputHidesSecretsAndRecordsLocation(t *testing.T) {
 				t.Fatal(err)
 			}
 			assertHidden("the stack is locked by nemo up, run by ana@mac", "up", "--lock-timeout", "300ms")
-			if err := backend.Unlock(t.Context(), lockID); err != nil {
+			if err := recordsStore.Unlock(t.Context(), lockID); err != nil {
 				t.Fatal(err)
 			}
 			assertHidden("uninstall", "down", "-v")

@@ -11,7 +11,7 @@ import (
 // HasRecordsToCopy returns true if CopyRecords would write something in the
 // destination. If the destination has different records of the same target, the
 // error is errdefs.ErrAlreadyExists.
-func HasRecordsToCopy(ctx context.Context, source, destination *Store, targetID records.TargetID) (bool, error) {
+func HasRecordsToCopy(ctx context.Context, source, destination *StackRecordsStore, targetID records.TargetID) (bool, error) {
 	sourceRecords, err := source.Load(ctx)
 	if err != nil {
 		return false, err

@@ -37,7 +37,7 @@ func TestDownRemoveImages(t *testing.T) {
 		"api":   map[string]any{"image": "api:1", "description": "the API"},
 		"proxy": map[string]any{"image": "proxy:1", "description": "its proxy"},
 	})
-	shop := Stack{Manifest: decodeManifest(t, shopManifest), RecordsBackend: memory.New(nil)}
+	shop := Stack{Manifest: decodeManifest(t, shopManifest), Records: memory.New(nil)}
 	if _, err := world.engine.Up(t.Context(), shop, UpOptions{}); err != nil {
 		t.Fatal(err)
 	}

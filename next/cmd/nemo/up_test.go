@@ -160,8 +160,8 @@ func TestUpLockedStack(t *testing.T) {
 	env.clock = time.Now
 	shopFile := env.writeFile("shop.yaml", shopYAML)
 	env.mustRun("up", "-f", shopFile)
-	backend := file.New(filepath.Join(env.home, "shop", "records"))
-	lockID, err := backend.Lock(t.Context(), records.LockInfo{
+	recordsStore := file.New(filepath.Join(env.home, "shop", "records"))
+	lockID, err := recordsStore.Lock(t.Context(), records.LockInfo{
 		ID:        "01JHOLDER",
 		Operation: "up",
 		Who:       "ana@mac",
@@ -171,7 +171,7 @@ func TestUpLockedStack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = backend.Unlock(context.WithoutCancel(t.Context()), lockID) }()
+	defer func() { _ = recordsStore.Unlock(context.WithoutCancel(t.Context()), lockID) }()
 
 	result := env.mustFail("stack shop is locked by nemo up, run by ana@mac (pid 4211) since 2026-12-22 12:03:00", "up", "-f", shopFile, "--lock-timeout", "1s")
 	assertContains(t, result.stderr, "01JHOLDER", "timeout 1s")

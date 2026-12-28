@@ -15,15 +15,15 @@ func (e *Engine) HasRecordsToCopy(ctx context.Context, sourceStack, destinationS
 	if stackName != destinationStack.name() {
 		return false, errdefs.Errorf(errdefs.ErrInvalid, "the records of stack %s cannot be copied to stack %s: the names must be the same", stackName, destinationStack.name())
 	}
-	sourceBackend, _, err := e.openRecords(sourceStack)
+	openedSourceStore, _, err := e.openRecords(sourceStack)
 	if err != nil {
 		return false, err
 	}
-	destinationBackend, _, err := e.openRecords(destinationStack)
+	openedDestinationStore, _, err := e.openRecords(destinationStack)
 	if err != nil {
 		return false, err
 	}
-	sourceStore := e.newRecordsStore(sourceBackend, stackName, nil)
-	destinationStore := e.newRecordsStore(destinationBackend, stackName, nil)
+	sourceStore := e.newRecordsStore(openedSourceStore, stackName, nil)
+	destinationStore := e.newRecordsStore(openedDestinationStore, stackName, nil)
 	return store.HasRecordsToCopy(ctx, sourceStore, destinationStore, sourceStack.TargetID)
 }

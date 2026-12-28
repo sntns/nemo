@@ -45,8 +45,8 @@ func TestWaitForLockIsReported(t *testing.T) {
 			operation: "move",
 			runCommand: func(ctx context.Context, engine *Engine, shop Stack, events event.Sink) error {
 				destination := Stack{
-					Name:           "shop",
-					RecordsBackend: memory.New(nil),
+					Name:    "shop",
+					Records: memory.New(nil),
 				}
 				return engine.CopyRecords(ctx, shop, destination, CopyRecordsOptions{Events: events})
 			},
@@ -62,11 +62,11 @@ func TestWaitForLockIsReported(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			backend, _, err := world.engine.openRecords(shop)
+			recordsStore, _, err := world.engine.openRecords(shop)
 			if err != nil {
 				t.Fatal(err)
 			}
-			lockID, err := backend.Lock(t.Context(), records.LockInfo{
+			lockID, err := recordsStore.Lock(t.Context(), records.LockInfo{
 				ID:        "1",
 				Who:       "ana@mac",
 				Operation: "up",
@@ -102,7 +102,7 @@ func TestWaitForLockIsReported(t *testing.T) {
 			if !strings.Contains(waitEvent.Text, "ana@mac") {
 				t.Errorf("expected a text that names ana@mac, got %q", waitEvent.Text)
 			}
-			err = backend.Unlock(t.Context(), lockID)
+			err = recordsStore.Unlock(t.Context(), lockID)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -115,17 +115,17 @@ var (
 	errExpiredToken   = errors.New("the token has expired")
 )
 
-// expiredBackend is a backend whose credentials expire during the command: it does not
+// expiredStore is a store whose credentials expire during the command: it does not
 // confirm that a lock is released, and it removes nothing.
-type expiredBackend struct {
-	records.Backend
+type expiredStore struct {
+	records.Store
 }
 
-func (b expiredBackend) Unlock(ctx context.Context, lockID string) error {
-	return errors.Join(b.Backend.Unlock(ctx, lockID), errExpiredToken)
+func (b expiredStore) Unlock(ctx context.Context, lockID string) error {
+	return errors.Join(b.Store.Unlock(ctx, lockID), errExpiredToken)
 }
 
-func (b expiredBackend) Delete(context.Context) error {
+func (b expiredStore) Delete(context.Context) error {
 	return errReadOnlyBucket
 }
 
@@ -133,10 +133,10 @@ func (b expiredBackend) Delete(context.Context) error {
 func TestUnlockErrorOfCommands(t *testing.T) {
 	const expectedError = "releasing the lock of the stack: the token has expired"
 	world := newFakeWorld(t)
-	backend := expiredBackend{memory.New(nil)}
+	recordsStore := expiredStore{memory.New(nil)}
 	shop := Stack{
-		Manifest:       decodeManifest(t, shopManifest),
-		RecordsBackend: backend,
+		Manifest: decodeManifest(t, shopManifest),
+		Records:  recordsStore,
 	}
 
 	// It is the error of a command that did all it had to do.
@@ -181,12 +181,12 @@ func TestUnlockErrorOfCommands(t *testing.T) {
 		}
 	}
 	source := Stack{
-		Name:           "shop",
-		RecordsBackend: backend,
+		Name:    "shop",
+		Records: recordsStore,
 	}
 	destination := Stack{
-		Name:           "shop",
-		RecordsBackend: memory.New(nil),
+		Name:    "shop",
+		Records: memory.New(nil),
 	}
 	err := world.engine.CopyRecords(t.Context(), source, destination, CopyRecordsOptions{})
 	if err == nil || err.Error() != expectedError {
@@ -197,7 +197,7 @@ func TestUnlockErrorOfCommands(t *testing.T) {
 	const expectedWarning = "could not release the lock of the stack: the token has expired"
 	err = world.engine.RemoveRecords(t.Context(), source, RemoveRecordsOptions{Force: true})
 	if !errors.Is(err, errReadOnlyBucket) {
-		t.Errorf("remove: expected the error of the backend, got %v", err)
+		t.Errorf("remove: expected the error of the store, got %v", err)
 	}
 	hasWarning := slices.ContainsFunc(world.events.Events(), func(emittedEvent event.Event) bool {
 		return emittedEvent.Kind == event.Warning && emittedEvent.Text == expectedWarning
@@ -215,17 +215,17 @@ func TestUnlockInvalidStackName(t *testing.T) {
 	}
 }
 
-// remoteBackend is a backend across a network: it releases no lock for a context that
+// remoteStore is a store across a network: it releases no lock for a context that
 // is canceled.
-type remoteBackend struct {
-	records.Backend
+type remoteStore struct {
+	records.Store
 }
 
-func (b remoteBackend) Unlock(ctx context.Context, lockID string) error {
+func (b remoteStore) Unlock(ctx context.Context, lockID string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return b.Backend.Unlock(ctx, lockID)
+	return b.Store.Unlock(ctx, lockID)
 }
 
 // Else the next command would wait for a nemo that is gone.
@@ -239,8 +239,8 @@ func TestInterruptedUpReleasesLock(t *testing.T) {
 		return driver.Exit{Code: 143}
 	})
 	shop := Stack{
-		Manifest:       decodeManifest(t, shopManifest),
-		RecordsBackend: remoteBackend{memory.New(nil)},
+		Manifest: decodeManifest(t, shopManifest),
+		Records:  remoteStore{memory.New(nil)},
 	}
 
 	_, err := world.engine.Up(ctx, shop, UpOptions{})
@@ -253,15 +253,15 @@ func TestInterruptedUpReleasesLock(t *testing.T) {
 	}
 }
 
-// lockRecorder is a backend that notes the operation of each lock.
+// lockRecorder is a store that notes the operation of each lock.
 type lockRecorder struct {
-	records.Backend
+	records.Store
 	operations *[]string
 }
 
 func (r lockRecorder) Lock(ctx context.Context, lockInfo records.LockInfo) (string, error) {
 	*r.operations = append(*r.operations, lockInfo.Operation)
-	return r.Backend.Lock(ctx, lockInfo)
+	return r.Store.Lock(ctx, lockInfo)
 }
 
 // Another command that waits prints the operation after "nemo ": it is a command that
@@ -270,14 +270,14 @@ func TestLockOperation(t *testing.T) {
 	world := newVaultWorld(t)
 	var operations []string
 	vault := world.newStack(t)
-	vault.RecordsBackend = lockRecorder{
-		Backend:    world.backend,
+	vault.Records = lockRecorder{
+		Store:      world.recordsStore,
 		operations: &operations,
 	}
 	otherPlace := Stack{
 		Name: "shop",
-		RecordsBackend: lockRecorder{
-			Backend:    memory.New(nil),
+		Records: lockRecorder{
+			Store:      memory.New(nil),
 			operations: &operations,
 		},
 	}

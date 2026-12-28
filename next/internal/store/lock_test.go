@@ -22,22 +22,22 @@ func newLockInfo(lockID string) records.LockInfo {
 func TestLockWaitsForUnlock(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		// Given a lock that is unlocked after 26 seconds
-		backend := memory.New(nil)
-		if _, err := newStore(backend).Lock(t.Context(), newLockInfo("a"), 0); err != nil {
+		recordsStore := memory.New(nil)
+		if _, err := newStore(recordsStore).Lock(t.Context(), newLockInfo("a"), 0); err != nil {
 			t.Fatal(err)
 		}
 		var unlockedAt time.Time
 		go func() {
 			time.Sleep(26 * time.Second)
 			unlockedAt = time.Now()
-			if err := newStore(backend).Unlock(t.Context(), "a"); err != nil {
+			if err := newStore(recordsStore).Unlock(t.Context(), "a"); err != nil {
 				t.Error(err)
 			}
 		}()
 
 		// When another command waits for it
 		var events event.Recorder
-		if _, err := store.New(backend, "shop", "", &events).Lock(t.Context(), newLockInfo("b"), 10*time.Minute); err != nil {
+		if _, err := store.NewStackRecordsStore(recordsStore, "shop", "", &events).Lock(t.Context(), newLockInfo("b"), 10*time.Minute); err != nil {
 			t.Fatal(err)
 		}
 
@@ -62,13 +62,13 @@ func TestLockTimeout(t *testing.T) {
 	for _, timeout := range []time.Duration{0, time.Minute} {
 		t.Run(timeout.String(), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				backend := memory.New(nil)
-				if _, err := newStore(backend).Lock(t.Context(), newLockInfo("a"), 0); err != nil {
+				recordsStore := memory.New(nil)
+				if _, err := newStore(recordsStore).Lock(t.Context(), newLockInfo("a"), 0); err != nil {
 					t.Fatal(err)
 				}
 
 				startedAt := time.Now()
-				_, err := newStore(backend).Lock(t.Context(), newLockInfo("b"), timeout)
+				_, err := newStore(recordsStore).Lock(t.Context(), newLockInfo("b"), timeout)
 
 				if !errors.Is(err, errdefs.ErrLocked) || !strings.Contains(err.Error(), "stack shop is locked by nemo up, run by ana@mac") {
 					t.Errorf("expected an ErrLocked with the holder, got %v", err)
@@ -83,14 +83,14 @@ func TestLockTimeout(t *testing.T) {
 
 func TestLockInterrupted(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		backend := memory.New(nil)
-		if _, err := newStore(backend).Lock(t.Context(), newLockInfo("a"), 0); err != nil {
+		recordsStore := memory.New(nil)
+		if _, err := newStore(recordsStore).Lock(t.Context(), newLockInfo("a"), 0); err != nil {
 			t.Fatal(err)
 		}
 
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
-		_, err := newStore(backend).Lock(ctx, newLockInfo("b"), time.Minute)
+		_, err := newStore(recordsStore).Lock(ctx, newLockInfo("b"), time.Minute)
 
 		if !errors.Is(err, context.DeadlineExceeded) {
 			t.Errorf("expected the error of the context, got %v", err)

@@ -166,11 +166,11 @@ func TestUpAfterKill(t *testing.T) {
 	if _, err := world.engine.Up(t.Context(), stack, UpOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	backend, _, err := world.engine.openRecords(stack)
+	recordsStore, _, err := world.engine.openRecords(stack)
 	if err != nil {
 		t.Fatal(err)
 	}
-	recordKilledRun(t, world, backend, "database", "16.2.0", "01KILLED", "upgrade")
+	recordKilledRun(t, world, recordsStore, "database", "16.2.0", "01KILLED", "upgrade")
 	killedUpgrade := driver.RunObject{
 		RunReference: driver.RunReference{
 			Stack:        "shop",
@@ -206,7 +206,7 @@ func TestUpAfterKill(t *testing.T) {
 	}
 
 	// Then the end of the killed upgrade is recorded, and said
-	killedRun := findRun(t, world, backend, "database", "01KILLED")
+	killedRun := findRun(t, world, recordsStore, "database", "01KILLED")
 	if killedRun.Status != records.Succeeded {
 		t.Errorf("expected the killed upgrade recorded as succeeded, got %+v", killedRun)
 	}
@@ -239,8 +239,8 @@ func TestUpCreateOnly(t *testing.T) {
 	// Given a stack that was created
 	world := newFakeWorld(t)
 	stack := Stack{
-		Manifest:       decodeManifest(t, manifestWithoutAPI),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, manifestWithoutAPI),
+		Records:  memory.New(nil),
 	}
 	createOptions := UpOptions{CreateOnly: true}
 	if _, err := world.engine.Up(t.Context(), stack, createOptions); err != nil {
@@ -352,17 +352,17 @@ func TestUpDroppedInstallationWithUninstallParameter(t *testing.T) {
 	world := newFakeWorld(t)
 	pushForeignBundle(t, world, "vendor", "1.0.0", decodeBundleDocument(t, vendorBundleWithPurgeJSON))
 	world.driver.RegisterProgram("registry.example.com/shop/vendor:1.0.0-installer", succeedInstaller)
-	backend := memory.New(nil)
+	recordsStore := memory.New(nil)
 	stackWithVendor := Stack{
-		Manifest:       decodeManifest(t, manifestWithoutAPI+"  - {name: vendor, bundle: {version: 1.0.0}, parameters: {size: small}}\n"),
-		RecordsBackend: backend,
+		Manifest: decodeManifest(t, manifestWithoutAPI+"  - {name: vendor, bundle: {version: 1.0.0}, parameters: {size: small}}\n"),
+		Records:  recordsStore,
 	}
 	if _, err := world.engine.Up(t.Context(), stackWithVendor, UpOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	stackWithoutVendor := Stack{
-		Manifest:       decodeManifest(t, manifestWithoutAPI),
-		RecordsBackend: backend,
+		Manifest: decodeManifest(t, manifestWithoutAPI),
+		Records:  recordsStore,
 	}
 	actionCount := len(world.listActions())
 
@@ -451,14 +451,14 @@ func TestUpFailedUpgradeToAnotherVersion(t *testing.T) {
 					}
 				})
 			}
-			backend := memory.New(nil)
+			recordsStore := memory.New(nil)
 			formerStack := Stack{
-				Manifest:       decodeManifest(t, manifestWithoutAPI+"  - {name: store, bundle: {version: 1.0.0}}\n"),
-				RecordsBackend: backend,
+				Manifest: decodeManifest(t, manifestWithoutAPI+"  - {name: store, bundle: {version: 1.0.0}}\n"),
+				Records:  recordsStore,
 			}
 			newStack := Stack{
-				Manifest:       decodeManifest(t, manifestWithoutAPI+"  - {name: store, bundle: {version: 2.0.0}}\n"),
-				RecordsBackend: backend,
+				Manifest: decodeManifest(t, manifestWithoutAPI+"  - {name: store, bundle: {version: 2.0.0}}\n"),
+				Records:  recordsStore,
 			}
 			if _, err := world.engine.Up(t.Context(), formerStack, UpOptions{}); err != nil {
 				t.Fatal(err)

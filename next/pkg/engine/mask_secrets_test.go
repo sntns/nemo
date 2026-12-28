@@ -57,16 +57,16 @@ installations:
 		return driver.Exit{}
 	})
 	t.Setenv("UNSEAL", "s3sam3-s3sam3")
-	backend := memory.New(nil)
-	stack := Stack{Manifest: decodeManifest(t, fmt.Sprintf(vaultManifest, "UNSEAL")), RecordsBackend: backend}
+	recordsStore := memory.New(nil)
+	stack := Stack{Manifest: decodeManifest(t, fmt.Sprintf(vaultManifest, "UNSEAL")), Records: recordsStore}
 	if _, err := world.engine.Up(t.Context(), stack, UpOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	recordKilledRun(t, world, backend, "vault", "1.0.0", "01KILLED", "upgrade")
+	recordKilledRun(t, world, recordsStore, "vault", "1.0.0", "01KILLED", "upgrade")
 	addRunObject(world, "vault", "01KILLED", "upgrade", driver.StateExited, driver.Exit{Code: 1, Message: "refused t0k3n-t0k3n"})
 
 	// When a down can read only the token
-	stackWithoutUnseal := Stack{Manifest: decodeManifest(t, fmt.Sprintf(vaultManifest, "UNSET_VARIABLE")), RecordsBackend: backend}
+	stackWithoutUnseal := Stack{Manifest: decodeManifest(t, fmt.Sprintf(vaultManifest, "UNSET_VARIABLE")), Records: recordsStore}
 	if _, err := world.engine.Down(t.Context(), stackWithoutUnseal, DownOptions{}); err == nil {
 		t.Fatal("expected an error: the uninstall needs the parameter unseal")
 	}
@@ -199,7 +199,7 @@ installations:
 	})
 
 	// When the stack goes up
-	stack := Stack{Manifest: decodeManifest(t, stackManifest), RecordsBackend: memory.New(nil)}
+	stack := Stack{Manifest: decodeManifest(t, stackManifest), Records: memory.New(nil)}
 	if _, err := world.engine.Up(t.Context(), stack, UpOptions{}); err == nil {
 		t.Fatal("expected an error: the installer failed")
 	}

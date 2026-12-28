@@ -33,12 +33,12 @@ import (
 const maxParallelOperations = 10
 
 // Plugins has the parts that a front end builds an engine from: the drivers, the
-// orchestrators and the records backends, by name, and the readers of the bundles, of the
+// orchestrators and the records stores, by name, and the readers of the bundles, of the
 // values and of the logins. pkg/builtins has the plugins of nemo.
 type Plugins struct {
 	Drivers       driver.Factories
 	Orchestrators orchestrator.Factories
-	Records       records.BackendFactories
+	Records       records.StoreFactories
 	// Bundles opens the source that bundles are read from.
 	Bundles bundle.Factory
 	// ValueStore reads the values that a manifest gives by their source, such as {env:
@@ -104,10 +104,10 @@ func New(options ...Option) (*Engine, error) {
 	return engine, nil
 }
 
-// newRecordsStore returns the store of the records that a backend has.
-func (e *Engine) newRecordsStore(backend records.Backend, stackName string, events event.Sink) *store.Store {
+// newRecordsStore returns what reads and writes the records of a stack in this store.
+func (e *Engine) newRecordsStore(openedStore records.Store, stackName string, events event.Sink) *store.StackRecordsStore {
 	writer := e.user + ", " + e.version
-	return store.New(backend, stackName, writer, events)
+	return store.NewStackRecordsStore(openedStore, stackName, writer, events)
 }
 
 // newBus returns the event bus of a call. It passes the events to the sink of the

@@ -4,7 +4,7 @@
 // the outputs in clear. It never has the value of a credential or of a secret
 // parameter, nor how to reach the target.
 //
-// Backend is the interface to the place where the document is saved. The
+// Store is the interface to the place where the document is saved. The
 // package internal/store reads and writes the document through it.
 package records
 

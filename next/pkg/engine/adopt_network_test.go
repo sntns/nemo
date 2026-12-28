@@ -14,7 +14,7 @@ func TestUpAndDownWithANetworkThatTheRecordsDoNotHave(t *testing.T) {
 	t.Run("network of the manifest", func(t *testing.T) {
 		// Given an installed stack whose records are lost
 		world := newFakeWorld(t)
-		stackWithLostRecords := Stack{Manifest: decodeManifest(t, shopManifest), RecordsBackend: memory.New(nil)}
+		stackWithLostRecords := Stack{Manifest: decodeManifest(t, shopManifest), Records: memory.New(nil)}
 		if _, err := world.engine.Up(t.Context(), stackWithLostRecords, UpOptions{}); err != nil {
 			t.Fatal(err)
 		}

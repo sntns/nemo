@@ -13,7 +13,7 @@ import (
 // records. The source keeps them until RemoveCopiedRecords. If the destination has
 // different records of the same target, the error is errdefs.ErrAlreadyExists and
 // nothing is written.
-func CopyRecords(ctx context.Context, source, destination *Store, targetID records.TargetID) error {
+func CopyRecords(ctx context.Context, source, destination *StackRecordsStore, targetID records.TargetID) error {
 	sourceRecords, err := source.Load(ctx)
 	if err != nil {
 		return err
@@ -43,11 +43,11 @@ func CopyRecords(ctx context.Context, source, destination *Store, targetID recor
 		if targetID.IsZero() || len(sourceRecords.OtherTargets) == 0 {
 			// The document is copied without a change, not even its serial: a plan that
 			// was made with it can still be applied.
-			document, err := source.backend.Get(ctx)
+			document, err := source.store.Get(ctx)
 			if err != nil {
 				return err
 			}
-			return destination.backend.Put(ctx, document)
+			return destination.store.Put(ctx, document)
 		}
 		destinationRecords = &records.StackRecords{}
 	}

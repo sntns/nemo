@@ -126,14 +126,14 @@ func (o killableOrchestrator) RemoveVolume(ctx context.Context, volumeName strin
 	})
 }
 
-// killableBackend is the records as a killable process writes them.
-type killableBackend struct {
-	records.Backend
+// killableStore is the records as a killable process writes them.
+type killableStore struct {
+	records.Store
 	process *killableProcess
 }
 
-func (b killableBackend) Put(ctx context.Context, document []byte) error {
+func (b killableStore) Put(ctx context.Context, document []byte) error {
 	return b.process.call(func() error {
-		return b.Backend.Put(ctx, document)
+		return b.Store.Put(ctx, document)
 	})
 }

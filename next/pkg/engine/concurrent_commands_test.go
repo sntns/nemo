@@ -104,7 +104,7 @@ func TestConcurrentUpsWithSeparateRecords(t *testing.T) {
 	for range 2 {
 		ups.Go(func() {
 			// One of them may be refused.
-			_, _ = world.engine.Up(t.Context(), Stack{Manifest: decodeManifest(t, shopManifest), RecordsBackend: memory.New(nil)}, UpOptions{})
+			_, _ = world.engine.Up(t.Context(), Stack{Manifest: decodeManifest(t, shopManifest), Records: memory.New(nil)}, UpOptions{})
 		})
 	}
 	ups.Wait()

@@ -272,8 +272,8 @@ func newWorldWithStore(t *testing.T, dependencyJSON string) *fakeWorld {
 func TestUpInvalidDependencyOutput(t *testing.T) {
 	world := newWorldWithStore(t, `{"bundle": "registry.example.com/shop/database"}`)
 	shop := Stack{
-		Manifest:       decodeManifest(t, manifestWithStore),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, manifestWithStore),
+		Records:  memory.New(nil),
 	}
 
 	// The up stops before the store, and does not print the value.
@@ -335,7 +335,7 @@ installations:
     bundle:
       version: 1.0.0
 `),
-		RecordsBackend: memory.New(nil),
+		Records: memory.New(nil),
 	}
 
 	_, err := world.engine.Up(t.Context(), shop, UpOptions{})
@@ -386,7 +386,7 @@ installations:
     bundle:
       version: 1.0.0
 `),
-		RecordsBackend: memory.New(nil),
+		Records: memory.New(nil),
 	}
 
 	_, err := world.engine.Up(t.Context(), shop, UpOptions{})
@@ -435,8 +435,8 @@ shop: credential token, given to this command, is not declared by any bundle`
 func TestUpUndeclaredInputsOfStack(t *testing.T) {
 	world := newWorldWithSite(t)
 	shop := Stack{
-		Manifest:       decodeManifest(t, manifestWithUndeclaredInputs),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, manifestWithUndeclaredInputs),
+		Records:  memory.New(nil),
 	}
 
 	upPlan, err := world.engine.PlanUp(t.Context(), shop, UpOptions{})
@@ -471,8 +471,8 @@ warning: shop: credential admin-tokn, given to the whole stack, is not declared 
 func TestPlanUpUndeclaredInputsOfOneInstallation(t *testing.T) {
 	world := newWorldWithSite(t)
 	shop := Stack{
-		Manifest:       decodeManifest(t, manifestWithUndeclaredInputs),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, manifestWithUndeclaredInputs),
+		Records:  memory.New(nil),
 	}
 	siteAlone := UpOptions{Installations: []string{"site"}}
 	siteAloneWithInputOfAPI := UpOptions{
@@ -513,8 +513,8 @@ func TestPlanUpUndeclaredInputsOfOneInstallation(t *testing.T) {
 func TestPlanDownUndeclaredInputs(t *testing.T) {
 	world := newWorldWithSite(t)
 	shop := Stack{
-		Manifest:       decodeManifest(t, manifestWithUndeclaredInputs),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, manifestWithUndeclaredInputs),
+		Records:  memory.New(nil),
 	}
 	_, err := world.engine.Up(t.Context(), shop, UpOptions{})
 	if err != nil {
@@ -539,8 +539,8 @@ networks:
     external: true
 `
 	shop := Stack{
-		Manifest:       decodeManifest(t, manifestYAML),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, manifestYAML),
+		Records:  memory.New(nil),
 	}
 
 	_, err := world.engine.Up(t.Context(), shop, UpOptions{})

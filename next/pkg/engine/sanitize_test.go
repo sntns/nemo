@@ -129,14 +129,14 @@ func (escapingServiceOrchestrator) ListServices(context.Context) ([]orchestrator
 func TestSanitizeEveryTextOfTheRecords(t *testing.T) {
 	// Given records with an escape sequence in each of their texts
 	world := newFakeWorld(t)
-	backend := memory.New(nil)
+	recordsStore := memory.New(nil)
 	filledRecords := &records.StackRecords{}
 	fillWithEscapes(reflect.ValueOf(filledRecords).Elem(), 0)
-	recorder := store.NewRecorder(store.New(backend, "shop", textWithEscape, nil), filledRecords, 10, time.Now)
+	recorder := store.NewRecorder(store.NewStackRecordsStore(recordsStore, "shop", textWithEscape, nil), filledRecords, 10, time.Now)
 	if err := recorder.Update(t.Context(), func(*records.StackRecords) {}); err != nil {
 		t.Fatal(err)
 	}
-	stack := Stack{Manifest: decodeManifest(t, manifestWithoutAPI), RecordsBackend: backend}
+	stack := Stack{Manifest: decodeManifest(t, manifestWithoutAPI), Records: recordsStore}
 
 	t.Run("records", func(t *testing.T) {
 		stackRecords, _, err := world.engine.GetRecords(t.Context(), stack)
@@ -184,7 +184,7 @@ func TestSanitizeEveryTextOfTheRecords(t *testing.T) {
 		world.wrapOrchestrator(func(opened *orchestratortest.FakeOrchestrator) orchestrator.Orchestrator {
 			return escapingServiceOrchestrator{FakeOrchestrator: opened}
 		})
-		stackWithoutRecords := Stack{Manifest: stack.Manifest, RecordsBackend: memory.New(nil)}
+		stackWithoutRecords := Stack{Manifest: stack.Manifest, Records: memory.New(nil)}
 		report, err := world.engine.GetStatus(t.Context(), stackWithoutRecords, StatusOptions{})
 		if err != nil {
 			t.Fatal(err)
@@ -305,40 +305,40 @@ func (failingOrchestrator) CreateVolume(context.Context, target.Volume) error {
 	return errors.New(textWithEscape + " daemon")
 }
 
-// failingBackend is a backend whose errors have an escape sequence.
-type failingBackend struct{}
+// failingStore is a store whose errors have an escape sequence.
+type failingStore struct{}
 
-func (failingBackend) Describe() string {
-	return "failing backend"
+func (failingStore) Describe() string {
+	return "failing store"
 }
 
-func (failingBackend) Get(context.Context) ([]byte, error) {
+func (failingStore) Get(context.Context) ([]byte, error) {
 	return nil, errors.New(textWithEscape + " get")
 }
 
-func (failingBackend) Put(context.Context, []byte) error {
+func (failingStore) Put(context.Context, []byte) error {
 	return errors.New(textWithEscape + " put")
 }
 
-func (failingBackend) Delete(context.Context) error {
+func (failingStore) Delete(context.Context) error {
 	return errors.New(textWithEscape + " delete")
 }
 
-func (failingBackend) Lock(context.Context, records.LockInfo) (string, error) {
+func (failingStore) Lock(context.Context, records.LockInfo) (string, error) {
 	return "", errors.New(textWithEscape + " lock")
 }
 
-func (failingBackend) Unlock(context.Context, string) error {
+func (failingStore) Unlock(context.Context, string) error {
 	return errors.New(textWithEscape + " unlock")
 }
 
-// unreadableBackend can be locked, and not read.
-type unreadableBackend struct {
-	records.Backend
+// unreadableStore can be locked, and not read.
+type unreadableStore struct {
+	records.Store
 }
 
-func (unreadableBackend) Get(context.Context) ([]byte, error) {
-	return nil, errors.New(textWithEscape + " backend")
+func (unreadableStore) Get(context.Context) ([]byte, error) {
+	return nil, errors.New(textWithEscape + " store")
 }
 
 func TestUpSanitizesTheErrorsOfOthers(t *testing.T) {
@@ -374,15 +374,15 @@ func TestUpSanitizesTheErrorsOfOthers(t *testing.T) {
 		{
 			name: "records",
 			breakStack: func(_ *fakeWorld, stack *Stack) {
-				stack.RecordsBackend = unreadableBackend{Backend: stack.RecordsBackend}
+				stack.Records = unreadableStore{Store: stack.Records}
 			},
-			expectedError: "red backend",
+			expectedError: "red store",
 		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			world := newFakeWorld(t)
-			stack := Stack{Manifest: decodeManifest(t, manifestWithoutAPI), RecordsBackend: memory.New(nil)}
+			stack := Stack{Manifest: decodeManifest(t, manifestWithoutAPI), Records: memory.New(nil)}
 			tc.breakStack(world, &stack)
 
 			_, err := world.engine.Up(t.Context(), stack, UpOptions{})
@@ -417,8 +417,8 @@ func TestEveryMethodSanitizesItsError(t *testing.T) {
 			return nil, errors.New(textWithEscape + " daemon")
 		},
 	}
-	world.engine.plugins.Records = records.BackendFactories{
-		file.Scheme: func(records.Location) (records.Backend, error) {
+	world.engine.plugins.Records = records.StoreFactories{
+		file.Scheme: func(records.Location) (records.Store, error) {
 			return nil, errors.New(textWithEscape + " place")
 		},
 	}
@@ -430,7 +430,7 @@ func TestEveryMethodSanitizesItsError(t *testing.T) {
 	// arguments are given to the parameters of their type. The other parameters are zero.
 	arguments := []any{
 		t.Context(),
-		Stack{Manifest: decodeManifest(t, manifestWithoutAPI), RecordsBackend: failingBackend{}},
+		Stack{Manifest: decodeManifest(t, manifestWithoutAPI), Records: failingStore{}},
 		"shop",
 		BuildOptions{Files: []string{textWithEscape}},
 		&plan.Plan{

@@ -100,9 +100,9 @@ func (d faultyDriver) Remove(ctx context.Context, runReference driver.RunReferen
 // recordsLocation is where the records of a test are.
 type recordsLocation interface {
 	// open opens the records for a command without fault.
-	open() records.Backend
+	open() records.Store
 	// openFaulty opens the records for a faulty command.
-	openFaulty(command *faultyCommand) records.Backend
+	openFaulty(command *faultyCommand) records.Store
 }
 
 // homeLocation has the records in the home of nemo. The lock of a killed nemo ends with
@@ -111,25 +111,25 @@ type homeLocation struct {
 	folder string
 }
 
-func (h homeLocation) open() records.Backend {
+func (h homeLocation) open() records.Store {
 	return file.New(h.folder)
 }
 
-func (h homeLocation) openFaulty(command *faultyCommand) records.Backend {
-	return faultyBackend{Backend: file.New(h.folder), command: command}
+func (h homeLocation) openFaulty(command *faultyCommand) records.Store {
+	return faultyStore{Store: file.New(h.folder), command: command}
 }
 
-type faultyBackend struct {
-	records.Backend
+type faultyStore struct {
+	records.Store
 	command *faultyCommand
 }
 
-func (b faultyBackend) Put(ctx context.Context, document []byte) error {
+func (b faultyStore) Put(ctx context.Context, document []byte) error {
 	isDone, err := b.command.startWrite()
 	if !isDone {
 		return err
 	}
-	return errors.Join(err, b.Backend.Put(ctx, document))
+	return errors.Join(err, b.Store.Put(ctx, document))
 }
 
 // bucketLocation has the records in an S3 bucket. The lock is an object of the bucket,
@@ -138,12 +138,12 @@ type bucketLocation struct {
 	bucket *s3fake.Bucket
 }
 
-func (b bucketLocation) open() records.Backend {
+func (b bucketLocation) open() records.Store {
 	b.bucket.FailCall = nil
 	return s3.New(b.bucket, "example-state", "nemo/shop")
 }
 
-func (b bucketLocation) openFaulty(command *faultyCommand) records.Backend {
+func (b bucketLocation) openFaulty(command *faultyCommand) records.Store {
 	b.bucket.FailCall = func(call, _ string) (bool, error) {
 		if call != "Get" {
 			return command.startWrite()
@@ -245,7 +245,7 @@ func testUpAfterFaultyCommand(t *testing.T, tc writeFaultCase, location recordsL
 	stack := newKeeperStack(t, "1.0.0", nil)
 
 	// Given the stack as it was before the command
-	world.engine.plugins.Records = newBackendFactories(location.open)
+	world.engine.plugins.Records = newStoreFactories(location.open)
 	if tc.isInstalled {
 		if _, err := world.engine.Up(t.Context(), stack, tc.upOptions); err != nil {
 			t.Fatal(err)
@@ -256,7 +256,7 @@ func testUpAfterFaultyCommand(t *testing.T, tc writeFaultCase, location recordsL
 	}
 
 	// When one write of the command has a fault
-	world.engine.plugins.Records = newBackendFactories(func() records.Backend {
+	world.engine.plugins.Records = newStoreFactories(func() records.Store {
 		return location.openFaulty(command)
 	})
 	world.engine.plugins.Drivers = driver.Factories{"docker": faultyDriver{FakeDriver: world.driver, command: command}.Open}
@@ -275,7 +275,7 @@ func testUpAfterFaultyCommand(t *testing.T, tc writeFaultCase, location recordsL
 	}
 
 	// Then the next up succeeds
-	world.engine.plugins.Records = newBackendFactories(location.open)
+	world.engine.plugins.Records = newStoreFactories(location.open)
 	world.engine.plugins.Drivers = driver.Factories{"docker": world.driver.Open}
 	releaseLock(t, location.open())
 	if _, err := world.engine.Up(t.Context(), stack, tc.upOptions); err != nil {
@@ -302,10 +302,10 @@ func testUpAfterFaultyCommand(t *testing.T, tc writeFaultCase, location recordsL
 	}
 }
 
-// newBackendFactories returns factories that open every home with this function.
-func newBackendFactories(open func() records.Backend) records.BackendFactories {
-	return records.BackendFactories{
-		file.Scheme: func(records.Location) (records.Backend, error) {
+// newStoreFactories returns factories that open every home with this function.
+func newStoreFactories(open func() records.Store) records.StoreFactories {
+	return records.StoreFactories{
+		file.Scheme: func(records.Location) (records.Store, error) {
 			return open(), nil
 		},
 	}
@@ -313,16 +313,16 @@ func newBackendFactories(open func() records.Backend) records.BackendFactories {
 
 // releaseLock releases the lock that a killed nemo left in a bucket, as nemo stack unlock
 // does.
-func releaseLock(t *testing.T, backend records.Backend) {
+func releaseLock(t *testing.T, recordsStore records.Store) {
 	t.Helper()
-	lockID, err := backend.Lock(t.Context(), records.LockInfo{ID: "01UNLOCK", Operation: "test"})
+	lockID, err := recordsStore.Lock(t.Context(), records.LockInfo{ID: "01UNLOCK", Operation: "test"})
 	var lockError *records.LockError
 	if errors.As(err, &lockError) {
 		lockID = lockError.Info.ID
 	} else if err != nil {
 		t.Fatal(err)
 	}
-	if err := backend.Unlock(t.Context(), lockID); err != nil {
+	if err := recordsStore.Unlock(t.Context(), lockID); err != nil {
 		t.Fatal(err)
 	}
 }

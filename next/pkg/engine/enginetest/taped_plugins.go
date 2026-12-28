@@ -62,16 +62,16 @@ func (t *Tape) Plugins(plugins engine.Plugins) engine.Plugins {
 		}
 	}
 
-	recordsBackends := records.BackendFactories{}
-	for scheme, openBackend := range plugins.Records {
-		recordsBackends[scheme] = func(location records.Location) (records.Backend, error) {
-			openedBackend, err := openBackend(location)
+	recordsStores := records.StoreFactories{}
+	for scheme, openStore := range plugins.Records {
+		recordsStores[scheme] = func(location records.Location) (records.Store, error) {
+			openedStore, err := openStore(location)
 			if err != nil {
 				return nil, err
 			}
-			return tapedBackend{
-				Backend: openedBackend,
-				tape:    t,
+			return tapedStore{
+				Store: openedStore,
+				tape:  t,
 			}, nil
 		}
 	}
@@ -79,7 +79,7 @@ func (t *Tape) Plugins(plugins engine.Plugins) engine.Plugins {
 	return engine.Plugins{
 		Drivers:       drivers,
 		Orchestrators: orchestrators,
-		Records:       recordsBackends,
+		Records:       recordsStores,
 		Bundles: func(keychain authn.Keychain) bundle.Source {
 			return tapedBundleSource{
 				source: plugins.Bundles(keychain),
@@ -210,13 +210,13 @@ func (o tapedOrchestrator) RemoveVolume(ctx context.Context, volumeName string) 
 	return o.FakeOrchestrator.RemoveVolume(ctx, volumeName)
 }
 
-type tapedBackend struct {
-	records.Backend
+type tapedStore struct {
+	records.Store
 	tape *Tape
 }
 
-func (b tapedBackend) Lock(ctx context.Context, lockInfo records.LockInfo) (string, error) {
-	lockID, err := b.Backend.Lock(ctx, lockInfo)
+func (s tapedStore) Lock(ctx context.Context, lockInfo records.LockInfo) (string, error) {
+	lockID, err := s.Store.Lock(ctx, lockInfo)
 	if errors.Is(err, context.Canceled) {
 		return lockID, err
 	}
@@ -224,7 +224,7 @@ func (b tapedBackend) Lock(ctx context.Context, lockInfo records.LockInfo) (stri
 	if err != nil {
 		lockResult = "held by another"
 	}
-	b.tape.RecordCall("Backend.Lock %s: %s", lockInfo.Operation, lockResult)()
+	s.tape.RecordCall("Store.Lock %s: %s", lockInfo.Operation, lockResult)()
 	return lockID, err
 }
 

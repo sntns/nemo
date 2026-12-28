@@ -29,14 +29,14 @@ type RemoveRecordsOptions struct {
 // command could uninstall it afterwards, unless Force is true.
 func (e *Engine) RemoveRecords(ctx context.Context, stack Stack, options RemoveRecordsOptions) (err error) {
 	defer sanitizeError(&err)
-	recordsBackend, _, err := e.openRecords(stack)
+	openedStore, _, err := e.openRecords(stack)
 	if err != nil {
 		return err
 	}
 	events := e.newBus(options.Events, stack.name(), "forget")
 	endCommandStep := event.StartStep(events, event.Event{Action: event.ActionForget})
 	defer func() { endCommandStep(err) }()
-	recordsStore := e.newRecordsStore(recordsBackend, stack.name(), events)
+	recordsStore := e.newRecordsStore(openedStore, stack.name(), events)
 	lockID, err := e.lockStack(ctx, recordsStore, "stack rm")
 	if err != nil {
 		return err

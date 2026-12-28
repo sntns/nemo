@@ -28,8 +28,8 @@ func TestParallelInstallersOfSeveralStacks(t *testing.T) {
 	var ups sync.WaitGroup
 	for _, stackName := range []string{"shop", "blog", "shed"} {
 		stack := Stack{
-			Manifest:       decodeManifest(t, manifestWithoutAPI),
-			RecordsBackend: memory.New(nil),
+			Manifest: decodeManifest(t, manifestWithoutAPI),
+			Records:  memory.New(nil),
 		}
 		stack.Manifest.Name = stackName
 		ups.Go(func() {

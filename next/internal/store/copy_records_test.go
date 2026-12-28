@@ -94,10 +94,10 @@ func TestCopyRecords(t *testing.T) {
 
 	t.Run("unreadable destination", func(t *testing.T) {
 		source := memory.New([]byte(shopDocument))
-		destination := unreadableBackend{memory.New(nil)}
+		destination := unreadableStore{memory.New(nil)}
 		err := store.CopyRecords(t.Context(), newStore(source), newStore(destination), records.TargetID{})
 		if !errors.Is(err, errConnectionReset) {
-			t.Errorf("expected the error of the backend, got %v", err)
+			t.Errorf("expected the error of the store, got %v", err)
 		}
 	})
 }
@@ -146,9 +146,9 @@ func newDocument(t *testing.T, selectedTargetID records.TargetID, versions insta
 
 // describeTarget returns the installations of a target, with those that are on no
 // target: "api 1, bucket 3". It returns "none" if there are no records at all.
-func describeTarget(t *testing.T, backend *memory.Backend, targetID records.TargetID) string {
+func describeTarget(t *testing.T, recordsStore *memory.Store, targetID records.TargetID) string {
 	t.Helper()
-	stackRecords, err := newStore(backend).Load(t.Context())
+	stackRecords, err := newStore(recordsStore).Load(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

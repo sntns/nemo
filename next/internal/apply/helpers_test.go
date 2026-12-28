@@ -44,16 +44,16 @@ const (
 
 var testTargetID = records.TargetID{Kind: "swarm", ID: "k2x9"}
 
-// remoteBackend is a backend across a network: a call whose context is canceled
+// remoteStore is a store across a network: a call whose context is canceled
 // fails.
-type remoteBackend struct {
-	*memory.Backend
+type remoteStore struct {
+	*memory.Store
 	// mustFail, if it is given, says which writes fail. The first write is 1.
 	mustFail   func(writeNumber int) bool
 	writeCount int
 }
 
-func (b *remoteBackend) Put(ctx context.Context, document []byte) error {
+func (b *remoteStore) Put(ctx context.Context, document []byte) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -61,22 +61,22 @@ func (b *remoteBackend) Put(ctx context.Context, document []byte) error {
 	if b.mustFail != nil && b.mustFail(b.writeCount) {
 		return errors.New("connection reset by peer")
 	}
-	return b.Backend.Put(ctx, document)
+	return b.Store.Put(ctx, document)
 }
 
 // testStack is the stack shop, with one installation, api, and an Applier that acts
 // on fakes.
 type testStack struct {
-	applier    apply.Applier
-	backend    *remoteBackend
-	fakeDriver *drivertest.FakeDriver
-	fakeTarget *orchestratortest.FakeTarget
-	events     *event.Recorder
+	applier      apply.Applier
+	recordsStore *remoteStore
+	fakeDriver   *drivertest.FakeDriver
+	fakeTarget   *orchestratortest.FakeTarget
+	events       *event.Recorder
 }
 
 func newTestStack(t *testing.T) *testStack {
 	t.Helper()
-	backend := &remoteBackend{Backend: memory.New(nil)}
+	recordsStore := &remoteStore{Store: memory.New(nil)}
 	fakeDriver := drivertest.NewFakeDriver()
 	fakeTarget := orchestratortest.NewFakeTarget(testTargetID)
 	fakeOrchestrator := fakeTarget.OpenStack("shop")
@@ -93,7 +93,7 @@ func newTestStack(t *testing.T) *testStack {
 			NetworkManager: fakeOrchestrator,
 			VolumeManager:  fakeOrchestrator,
 			ImageRemover:   fakeOrchestrator,
-			Recorder:       store.NewRecorder(store.New(backend, "shop", "nemo test", nil), nil, 10, time.Now),
+			Recorder:       store.NewRecorder(store.NewStackRecordsStore(recordsStore, "shop", "nemo test", nil), nil, 10, time.Now),
 			Runner:         runner.Runner{Driver: fakeDriver, Events: eventBus},
 			Events:         eventBus,
 			InputResolver: inputs.Resolver{
@@ -110,10 +110,10 @@ func newTestStack(t *testing.T) *testStack {
 			User: "a test",
 			Now:  time.Now,
 		},
-		backend:    backend,
-		fakeDriver: fakeDriver,
-		fakeTarget: fakeTarget,
-		events:     events,
+		recordsStore: recordsStore,
+		fakeDriver:   fakeDriver,
+		fakeTarget:   fakeTarget,
+		events:       events,
 	}
 }
 

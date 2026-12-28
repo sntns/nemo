@@ -63,8 +63,8 @@ func TestStackImportLocked(t *testing.T) {
 			env := newTestEnv(t)
 			env.mustRun("stack", "import", env.writeFile("shop.yaml", bucketYAML))
 			env.mustRun("up")
-			backend := s3.New(env.bucket, "state", tc.lockedPrefix)
-			_, err := backend.Lock(t.Context(), records.LockInfo{
+			recordsStore := s3.New(env.bucket, "state", tc.lockedPrefix)
+			_, err := recordsStore.Lock(t.Context(), records.LockInfo{
 				ID:        "01JKILLED",
 				Operation: "up",
 				Who:       "ci@runner-7",

@@ -17,8 +17,8 @@ const (
 
 // Lock takes the lock of the records and returns its ID. If another nemo holds it,
 // Lock retries until the timeout, then returns the *records.LockError.
-func (s *Store) Lock(ctx context.Context, info records.LockInfo, timeout time.Duration) (string, error) {
-	lockID, err := s.backend.Lock(ctx, info)
+func (s *StackRecordsStore) Lock(ctx context.Context, info records.LockInfo, timeout time.Duration) (string, error) {
+	lockID, err := s.store.Lock(ctx, info)
 	var lockError *records.LockError
 	if !errors.As(err, &lockError) {
 		return lockID, err
@@ -46,7 +46,7 @@ func (s *Store) Lock(ctx context.Context, info records.LockInfo, timeout time.Du
 			case <-time.After(retryDelay):
 			}
 
-			lockID, err = s.backend.Lock(ctx, info)
+			lockID, err = s.store.Lock(ctx, info)
 			if !errors.As(err, &lockError) {
 				return err
 			}
@@ -62,6 +62,6 @@ func (s *Store) Lock(ctx context.Context, info records.LockInfo, timeout time.Du
 }
 
 // Unlock removes the lock that has this ID.
-func (s *Store) Unlock(ctx context.Context, lockID string) error {
-	return s.backend.Unlock(ctx, lockID)
+func (s *StackRecordsStore) Unlock(ctx context.Context, lockID string) error {
+	return s.store.Unlock(ctx, lockID)
 }

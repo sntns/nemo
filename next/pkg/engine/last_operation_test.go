@@ -15,8 +15,8 @@ func TestLastOperation(t *testing.T) {
 	// Given a stack that is installed
 	world := newFakeWorld(t)
 	stack := Stack{
-		Manifest:       decodeManifest(t, shopManifest),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, shopManifest),
+		Records:  memory.New(nil),
 	}
 	var operationDuringUp records.Operation
 	world.driver.RegisterProgram("registry.example.com/shop/api:1.4.0-installer", func(context.Context, driver.Operation, event.Sink) driver.Exit {
@@ -57,7 +57,7 @@ func TestLastOperation(t *testing.T) {
 	}
 
 	// When the records are moved, then the move is not either
-	movedStack := Stack{Name: "shop", RecordsBackend: memory.New(nil)}
+	movedStack := Stack{Name: "shop", Records: memory.New(nil)}
 	if err := world.engine.CopyRecords(t.Context(), stack, movedStack, CopyRecordsOptions{}); err != nil {
 		t.Fatal(err)
 	}

@@ -1,5 +1,5 @@
 // Package builtins lists the plugins of nemo: the drivers, the orchestrators,
-// the records backends, and the readers of bundles and of secrets. To add one,
+// the records stores, and the readers of bundles and of secrets. To add one,
 // create its package and add a line here. A front end gives Plugins to
 // engine.New. Another program may give its own list.
 package builtins
@@ -32,7 +32,7 @@ func Plugins() engine.Plugins {
 			swarm.Name:                  swarm.Open,
 			kubernetesorchestrator.Name: kubernetesorchestrator.Open,
 		},
-		Records: records.BackendFactories{
+		Records: records.StoreFactories{
 			file.Scheme: file.Open,
 			s3.Scheme:   s3.Open,
 		},

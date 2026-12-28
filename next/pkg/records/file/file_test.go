@@ -13,21 +13,21 @@ import (
 	"github.com/sntns/nemo/next/pkg/records/recordstest"
 )
 
-func TestBackend(t *testing.T) {
-	recordstest.RunBackendSuite(t, func(t *testing.T) func() records.Backend {
+func TestStore(t *testing.T) {
+	recordstest.RunStoreSuite(t, func(t *testing.T) func() records.Store {
 		folder := filepath.Join(t.TempDir(), "shop")
-		return func() records.Backend { return file.New(folder) }
+		return func() records.Store { return file.New(folder) }
 	})
 }
 
 // Another version of nemo looks for these files.
 func TestFileNames(t *testing.T) {
 	folder := t.TempDir()
-	backend := file.New(folder)
-	if _, err := backend.Lock(t.Context(), records.LockInfo{ID: "01B"}); err != nil {
+	recordsStore := file.New(folder)
+	if _, err := recordsStore.Lock(t.Context(), records.LockInfo{ID: "01B"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := backend.Put(t.Context(), []byte("{}")); err != nil {
+	if err := recordsStore.Put(t.Context(), []byte("{}")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -50,7 +50,7 @@ func TestFileNames(t *testing.T) {
 	if expected := `{"id":"01B","operation":"","who":"","version":"","created":"0001-01-01T00:00:00Z"}`; string(lockContent) != expected {
 		t.Errorf("expected %s, got %s", expected, lockContent)
 	}
-	if err := backend.Unlock(t.Context(), "01B"); err != nil {
+	if err := recordsStore.Unlock(t.Context(), "01B"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -58,11 +58,11 @@ func TestFileNames(t *testing.T) {
 // The document has the outputs in clear.
 func TestPermissions(t *testing.T) {
 	folder := filepath.Join(t.TempDir(), "shop")
-	backend := file.New(folder)
-	if _, err := backend.Lock(t.Context(), records.LockInfo{ID: "1"}); err != nil {
+	recordsStore := file.New(folder)
+	if _, err := recordsStore.Lock(t.Context(), records.LockInfo{ID: "1"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := backend.Put(t.Context(), []byte("{}")); err != nil {
+	if err := recordsStore.Put(t.Context(), []byte("{}")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -87,15 +87,15 @@ func TestPutInReadOnlyFolder(t *testing.T) {
 		t.Skip("root can write in a read-only folder")
 	}
 	folder := t.TempDir()
-	backend := file.New(folder)
-	if err := backend.Put(t.Context(), []byte("one")); err != nil {
+	recordsStore := file.New(folder)
+	if err := recordsStore.Put(t.Context(), []byte("one")); err != nil {
 		t.Fatal(err)
 	}
 
 	if err := os.Chmod(folder, 0o500); err != nil {
 		t.Fatal(err)
 	}
-	putError := backend.Put(t.Context(), []byte("two"))
+	putError := recordsStore.Put(t.Context(), []byte("two"))
 	if err := os.Chmod(folder, 0o700); err != nil {
 		t.Fatal(err)
 	}

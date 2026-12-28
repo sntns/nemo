@@ -12,10 +12,10 @@ type Stack struct {
 	Manifest *manifest.Manifest
 	// Name is the name of the stack if there is no manifest.
 	Name string
-	// RecordsBackend has the records if the caller keeps them itself, as the provider
-	// does in memory. If it is nil, they are in the place that the manifest gives, or
+	// Records is where the caller keeps the records, if it does so itself, as the
+	// provider does in memory. If it is nil, they are in the place that the manifest gives, or
 	// else in the home.
-	RecordsBackend records.Backend
+	Records records.Store
 	// TargetID selects the records of one target. If it is empty, GetRecords selects the
 	// target of the last command.
 	TargetID records.TargetID

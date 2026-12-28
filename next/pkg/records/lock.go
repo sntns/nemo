@@ -7,7 +7,7 @@ import (
 	"github.com/sntns/nemo/next/pkg/errdefs"
 )
 
-// LockInfo describes the command that has the lock. A backend saves it with the
+// LockInfo describes the command that has the lock. A store saves it with the
 // lock, and returns it in a LockError.
 type LockInfo struct {
 	ID        string    `json:"id"`
@@ -20,11 +20,11 @@ type LockInfo struct {
 
 // LockError is returned when another nemo has the lock.
 type LockError struct {
-	// Stack is set by nemo: a backend does not know the name of the stack.
+	// Stack is set by nemo: a store does not know the name of the stack.
 	Stack string
 	// Location is the place of the locked records. It is set by nemo too.
 	Location string
-	// Info is empty if the backend could not read it.
+	// Info is empty if the store could not read it.
 	Info LockInfo
 	// OutlivesProcess is true if the lock remains when its nemo is killed. The
 	// user must then remove it with nemo stack unlock.

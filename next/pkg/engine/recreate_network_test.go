@@ -77,8 +77,8 @@ func TestUpChangedNetwork(t *testing.T) {
 			world := newFakeWorld(t)
 			world.setNetworkHash("sha256:one")
 			shop := Stack{
-				Manifest:       decodeManifest(t, shopManifest),
-				RecordsBackend: memory.New(nil),
+				Manifest: decodeManifest(t, shopManifest),
+				Records:  memory.New(nil),
 			}
 			_, err := world.engine.Up(t.Context(), shop, UpOptions{})
 			if err != nil {
@@ -238,8 +238,8 @@ func TestUpAfterKillWhileNetworkIsRecreated(t *testing.T) {
 				world := newFakeWorld(t)
 				world.setNetworkHash("sha256:one")
 				shop := Stack{
-					Manifest:       decodeManifest(t, shopManifest),
-					RecordsBackend: memory.New(nil),
+					Manifest: decodeManifest(t, shopManifest),
+					Records:  memory.New(nil),
 				}
 				_, err := world.engine.Up(t.Context(), shop, UpOptions{})
 				if err != nil {
@@ -298,8 +298,8 @@ func TestUpAfterStopOnceNetworkIsRecreated(t *testing.T) {
 				world := newFakeWorld(t)
 				world.setNetworkHash("sha256:one")
 				shop := Stack{
-					Manifest:       decodeManifest(t, shopManifest),
-					RecordsBackend: memory.New(nil),
+					Manifest: decodeManifest(t, shopManifest),
+					Records:  memory.New(nil),
 				}
 				_, err := world.engine.Up(t.Context(), shop, UpOptions{})
 				if err != nil {

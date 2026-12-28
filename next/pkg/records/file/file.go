@@ -19,7 +19,7 @@ import (
 	"github.com/sntns/nemo/next/pkg/records"
 )
 
-// Scheme is the scheme of the locations of this backend.
+// Scheme is the scheme of the locations of this store.
 const Scheme = "file"
 
 const (
@@ -28,36 +28,36 @@ const (
 )
 
 var (
-	_ records.Backend     = (*Backend)(nil)
-	_ records.StackLister = (*Backend)(nil)
+	_ records.Store       = (*Store)(nil)
+	_ records.StackLister = (*Store)(nil)
 )
 
-// Backend is the records.Backend of a folder.
-type Backend struct {
+// Store is the records.Store of a folder.
+type Store struct {
 	folder string
-	// lockFile is open while this Backend holds the lock.
+	// lockFile is open while this Store holds the lock.
 	lockFile *os.File
 	lockID   string
 }
 
-// Open returns the backend of a folder.
-func Open(location records.Location) (records.Backend, error) {
+// Open returns the store of a folder.
+func Open(location records.Location) (records.Store, error) {
 	return New(location.Path), nil
 }
 
-// New returns the backend of a folder.
-func New(folder string) *Backend {
-	return &Backend{folder: folder}
+// New returns the store of a folder.
+func New(folder string) *Store {
+	return &Store{folder: folder}
 }
 
-func (b *Backend) Describe() string {
-	return b.folder
+func (s *Store) Describe() string {
+	return s.folder
 }
 
-func (b *Backend) Get(context.Context) ([]byte, error) {
-	document, err := os.ReadFile(filepath.Join(b.folder, documentFileName))
+func (s *Store) Get(context.Context) ([]byte, error) {
+	document, err := os.ReadFile(filepath.Join(s.folder, documentFileName))
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, errdefs.Errorf(errdefs.ErrNotFound, "no records in %s", b.folder)
+		return nil, errdefs.Errorf(errdefs.ErrNotFound, "no records in %s", s.folder)
 	}
 	if err != nil {
 		return nil, err
@@ -65,30 +65,30 @@ func (b *Backend) Get(context.Context) ([]byte, error) {
 	return document, nil
 }
 
-func (b *Backend) Put(_ context.Context, document []byte) error {
-	if err := os.MkdirAll(b.folder, 0o700); err != nil {
+func (s *Store) Put(_ context.Context, document []byte) error {
+	if err := os.MkdirAll(s.folder, 0o700); err != nil {
 		return err
 	}
-	return atomicwriter.WriteFile(filepath.Join(b.folder, documentFileName), document, 0o600)
+	return atomicwriter.WriteFile(filepath.Join(s.folder, documentFileName), document, 0o600)
 }
 
-func (b *Backend) Delete(context.Context) error {
-	err := os.Remove(filepath.Join(b.folder, documentFileName))
+func (s *Store) Delete(context.Context) error {
+	err := os.Remove(filepath.Join(s.folder, documentFileName))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	return err
 }
 
-func (b *Backend) Lock(_ context.Context, info records.LockInfo) (string, error) {
+func (s *Store) Lock(_ context.Context, info records.LockInfo) (string, error) {
 	lockContent, err := json.Marshal(info)
 	if err != nil {
 		return "", err
 	}
-	if err := os.MkdirAll(b.folder, 0o700); err != nil {
+	if err := os.MkdirAll(s.folder, 0o700); err != nil {
 		return "", err
 	}
-	lockPath := filepath.Join(b.folder, lockFileName)
+	lockPath := filepath.Join(s.folder, lockFileName)
 	lockFile, err := os.OpenFile(lockPath, os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
 		return "", err
@@ -123,17 +123,17 @@ func (b *Backend) Lock(_ context.Context, info records.LockInfo) (string, error)
 		lockFile.Close()
 		return "", err
 	}
-	b.lockFile = lockFile
-	b.lockID = info.ID
+	s.lockFile = lockFile
+	s.lockID = info.ID
 	return info.ID, nil
 }
 
-func (b *Backend) Unlock(_ context.Context, lockID string) error {
-	if b.lockFile == nil || b.lockID != lockID {
-		return errdefs.Errorf(errdefs.ErrNotFound, "no lock to remove: the records are in the folder %s, where a lock is released when nemo ends", b.folder)
+func (s *Store) Unlock(_ context.Context, lockID string) error {
+	if s.lockFile == nil || s.lockID != lockID {
+		return errdefs.Errorf(errdefs.ErrNotFound, "no lock to remove: the records are in the folder %s, where a lock is released when nemo ends", s.folder)
 	}
-	lockFile := b.lockFile
-	b.lockFile = nil
+	lockFile := s.lockFile
+	s.lockFile = nil
 	truncateError := lockFile.Truncate(0)
 	closeError := lockFile.Close()
 	return errors.Join(truncateError, closeError)
@@ -141,8 +141,8 @@ func (b *Backend) Unlock(_ context.Context, lockID string) error {
 
 // ListStacks returns the subfolders that have a document. An error to read one
 // of them is returned: its stack would be missing from the list without a word.
-func (b *Backend) ListStacks(context.Context) ([]string, error) {
-	entries, err := os.ReadDir(b.folder)
+func (s *Store) ListStacks(context.Context) ([]string, error) {
+	entries, err := os.ReadDir(s.folder)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -151,7 +151,7 @@ func (b *Backend) ListStacks(context.Context) ([]string, error) {
 	}
 	var stackNames []string
 	for _, entry := range entries {
-		stackFolder := filepath.Join(b.folder, entry.Name())
+		stackFolder := filepath.Join(s.folder, entry.Name())
 		// Stat also follows a link to a folder, which entry.IsDir does not.
 		folderInfo, err := os.Stat(stackFolder)
 		if errors.Is(err, fs.ErrNotExist) {

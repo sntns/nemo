@@ -102,7 +102,7 @@ func newClusterWorld(t *testing.T) *clusterWorld {
 					return kubernetestarget.New(config, kubernetestarget.WithClient(world.cluster.Client))
 				},
 			},
-			Records: records.BackendFactories{file.Scheme: file.Open},
+			Records: records.StoreFactories{file.Scheme: file.Open},
 		}),
 		WithHome(t.TempDir()),
 	)

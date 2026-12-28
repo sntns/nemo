@@ -41,19 +41,19 @@ func TestPlanChangesNothing(t *testing.T) {
 			// Given an installed stack, with the runs of killed commands, whose lock is taken
 			world := newFakeWorld(t)
 			world.engine.lockTimeout = 0
-			backend := memory.New(nil)
+			recordsStore := memory.New(nil)
 			shop := Stack{
-				Manifest:       decodeManifest(t, shopManifest),
-				RecordsBackend: backend,
+				Manifest: decodeManifest(t, shopManifest),
+				Records:  recordsStore,
 			}
 			_, err := world.engine.Up(t.Context(), shop, UpOptions{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			recordKilledRun(t, world, backend, "api", "1.4.0", "01KILLED", "upgrade")
+			recordKilledRun(t, world, recordsStore, "api", "1.4.0", "01KILLED", "upgrade")
 			addRunObject(world, "api", "01KILLED", "upgrade", driver.StateExited, driver.Exit{})
 			addRunObject(world, "database", "01OTHERS", "upgrade", driver.StateExited, driver.Exit{})
-			_, err = backend.Lock(t.Context(), records.LockInfo{
+			_, err = recordsStore.Lock(t.Context(), records.LockInfo{
 				ID:        "1",
 				Who:       "ana@mac",
 				Operation: "up",
@@ -61,7 +61,7 @@ func TestPlanChangesNothing(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			documentBefore := backend.Document()
+			documentBefore := recordsStore.Document()
 			callCount := len(world.target.Calls())
 
 			// When a plan is made
@@ -71,7 +71,7 @@ func TestPlanChangesNothing(t *testing.T) {
 			if err != nil {
 				t.Fatalf("expected a plan while another command has the lock, got %v", err)
 			}
-			if got := backend.Document(); !bytes.Equal(got, documentBefore) {
+			if got := recordsStore.Document(); !bytes.Equal(got, documentBefore) {
 				t.Errorf("expected the records %s, got %s", documentBefore, got)
 			}
 			if got := world.target.Calls()[callCount:]; len(got) > 0 {
@@ -91,8 +91,8 @@ func TestPlanChangesNothing(t *testing.T) {
 func TestPlanUpInterruptedDuringStatus(t *testing.T) {
 	world := newFakeWorld(t)
 	shop := Stack{
-		Manifest:       decodeManifest(t, shopManifest),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, shopManifest),
+		Records:  memory.New(nil),
 	}
 	_, err := world.engine.Up(t.Context(), shop, UpOptions{})
 	if err != nil {
@@ -186,9 +186,9 @@ func TestUpInvalidRequest(t *testing.T) {
 				manifestYAML = tc.manifestYAML
 			}
 			stack := Stack{
-				Name:           tc.stackName,
-				Manifest:       decodeManifest(t, manifestYAML),
-				RecordsBackend: memory.New(nil),
+				Name:     tc.stackName,
+				Manifest: decodeManifest(t, manifestYAML),
+				Records:  memory.New(nil),
 			}
 
 			_, err := world.engine.Up(t.Context(), stack, tc.options)

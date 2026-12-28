@@ -41,11 +41,11 @@ func TestApplyRefusesAChangeSinceTheReview(t *testing.T) {
 	t.Run("installation removed from the manifest", func(t *testing.T) {
 		// api would be uninstalled.
 		world := newFakeWorld(t)
-		backend := memory.New(nil)
-		_, reviewedPlan := installAndPlan(t, world, backend)
+		recordsStore := memory.New(nil)
+		_, reviewedPlan := installAndPlan(t, world, recordsStore)
 		runCountBefore := len(world.driver.Operations())
 
-		stackWithoutAPI := Stack{Manifest: decodeManifest(t, manifestWithoutAPI), RecordsBackend: backend}
+		stackWithoutAPI := Stack{Manifest: decodeManifest(t, manifestWithoutAPI), Records: recordsStore}
 		_, err := world.engine.Apply(t.Context(), stackWithoutAPI, reviewedPlan, ApplyOptions{})
 		if !errors.Is(err, errdefs.ErrConflict) {
 			t.Errorf("expected ErrConflict, got %v", err)
@@ -58,8 +58,8 @@ func TestApplyRefusesAChangeSinceTheReview(t *testing.T) {
 	t.Run("installation recorded by another command", func(t *testing.T) {
 		// The manifest does not have api: it would be uninstalled.
 		world := newFakeWorld(t)
-		backend := memory.New(nil)
-		stackWithoutAPI := Stack{Manifest: decodeManifest(t, manifestWithoutAPI), RecordsBackend: backend}
+		recordsStore := memory.New(nil)
+		stackWithoutAPI := Stack{Manifest: decodeManifest(t, manifestWithoutAPI), Records: recordsStore}
 		if _, err := world.engine.Up(t.Context(), stackWithoutAPI, UpOptions{}); err != nil {
 			t.Fatal(err)
 		}
@@ -67,7 +67,7 @@ func TestApplyRefusesAChangeSinceTheReview(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		shop := Stack{Manifest: decodeManifest(t, shopManifest), RecordsBackend: backend}
+		shop := Stack{Manifest: decodeManifest(t, shopManifest), Records: recordsStore}
 		if _, err := world.engine.Up(t.Context(), shop, UpOptions{}); err != nil {
 			t.Fatal(err)
 		}
@@ -88,7 +88,7 @@ func TestApplyRefusesAChangeSinceTheReview(t *testing.T) {
 func TestApplyRefusesToRecreateANetworkAttachedSinceTheReview(t *testing.T) {
 	// Given a reviewed plan that recreates the network
 	world := newFakeWorld(t)
-	shop := Stack{Manifest: decodeManifest(t, shopManifest), RecordsBackend: memory.New(nil)}
+	shop := Stack{Manifest: decodeManifest(t, shopManifest), Records: memory.New(nil)}
 	if _, err := world.engine.Up(t.Context(), shop, UpOptions{}); err != nil {
 		t.Fatal(err)
 	}
@@ -132,11 +132,11 @@ func TestApplyReviewedPlanAfterKill(t *testing.T) {
 		if _, err := world.engine.Up(t.Context(), shop, UpOptions{}); err != nil {
 			t.Fatal(err)
 		}
-		backend, _, err := world.engine.openRecords(shop)
+		recordsStore, _, err := world.engine.openRecords(shop)
 		if err != nil {
 			t.Fatal(err)
 		}
-		recordKilledRun(t, world, backend, "api", "1.4.0", "01KILLED", "upgrade")
+		recordKilledRun(t, world, recordsStore, "api", "1.4.0", "01KILLED", "upgrade")
 		addRunObject(world, "api", "01KILLED", "upgrade", driver.StateExited, driver.Exit{})
 
 		reviewedPlan, err := world.engine.PlanUp(t.Context(), shop, UpOptions{})
@@ -152,20 +152,20 @@ func TestApplyReviewedPlanAfterKill(t *testing.T) {
 	// same ones, without the run.
 	t.Run("run that the records do not have", func(t *testing.T) {
 		world := newFakeWorld(t)
-		backend := memory.New(nil)
-		shop := Stack{Manifest: decodeManifest(t, shopManifest), RecordsBackend: backend}
+		recordsStore := memory.New(nil)
+		shop := Stack{Manifest: decodeManifest(t, shopManifest), Records: recordsStore}
 		if _, err := world.engine.Up(t.Context(), shop, UpOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		addRunObject(world, "api", "01OTHER", "upgrade", driver.StateExited, driver.Exit{})
-		savedRecords := backend.Document()
+		savedRecords := recordsStore.Document()
 
-		plannedStack := Stack{Manifest: decodeManifest(t, shopManifest), RecordsBackend: memory.New(savedRecords)}
+		plannedStack := Stack{Manifest: decodeManifest(t, shopManifest), Records: memory.New(savedRecords)}
 		reviewedPlan, err := world.engine.PlanUp(t.Context(), plannedStack, UpOptions{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		appliedStack := Stack{Manifest: decodeManifest(t, shopManifest), RecordsBackend: memory.New(savedRecords)}
+		appliedStack := Stack{Manifest: decodeManifest(t, shopManifest), Records: memory.New(savedRecords)}
 		if _, err := world.engine.Apply(t.Context(), appliedStack, reviewedPlan, ApplyOptions{}); err != nil {
 			t.Errorf("expected the reviewed plan to be applied, got %v", err)
 		}
@@ -175,12 +175,12 @@ func TestApplyReviewedPlanAfterKill(t *testing.T) {
 		world := newFakeWorld(t)
 		addRunObject(world, "api", "01OTHER", "upgrade", driver.StateExited, driver.Exit{})
 
-		plannedStack := Stack{Manifest: decodeManifest(t, shopManifest), RecordsBackend: memory.New(nil)}
+		plannedStack := Stack{Manifest: decodeManifest(t, shopManifest), Records: memory.New(nil)}
 		reviewedPlan, err := world.engine.PlanUp(t.Context(), plannedStack, UpOptions{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		appliedStack := Stack{Manifest: decodeManifest(t, shopManifest), RecordsBackend: memory.New(nil)}
+		appliedStack := Stack{Manifest: decodeManifest(t, shopManifest), Records: memory.New(nil)}
 		if _, err := world.engine.Apply(t.Context(), appliedStack, reviewedPlan, ApplyOptions{}); err != nil {
 			t.Errorf("expected the reviewed plan to be applied, got %v", err)
 		}

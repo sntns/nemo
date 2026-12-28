@@ -293,7 +293,7 @@ func (env *testEnv) engineOptions() []engine.Option {
 			}, nil
 		}
 	}
-	plugins.Records[s3.Scheme] = func(location records.Location) (records.Backend, error) {
+	plugins.Records[s3.Scheme] = func(location records.Location) (records.Store, error) {
 		return s3.New(env.bucket, location.URL.Host, strings.Trim(location.URL.Path, "/")), nil
 	}
 	return []engine.Option{

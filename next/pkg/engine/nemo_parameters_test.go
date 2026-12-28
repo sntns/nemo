@@ -90,10 +90,10 @@ const expectedVolumeTypes = `{"data":{"driver":"local","options":{"device":":/{{
 func TestUpVolumeTypes(t *testing.T) {
 	// Given a target that has types of volume
 	world := newSiteWorld(t)
-	backend := memory.New(nil)
+	recordsStore := memory.New(nil)
 	stack := Stack{
-		Manifest:       decodeManifest(t, addVolumeTypes(siteManifest, nfsVolumeTypes)),
-		RecordsBackend: backend,
+		Manifest: decodeManifest(t, addVolumeTypes(siteManifest, nfsVolumeTypes)),
+		Records:  recordsStore,
 	}
 	if _, err := world.engine.Up(t.Context(), stack, UpOptions{}); err != nil {
 		t.Fatal(err)
@@ -113,8 +113,8 @@ func TestUpVolumeTypes(t *testing.T) {
 	// When the manifest does not list the site any more, nor the types that it used, then
 	// its uninstall still gets them
 	stackWithoutSite := Stack{
-		Manifest:       decodeManifest(t, manifestWithoutAPI),
-		RecordsBackend: backend,
+		Manifest: decodeManifest(t, manifestWithoutAPI),
+		Records:  recordsStore,
 	}
 	if _, err := world.engine.Up(t.Context(), stackWithoutSite, UpOptions{}); err != nil {
 		t.Fatal(err)
@@ -144,18 +144,18 @@ func TestPlanUpChangedVolumeTypes(t *testing.T) {
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
 			world := newSiteWorld(t)
-			backend := memory.New(nil)
+			recordsStore := memory.New(nil)
 			installedStack := Stack{
-				Manifest:       decodeManifest(t, addVolumeTypes(siteManifest, nfsVolumeTypes)),
-				RecordsBackend: backend,
+				Manifest: decodeManifest(t, addVolumeTypes(siteManifest, nfsVolumeTypes)),
+				Records:  recordsStore,
 			}
 			if _, err := world.engine.Up(t.Context(), installedStack, UpOptions{}); err != nil {
 				t.Fatal(err)
 			}
 
 			stack := Stack{
-				Manifest:       decodeManifest(t, addVolumeTypes(siteManifest, test.volumeTypes)),
-				RecordsBackend: backend,
+				Manifest: decodeManifest(t, addVolumeTypes(siteManifest, test.volumeTypes)),
+				Records:  recordsStore,
 			}
 			upPlan, err := world.engine.PlanUp(t.Context(), stack, UpOptions{Policy: plan.PolicyOnChange})
 			if err != nil {
@@ -229,14 +229,14 @@ func TestNemoParametersOfTheStack(t *testing.T) {
 
 	// Given a stack that has volumes, and a parameter of the name of one of nemo
 	world := newSiteWorld(t)
-	backend := memory.New(nil)
+	recordsStore := memory.New(nil)
 	stackWithVolumes := Stack{
 		Manifest: decodeManifest(t, siteManifest+`parameters: {nemo-orchestrator: compose}
 volumes:
   uploads: {driver: local, driver_opts: {type: nfs}}
   media: {external: true, name: media-of-the-host}
 `),
-		RecordsBackend: backend,
+		Records: recordsStore,
 	}
 	if _, err := world.engine.Up(t.Context(), stackWithVolumes, UpOptions{}); err != nil {
 		t.Fatal(err)
@@ -255,8 +255,8 @@ volumes:
 	// When the volumes are removed from the manifest, then an up changes the site, and a
 	// down does not need them
 	stackWithoutVolumes := Stack{
-		Manifest:       decodeManifest(t, siteManifest),
-		RecordsBackend: backend,
+		Manifest: decodeManifest(t, siteManifest),
+		Records:  recordsStore,
 	}
 	upPlan, err := world.engine.PlanUp(t.Context(), stackWithoutVolumes, UpOptions{Policy: plan.PolicyOnChange})
 	if err != nil {

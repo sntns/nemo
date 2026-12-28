@@ -81,8 +81,8 @@ func newWorldWithLayouts(t *testing.T) (*fakeWorld, *fakeLayouts, Stack) {
 func (l *fakeLayouts) newStack(t *testing.T, manifestYAML string) Stack {
 	t.Helper()
 	return Stack{
-		Manifest:       decodeManifest(t, strings.ReplaceAll(manifestYAML, "FOLDER", l.folder)),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, strings.ReplaceAll(manifestYAML, "FOLDER", l.folder)),
+		Records:  memory.New(nil),
 	}
 }
 

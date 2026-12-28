@@ -43,8 +43,8 @@ func TestPlanUpOnChange(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			world := newFakeWorld(t)
 			stack := Stack{
-				Manifest:       decodeManifest(t, shopManifest),
-				RecordsBackend: memory.New(nil),
+				Manifest: decodeManifest(t, shopManifest),
+				Records:  memory.New(nil),
 			}
 			options := UpOptions{Policy: plan.PolicyOnChange, CheckStatuses: true}
 			if _, err := world.engine.Up(t.Context(), stack, options); err != nil {
@@ -65,35 +65,35 @@ func TestPlanUpOnChange(t *testing.T) {
 	}
 }
 
-// countingBackend counts the readings of the records.
-type countingBackend struct {
-	records.Backend
+// countingStore counts the readings of the records.
+type countingStore struct {
+	records.Store
 	getCount atomic.Int64
 }
 
-func (b *countingBackend) Get(ctx context.Context) ([]byte, error) {
+func (b *countingStore) Get(ctx context.Context) ([]byte, error) {
 	b.getCount.Add(1)
-	return b.Backend.Get(ctx)
+	return b.Store.Get(ctx)
 }
 
 // Two readings may differ: a plan decides from one.
 func TestPlanUpReadsTheRecordsOnce(t *testing.T) {
 	world := newFakeWorld(t)
-	backend := &countingBackend{Backend: memory.New(nil)}
+	recordsStore := &countingStore{Store: memory.New(nil)}
 	stack := Stack{
-		Manifest:       decodeManifest(t, shopManifest),
-		RecordsBackend: backend,
+		Manifest: decodeManifest(t, shopManifest),
+		Records:  recordsStore,
 	}
 	if _, err := world.engine.Up(t.Context(), stack, UpOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	backend.getCount.Store(0)
+	recordsStore.getCount.Store(0)
 
 	if _, err := world.engine.PlanUp(t.Context(), stack, UpOptions{Policy: plan.PolicyOnChange}); err != nil {
 		t.Fatal(err)
 	}
 
-	if getCount := backend.getCount.Load(); getCount != 1 {
+	if getCount := recordsStore.getCount.Load(); getCount != 1 {
 		t.Errorf("expected the records read once, got %d times", getCount)
 	}
 }
@@ -134,9 +134,9 @@ func TestPlanWhileAnotherCommandRecordsARun(t *testing.T) {
 		name           string
 		isDown         bool
 		runsBeforeList bool
-		// backend has the records of a caller that saves them itself: the other command
+		// store has the records of a caller that saves them itself: the other command
 		// leaves its run objects. If it is nil, the records are in the home.
-		backend      records.Backend
+		recordsStore records.Store
 		expectedNode string
 	}{
 		{
@@ -151,7 +151,7 @@ func TestPlanWhileAnotherCommandRecordsARun(t *testing.T) {
 		{
 			name:           "up, run object of a run that the other command started and recorded",
 			runsBeforeList: true,
-			backend:        memory.New(nil),
+			recordsStore:   memory.New(nil),
 			expectedNode:   "installation:keeper upgrade runs at every up",
 		},
 		{
@@ -170,15 +170,15 @@ func TestPlanWhileAnotherCommandRecordsARun(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Given an upgrade that ended, and whose end is not recorded yet
 			world := newKeeperWorld(t)
-			stack := newKeeperStack(t, "1.0.0", tc.backend)
+			stack := newKeeperStack(t, "1.0.0", tc.recordsStore)
 			if _, err := world.engine.Up(t.Context(), stack, UpOptions{}); err != nil {
 				t.Fatal(err)
 			}
-			backend, _, err := world.engine.openRecords(stack)
+			recordsStore, _, err := world.engine.openRecords(stack)
 			if err != nil {
 				t.Fatal(err)
 			}
-			recordKilledRun(t, world.fakeWorld, backend, "keeper", "1.0.0", "01ENDED", "upgrade")
+			recordKilledRun(t, world.fakeWorld, recordsStore, "keeper", "1.0.0", "01ENDED", "upgrade")
 			changeStackRecords(t, world.fakeWorld, stack, func(stackRecords *records.StackRecords) {
 				stackRecords.Installations["keeper"].PendingRun.InstallerStarted = true
 			})
@@ -209,7 +209,7 @@ func TestPlanWhileAnotherCommandRecordsARun(t *testing.T) {
 			}
 
 			// Then the plan is made from the records of the other command
-			if run := findRun(t, world.fakeWorld, tc.backend, "keeper", "01ENDED"); run.Status != records.Succeeded {
+			if run := findRun(t, world.fakeWorld, tc.recordsStore, "keeper", "01ENDED"); run.Status != records.Succeeded {
 				t.Fatalf("expected the other command to record that 01ENDED succeeded, got %+v", run)
 			}
 			if nodes := plantest.FormatNodes(stackPlan); !slices.Equal(nodes, []string{tc.expectedNode}) {

@@ -11,14 +11,14 @@ import (
 
 func TestRecordRecoveredRunPending(t *testing.T) {
 	// Given a pending run, left by a nemo that was killed
-	backend := memory.New(nil)
-	killedRecorder := store.NewRecorder(newStore(backend), nil, 10, time.Now)
+	recordsStore := memory.New(nil)
+	killedRecorder := store.NewRecorder(newStore(recordsStore), nil, 10, time.Now)
 	if err := killedRecorder.RecordRunStart(t.Context(), "api", newPendingRun("01", records.ActionInstall), []byte(`{}`)); err != nil {
 		t.Fatal(err)
 	}
 
 	// When the next one finds that it succeeded
-	recorder := store.NewRecorder(newStore(backend), killedRecorder.StackRecords(), 10, time.Now)
+	recorder := store.NewRecorder(newStore(recordsStore), killedRecorder.StackRecords(), 10, time.Now)
 	endedAt := time.Date(2026, 5, 4, 9, 30, 0, 0, time.UTC)
 	run, err := recorder.RecordRecoveredRun(t.Context(), "api", newPendingRun("01", records.ActionInstall), nil, store.RunResult{
 		Status:  records.Succeeded,
@@ -40,8 +40,8 @@ func TestRecordRecoveredRunUnknown(t *testing.T) {
 	for _, installationName := range []string{"api", "web"} {
 		t.Run(installationName, func(t *testing.T) {
 			// Given records that have api, but neither web nor the run
-			backend := memory.New(nil)
-			recorder := store.NewRecorder(newStore(backend), nil, 10, time.Now)
+			recordsStore := memory.New(nil)
+			recorder := store.NewRecorder(newStore(recordsStore), nil, 10, time.Now)
 			if err := recorder.RecordRunStart(t.Context(), "api", newPendingRun("01", records.ActionInstall), []byte(`{}`)); err != nil {
 				t.Fatal(err)
 			}
@@ -57,7 +57,7 @@ func TestRecordRecoveredRunUnknown(t *testing.T) {
 			if run.Status != records.Failed {
 				t.Errorf("expected a failed run, got %+v", run)
 			}
-			installation := loadInstallation(t, backend, installationName)
+			installation := loadInstallation(t, recordsStore, installationName)
 			if installation.LastAppliedRun.ID != "02" || installation.LastRun().ID != "02" {
 				t.Errorf("expected 02 as the last run, got %+v", installation)
 			}
@@ -68,20 +68,20 @@ func TestRecordRecoveredRunUnknown(t *testing.T) {
 // Only an installation that was installed can be upgraded, even if the upgrade
 // failed.
 func TestRecordRecoveredRunUnknownUpgrade(t *testing.T) {
-	backend := memory.New(nil)
-	recorder := store.NewRecorder(newStore(backend), nil, 10, time.Now)
+	recordsStore := memory.New(nil)
+	recorder := store.NewRecorder(newStore(recordsStore), nil, 10, time.Now)
 	if _, err := recorder.RecordRecoveredRun(t.Context(), "api", newPendingRun("02", records.ActionUpgrade), nil, store.RunResult{Status: records.Failed}); err != nil {
 		t.Fatal(err)
 	}
-	if api := loadInstallation(t, backend, "api"); !api.Installed {
+	if api := loadInstallation(t, recordsStore, "api"); !api.Installed {
 		t.Errorf("expected api installed, got %+v", api)
 	}
 }
 
 func TestRecordRecoveredRunReplacesPendingRun(t *testing.T) {
 	// Given an installation that has a pending upgrade
-	backend := memory.New(nil)
-	recorder := store.NewRecorder(newStore(backend), nil, 10, time.Now)
+	recordsStore := memory.New(nil)
+	recorder := store.NewRecorder(newStore(recordsStore), nil, 10, time.Now)
 	if err := recorder.RecordRunStart(t.Context(), "api", newPendingRun("01", records.ActionInstall), []byte(`{}`)); err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestRecordRecoveredRunReplacesPendingRun(t *testing.T) {
 	}
 
 	// Then the upgrade is recorded as failed, and api as uninstalled
-	api := loadInstallation(t, backend, "api")
+	api := loadInstallation(t, recordsStore, "api")
 	if len(api.Runs) != 3 {
 		t.Fatalf("expected three runs, got %+v", api.Runs)
 	}
