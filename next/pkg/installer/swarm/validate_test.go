@@ -1,6 +1,7 @@
 package swarm
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/compose-spec/compose-go/v2/types"
@@ -120,4 +121,75 @@ func TestDeployerValidate(t *testing.T) {
 	}
 	require.ErrorContains(t, (&Deployer{}).Validate(project), "services.web.privileged")
 	require.ErrorContains(t, Validate(project), "services.web.privileged")
+}
+
+// Swarm ignores these settings without a word: the bundle is refused instead.
+func TestValidateUnsupportedOptions(t *testing.T) {
+	testCases := map[string]struct {
+		change        func(web *types.ServiceConfig)
+		expectedError string
+	}{
+		"links": {
+			change:        func(web *types.ServiceConfig) { web.Links = []string{"database"} },
+			expectedError: "services.web.links: not supported by Swarm",
+		},
+		"network_mode": {
+			change:        func(web *types.ServiceConfig) { web.NetworkMode = "host" },
+			expectedError: "services.web.network_mode: not supported by Swarm",
+		},
+		"devices": {
+			change: func(web *types.ServiceConfig) {
+				web.Devices = []types.DeviceMapping{{Source: "/dev/ttyUSB0", Target: "/dev/ttyUSB0"}}
+			},
+			expectedError: "services.web.devices: not supported by Swarm",
+		},
+		"ipc": {
+			change:        func(web *types.ServiceConfig) { web.Ipc = "host" },
+			expectedError: "services.web.ipc: not supported by Swarm",
+		},
+		"shm_size": {
+			change:        func(web *types.ServiceConfig) { web.ShmSize = 1 << 20 },
+			expectedError: "services.web.shm_size: not supported by Swarm",
+		},
+		"security_opt": {
+			change:        func(web *types.ServiceConfig) { web.SecurityOpt = []string{"no-new-privileges"} },
+			expectedError: "services.web.security_opt: not supported by Swarm",
+		},
+		"cpus": {
+			change:        func(web *types.ServiceConfig) { web.CPUS = 0.5 },
+			expectedError: "services.web.cpus: not supported by Swarm: use deploy.resources",
+		},
+		"tmpfs with options": {
+			change:        func(web *types.ServiceConfig) { web.Tmpfs = []string{"/run:size=1m"} },
+			expectedError: "services.web.tmpfs[0]: options are not supported by Swarm: use a tmpfs volume",
+		},
+	}
+	for name, testCase := range testCases {
+		t.Run(name, func(t *testing.T) {
+			web := types.ServiceConfig{Name: "web"}
+			web.Image = "nginx"
+			testCase.change(&web)
+			project := &types.Project{
+				Name:     "shop",
+				Services: types.Services{"web": web},
+			}
+
+			require.EqualError(t, validateProject(project).Err(), testCase.expectedError)
+		})
+	}
+}
+
+func TestValidateServiceNameLength(t *testing.T) {
+	newProject := func(serviceName string) *types.Project {
+		service := types.ServiceConfig{Name: serviceName}
+		service.Image = "nginx"
+		return &types.Project{
+			Name:     "shop",
+			Services: types.Services{serviceName: service},
+		}
+	}
+
+	require.NoError(t, validateProject(newProject(strings.Repeat("a", 58))).Err())
+	err := validateProject(newProject(strings.Repeat("a", 59))).Err()
+	require.ErrorContains(t, err, "has 64 characters, but Swarm allows 63: use a shorter stack name")
 }
