@@ -14,6 +14,35 @@ import (
 	"github.com/sntns/nemo/next/pkg/records/memory"
 )
 
+// The services of nemo 0.21 have the label of the stack, and none for the installation.
+// Neither an up nor a down touches them.
+func TestServicesOfFormerNemo(t *testing.T) {
+	world := newFakeWorld(t)
+	world.target.AddService("shop", orchestrator.Service{Name: "api", State: "running"}, "")
+	recordsStore := memory.New(nil)
+	stack := Stack{
+		Manifest: decodeManifest(t, shopManifest),
+		Records:  recordsStore,
+	}
+	const expectedError = "services api of the stack are on swarm k2x9, but this version of nemo did not install them. If nemo 0.21 or earlier did, first run nemo down with that version. Otherwise, remove them"
+
+	_, upError := world.engine.Up(t.Context(), stack, UpOptions{})
+	if !errors.Is(upError, errdefs.ErrPrecondition) {
+		t.Errorf("expected error %v, got %v", errdefs.ErrPrecondition, upError)
+	}
+	checkErrorContains(t, upError, expectedError)
+
+	_, downError := world.engine.Down(t.Context(), stack, DownOptions{})
+	if !errors.Is(downError, errdefs.ErrPrecondition) {
+		t.Errorf("expected error %v, got %v", errdefs.ErrPrecondition, downError)
+	}
+	checkErrorContains(t, downError, expectedError)
+
+	if recordsStore.Document() != nil {
+		t.Errorf("expected no records written, got %s", recordsStore.Document())
+	}
+}
+
 // The services of the stack run on the target, and the records do not have it: they were
 // removed, or they are elsewhere.
 func TestServicesOfUnrecordedStack(t *testing.T) {

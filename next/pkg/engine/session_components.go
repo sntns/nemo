@@ -94,21 +94,22 @@ func (s *stackSession) newRecoverer(connection targetConnection, bundleLoader lo
 
 func (s *stackSession) newPlanInputBuilder(connection targetConnection, bundleLoader load.BundleLoader, recoveredRuns recovery.RecoveredRuns, services []orchestrator.Service) planinput.Builder {
 	return planinput.Builder{
-		Manifest:                  s.manifest,
-		TargetID:                  connection.targetID,
-		InstallerSupport:          connection.installerSupport(),
-		NetworkManager:            connection.networkManager,
-		VolumeManager:             connection.volumeManager,
-		ImageRemover:              connection.imageRemover,
-		ImageLoader:               s.newImageLoader(connection),
-		ProjectValidators:         s.engine.plugins.ProjectValidators,
-		BundleLoader:              bundleLoader,
-		InputResolver:             s.newInputResolver(connection),
-		Events:                    s.events,
-		InstallationsWithServices: listServiceInstallations(services),
-		RunningInstallers:         recoveredRuns.RunningInstallers,
-		Notes:                     recoveredRuns.Notes,
-		Warnings:                  recoveredRuns.Warnings,
+		Manifest:                    s.manifest,
+		TargetID:                    connection.targetID,
+		InstallerSupport:            connection.installerSupport(),
+		NetworkManager:              connection.networkManager,
+		VolumeManager:               connection.volumeManager,
+		ImageRemover:                connection.imageRemover,
+		ImageLoader:                 s.newImageLoader(connection),
+		ProjectValidators:           s.engine.plugins.ProjectValidators,
+		BundleLoader:                bundleLoader,
+		InputResolver:               s.newInputResolver(connection),
+		Events:                      s.events,
+		InstallationsWithServices:   listInstallationsWithServices(services),
+		ServicesWithoutInstallation: listServicesWithoutInstallation(services),
+		RunningInstallers:           recoveredRuns.RunningInstallers,
+		Notes:                       recoveredRuns.Notes,
+		Warnings:                    recoveredRuns.Warnings,
 	}
 }
 
@@ -149,4 +150,30 @@ func listServiceInstallations(services []orchestrator.Service) []string {
 	}
 	slices.Sort(installationNames)
 	return slices.Compact(installationNames)
+}
+
+// listInstallationsWithServices returns the names of the installations that have these
+// services.
+func listInstallationsWithServices(services []orchestrator.Service) []string {
+	var installationNames []string
+	for _, service := range services {
+		if service.Installation != "" {
+			installationNames = append(installationNames, service.Installation)
+		}
+	}
+	slices.Sort(installationNames)
+	return slices.Compact(installationNames)
+}
+
+// listServicesWithoutInstallation returns the names of the services that belong to no
+// installation.
+func listServicesWithoutInstallation(services []orchestrator.Service) []string {
+	var serviceNames []string
+	for _, service := range services {
+		if service.Installation == "" {
+			serviceNames = append(serviceNames, service.Name)
+		}
+	}
+	slices.Sort(serviceNames)
+	return slices.Compact(serviceNames)
 }

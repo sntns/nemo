@@ -183,7 +183,12 @@ func TestCheckDocumentPlaces(t *testing.T) {
 		{
 			name:     "word alone for the records",
 			text:     "records: target\ninstallations: []",
-			expected: "records: target is not a valid location: for a folder, write ./target",
+			expected: "records: the location target no longer exists: give a folder, such as ./records, or a shared location, such as s3://BUCKET/PREFIX",
+		},
+		{
+			name:     "home of nemo 0.21 for the records",
+			text:     "records: home\ninstallations: []",
+			expected: "records: remove this line: without it, the records are in the home of nemo, ~/.nemo by default",
 		},
 		{
 			name:     "folder without a dot for the records",

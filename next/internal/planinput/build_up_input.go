@@ -127,21 +127,22 @@ func (b Builder) BuildUpInput(ctx context.Context, request plan.Request, stackRe
 	}
 
 	input := planner.Input{
-		Stack:                     b.Manifest.Name,
-		ManifestName:              b.Manifest.DisplayName(),
-		Request:                   request,
-		Desired:                   desiredInstallations,
-		ManifestDependencies:      manifestDependencies,
-		ExternalInstallations:     externalInstallations,
-		Uninstalls:                uninstallInputs,
-		Records:                   stackRecords,
-		Target:                    b.TargetID,
-		InstallerSupport:          b.InstallerSupport,
-		InstallationsWithServices: b.InstallationsWithServices,
-		RunningInstallers:         b.RunningInstallers,
-		Problems:                  problems,
-		Warnings:                  warnings,
-		Notes:                     b.Notes,
+		Stack:                       b.Manifest.Name,
+		ManifestName:                b.Manifest.DisplayName(),
+		Request:                     request,
+		Desired:                     desiredInstallations,
+		ManifestDependencies:        manifestDependencies,
+		ExternalInstallations:       externalInstallations,
+		Uninstalls:                  uninstallInputs,
+		Records:                     stackRecords,
+		Target:                      b.TargetID,
+		InstallerSupport:            b.InstallerSupport,
+		InstallationsWithServices:   b.InstallationsWithServices,
+		ServicesWithoutInstallation: b.ServicesWithoutInstallation,
+		RunningInstallers:           b.RunningInstallers,
+		Problems:                    problems,
+		Warnings:                    warnings,
+		Notes:                       b.Notes,
 
 		// The linter exhaustruct refuses an input with a field left out. The first three
 		// are read from the target below, the caller reads the statuses, and only a down

@@ -61,6 +61,15 @@ func TestPlanUpConverge(t *testing.T) {
 				"  They will be installed again. If the stack has records in another location (the folder NEMO_HOME, by default ~/.nemo, of another user or computer, a Terraform state, or a shared location), those records will not be updated.",
 		},
 		{
+			name: "services that nemo 0.21 installed are refused: its networks and names are those of the new ones",
+			changeInput: func(input *planner.Input) {
+				input.Records = nil
+				input.ServicesWithoutInstallation = []string{"api", "db"}
+			},
+			expectedError: "shop: services api, db of the stack are on swarm k2x9, but this version of nemo did not install them. If nemo 0.21 or earlier did, first run nemo down with that version. Otherwise, remove them",
+			expectedKind:  errdefs.ErrPrecondition,
+		},
+		{
 			name: "recorded as uninstalled: install",
 			changeInput: func(input *planner.Input) {
 				database := input.Records.Installations["database"]
@@ -455,6 +464,43 @@ func TestPlanUpConverge(t *testing.T) {
 							Exists:       true,
 							OwnedByStack: true,
 							Volume:       target.Volume{Hash: "sha256:4e", Options: map[string]string{"o": "size=10g"}},
+						},
+					},
+				}
+			},
+			expectedError: `volume shop_data: the declaration changed (option o "size=10g", now "size=20g"), but nemo never recreates a volume`,
+			expectedKind:  errdefs.ErrPrecondition,
+		},
+		{
+			name: "a volume that nemo 0.21 left has no hash: it is kept if its settings are the same",
+			changeInput: func(input *planner.Input) {
+				input.Desired = input.Desired[:1]
+				input.Records = nil
+				input.Volumes = []planner.Volume{
+					{
+						Volume:     target.Volume{Name: "shop_data", Hash: "sha256:4e", Options: map[string]string{"o": "size=10g"}},
+						DeclaredBy: []string{"database"},
+						Inspection: target.VolumeInspection{
+							Exists:       true,
+							OwnedByStack: true,
+							Volume:       target.Volume{Options: map[string]string{"o": "size=10g"}},
+						},
+					},
+				}
+			},
+			expectedNodes: []string{"installation:database install new"},
+		},
+		{
+			name: "a volume that nemo 0.21 left with other settings is refused",
+			changeInput: func(input *planner.Input) {
+				input.Volumes = []planner.Volume{
+					{
+						Volume:     target.Volume{Name: "shop_data", Hash: "sha256:4f", Options: map[string]string{"o": "size=20g"}},
+						DeclaredBy: []string{"database"},
+						Inspection: target.VolumeInspection{
+							Exists:       true,
+							OwnedByStack: true,
+							Volume:       target.Volume{Options: map[string]string{"o": "size=10g"}},
 						},
 					},
 				}

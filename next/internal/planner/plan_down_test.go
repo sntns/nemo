@@ -183,6 +183,16 @@ func TestPlanDown(t *testing.T) {
 			expectedKind:   errdefs.ErrPrecondition,
 		},
 		{
+			name: "services that nemo 0.21 installed are refused: this nemo cannot remove them",
+			changeInput: func(input *planner.Input) {
+				setDown(input)
+				input.Records = nil
+				input.ServicesWithoutInstallation = []string{"api"}
+			},
+			expectedError: "shop: services api of the stack are on swarm k2x9, but this version of nemo did not install them. If nemo 0.21 or earlier did, first run nemo down with that version. Otherwise, remove them",
+			expectedKind:  errdefs.ErrPrecondition,
+		},
+		{
 			name: "a name the records do not hold is refused",
 			changeInput: func(input *planner.Input) {
 				setDown(input)

@@ -29,6 +29,10 @@ func MustKeepVolume(volume Volume) bool {
 	if !volume.Inspection.Exists || !volume.Inspection.OwnedByStack {
 		return false
 	}
+	// nemo 0.21 gave no hash to its volumes, and nemo down left them.
+	if volume.Inspection.Volume.Hash == "" {
+		return len(listVolumeChanges(volume)) == 0
+	}
 	return volume.Inspection.Volume.Hash == volume.Hash
 }
 
@@ -88,6 +92,16 @@ func (p *planner) planVolumes() {
 // describeVolumeChange says what differs between a volume as it is and as it is
 // declared.
 func describeVolumeChange(volume Volume) string {
+	changes := listVolumeChanges(volume)
+	if len(changes) == 0 {
+		return "other settings"
+	}
+	return strings.Join(changes, "; ")
+}
+
+// listVolumeChanges returns the driver and the options that differ between a volume as it
+// is and as it is declared.
+func listVolumeChanges(volume Volume) []string {
 	formerVolume := volume.Inspection.Volume
 	var changes []string
 	if formerVolume.Driver != volume.Driver {
@@ -101,10 +115,7 @@ func describeVolumeChange(volume Volume) string {
 			changes = append(changes, fmt.Sprintf("option %s %q, now %q", option, formerVolume.Options[option], volume.Options[option]))
 		}
 	}
-	if len(changes) == 0 {
-		return "other settings"
-	}
-	return strings.Join(changes, "; ")
+	return changes
 }
 
 // planVolumeRemovals plans the removal of the volumes that a down asks to remove. A
