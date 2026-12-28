@@ -72,14 +72,14 @@ func (env *swarmEnv) setNodeAvailability(nodeClient client.APIClient, availabili
 
 // The Docker of a manager sees its own volumes alone.
 func TestListAndRemoveVolumesOfEveryNode(t *testing.T) {
-	env := newMultiNodeEnv(t)
+	env := newSwarmEnv(t)
 	shop := env.openStack("shop")
 	if err := shop.CreateVolume(t.Context(), target.Volume{Name: "shop_shared", Hash: "sha256:1"}); err != nil {
 		t.Fatal(err)
 	}
 	apiID := env.createService(newGlobalSpecWithVolume(newAttachment("api"), "shop_shared"))
 	databaseID := env.createService(newGlobalSpecWithVolume(newAttachment("db"), "shop_db"))
-	env.createVolume(env.workerClients[0], "shop_left", map[string]string{
+	env.createVolume(env.workerClient, "shop_left", map[string]string{
 		labels.Stack:        "shop",
 		labels.Installation: "old",
 	})
@@ -120,13 +120,13 @@ func TestListAndRemoveVolumesOfEveryNode(t *testing.T) {
 }
 
 func TestRemoveVolumeInUseOnWorker(t *testing.T) {
-	env := newMultiNodeEnv(t)
+	env := newSwarmEnv(t)
 	shop := env.openStack("shop")
 	for _, nodeClient := range env.listNodeClients() {
 		env.createVolume(nodeClient, "shop_data", map[string]string{labels.Stack: "shop"})
 	}
 	// A container that a person runs: Swarm has no task there.
-	workerClient := env.workerClients[0]
+	workerClient := env.workerClient
 	createdContainer, err := workerClient.ContainerCreate(t.Context(), client.ContainerCreateOptions{
 		Config: &container.Config{Image: busyboxImage},
 		HostConfig: &container.HostConfig{
@@ -160,10 +160,10 @@ func TestRemoveVolumeInUseOnWorker(t *testing.T) {
 }
 
 func TestRemoveForeignVolumeOfWorker(t *testing.T) {
-	env := newMultiNodeEnv(t)
+	env := newSwarmEnv(t)
 	shop := env.openStack("shop")
 	env.createVolume(env.managerClient, "shop_data", map[string]string{labels.Stack: "shop"})
-	workerClient := env.workerClients[0]
+	workerClient := env.workerClient
 	env.createVolume(workerClient, "shop_data", nil)
 
 	err := shop.RemoveVolume(t.Context(), "shop_data")
@@ -176,7 +176,7 @@ func TestRemoveForeignVolumeOfWorker(t *testing.T) {
 }
 
 func TestRemoveImageFromEveryNode(t *testing.T) {
-	env := newMultiNodeEnv(t)
+	env := newSwarmEnv(t)
 	shop := env.openStack("shop")
 	for _, nodeClient := range env.listNodeClients() {
 		baseContainer, err := nodeClient.ContainerCreate(t.Context(), client.ContainerCreateOptions{
@@ -264,7 +264,7 @@ func (env *swarmEnv) listWarnings() []string {
 
 // A drained manager still answers for its own volumes: nothing is missing.
 func TestListVolumesWithDrainedManager(t *testing.T) {
-	env := newMultiNodeEnv(t)
+	env := newSwarmEnv(t)
 	volumeNames := env.createVolumeOnEachNode()
 	t.Cleanup(func() { env.setNodeAvailability(env.managerClient, api.NodeAvailabilityActive) })
 	env.setNodeAvailability(env.managerClient, api.NodeAvailabilityDrain)
@@ -272,12 +272,10 @@ func TestListVolumesWithDrainedManager(t *testing.T) {
 	checkListedVolumes(t, env.openStack("shop"), volumeNames)
 
 	warnings := env.listWarnings()
-	for _, workerClient := range env.workerClients {
-		_, workerHostname := env.getNodeInfo(workerClient)
-		for _, warning := range warnings {
-			if strings.Contains(warning, workerHostname) {
-				t.Errorf("expected no warning about %s, got %q", workerHostname, warning)
-			}
+	_, workerHostname := env.getNodeInfo(env.workerClient)
+	for _, warning := range warnings {
+		if strings.Contains(warning, workerHostname) {
+			t.Errorf("expected no warning about %s, got %q", workerHostname, warning)
 		}
 	}
 }
@@ -285,24 +283,20 @@ func TestListVolumesWithDrainedManager(t *testing.T) {
 // A drained worker takes no task: nemo says that it could not ask it, and asks the
 // others.
 func TestListVolumesWithDrainedWorkers(t *testing.T) {
-	env := newMultiNodeEnv(t)
+	env := newSwarmEnv(t)
 	env.createVolumeOnEachNode()
-	for _, workerClient := range env.workerClients {
-		t.Cleanup(func() { env.setNodeAvailability(workerClient, api.NodeAvailabilityActive) })
-		env.setNodeAvailability(workerClient, api.NodeAvailabilityDrain)
-	}
+	t.Cleanup(func() { env.setNodeAvailability(env.workerClient, api.NodeAvailabilityActive) })
+	env.setNodeAvailability(env.workerClient, api.NodeAvailabilityDrain)
 
 	checkListedVolumes(t, env.openStack("shop"), []string{"shop_0"})
 
 	warnings := env.listWarnings()
-	for _, workerClient := range env.workerClients {
-		_, workerHostname := env.getNodeInfo(workerClient)
-		isWarned := slices.ContainsFunc(warnings, func(warning string) bool {
-			return strings.Contains(warning, workerHostname)
-		})
-		if !isWarned {
-			t.Errorf("expected a warning about %s, got %q", workerHostname, warnings)
-		}
+	_, workerHostname := env.getNodeInfo(env.workerClient)
+	isWarned := slices.ContainsFunc(warnings, func(warning string) bool {
+		return strings.Contains(warning, workerHostname)
+	})
+	if !isWarned {
+		t.Errorf("expected a warning about %s, got %q", workerHostname, warnings)
 	}
 }
 
@@ -319,13 +313,13 @@ func TestListVolumesWithoutGill(t *testing.T) {
 		},
 		{
 			name:          "its image is not found",
-			gillImage:     "localhost:5071/none:1",
+			gillImage:     "localhost:1/none:1",
 			expectedError: "the program that nemo runs on node ",
 		},
 	}
 	for _, testCase := range testCases {
 		t.Run(testCase.name, func(t *testing.T) {
-			env := newMultiNodeEnv(t)
+			env := newSwarmEnv(t)
 			openedOrchestrator, err := swarm.Open(plugin.Config{
 				Stack:        "shop",
 				Keychain:     dockerhost.NewKeychain(),

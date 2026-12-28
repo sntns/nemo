@@ -5,7 +5,9 @@ package swarm
 import (
 	"context"
 	"reflect"
+	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/compose-spec/compose-go/v2/loader"
@@ -17,7 +19,8 @@ import (
 	"github.com/sntns/nemo/next/pkg/status"
 )
 
-// everyFieldYAML is a project that has every field that Swarm takes.
+// everyFieldYAML is a project that has every field that Swarm takes. ARCHITECTURE stands for
+// that of this machine.
 const everyFieldYAML = `
 services:
   whole:
@@ -97,7 +100,7 @@ services:
     image: busybox:1.37
     command: ["sleep", "3600"]
     stop_grace_period: 1s
-    platform: linux/arm64
+    platform: linux/ARCHITECTURE
     deploy: {mode: global, endpoint_mode: dnsrr}
   outside:
     image: busybox:1.37
@@ -117,16 +120,16 @@ configs: {motd: {content: hello}}
 secrets: {password: {file: password}}
 `
 
-// installEveryField installs the project on the Docker of DOCKER_HOST, until the test
-// ends.
+// installEveryField installs the project until the test ends.
 func installEveryField(t *testing.T) (*Deployer, *installer.Project) {
 	t.Helper()
+	composeYAML := strings.Replace(everyFieldYAML, "ARCHITECTURE", runtime.GOARCH, 1)
 	composeProject, err := loader.LoadWithContext(
 		t.Context(),
 		types.ConfigDetails{
 			WorkingDir: "/cnab/app",
 			ConfigFiles: []types.ConfigFile{
-				{Filename: "compose.yaml", Content: []byte(everyFieldYAML)},
+				{Filename: "compose.yaml", Content: []byte(composeYAML)},
 			},
 		},
 		func(options *loader.Options) { options.SetProjectName("nxdrift", true) },

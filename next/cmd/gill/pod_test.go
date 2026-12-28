@@ -254,13 +254,8 @@ func TestInstallInPod(t *testing.T) {
 	stack := newStack(t, "compose")
 	web := stack.newSleepInstallation()
 	web.outputs = map[string]string{"url": "http://web/${SECONDS}"}
-	bridgeNetwork, err := stack.dockerClient.NetworkInspect(t.Context(), "bridge", client.NetworkInspectOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	dockerAddress := bridgeNetwork.Network.IPAM.Config[0].Gateway.String()
 	operation := web.buildOperation("install")
-	operation.Access = new(target.NewDockerAccess(target.Endpoint{Host: "tcp://" + dockerAddress + ":2375"}))
+	operation.Access = new(target.NewDockerAccess(testDaemon.EndpointFromContainers()))
 	pod := stack.newPod(operation, `{"namespace": "nemo"}`)
 
 	result := pod.waitForResult(pod.startInstaller())

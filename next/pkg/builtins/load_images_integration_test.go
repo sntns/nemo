@@ -43,11 +43,11 @@ services:
   NAME-job: {image: "nemo-test-server:dev", command: [once], deploy: {mode: replicated-job}}
 `
 
-// loadEnv is a stack whose bundles are in layouts, on the Docker of DOCKER_HOST: no
-// registry has any of it.
+// loadEnv is a stack whose bundles are in layouts, on testDaemon: no registry
+// has any of it.
 type loadEnv struct {
 	t            *testing.T
-	dockerClient *client.Client
+	dockerClient client.APIClient
 	engine       *engine.Engine
 	events       event.Recorder
 	// folder has the layouts of the images, and those of the bundles in out.
@@ -58,16 +58,13 @@ type loadEnv struct {
 
 func newLoadEnv(t *testing.T, orchestratorName string, installationNames ...string) *loadEnv {
 	t.Helper()
-	dockerClient, err := client.New(client.FromEnv)
-	if err != nil {
-		t.Fatal(err)
-	}
 	env := &loadEnv{
 		t:            t,
-		dockerClient: dockerClient,
+		dockerClient: testDaemon.Client,
 		folder:       t.TempDir(),
 		stackName:    "nemo-test-loads-" + orchestratorName,
 	}
+	var err error
 	env.engine, err = engine.New(
 		engine.WithPlugins(builtins.Plugins()),
 		engine.WithHome(t.TempDir()),

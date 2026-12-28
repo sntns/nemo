@@ -34,7 +34,7 @@ func TestRecreateNetworkUnderContainers(t *testing.T) {
 	webOptions := newContainerOptions("shop_front", target.Attachment{Stack: "shop", Installation: "web", Service: "web"})
 	webOptions.Config.Cmd = []string{"httpd", "-f", "-p", "80", "-h", "/etc"}
 	webOptions.Config.ExposedPorts = network.PortSet{httpPort: {}}
-	webOptions.HostConfig.PortBindings = network.PortMap{httpPort: {{HostPort: "5071"}}}
+	webOptions.HostConfig.PortBindings = network.PortMap{httpPort: {{HostPort: testDaemon.Ports[0]}}}
 	webID := env.runContainer(webOptions)
 
 	proxyOptions := newContainerOptions("shop_front", target.Attachment{Stack: "shop", Installation: "proxy", Service: "proxy"})
@@ -49,7 +49,7 @@ func TestRecreateNetworkUnderContainers(t *testing.T) {
 
 	webStart := env.inspectContainer(webID).State.StartedAt
 	proxyStart := env.inspectContainer(proxyID).State.StartedAt
-	stopMeasure := orchestratortest.MeasureDowntime(t, "http://127.0.0.1:5071/passwd")
+	stopMeasure := orchestratortest.MeasureDowntime(t, "http://127.0.0.1:"+testDaemon.Ports[0]+"/passwd")
 
 	frontNetwork.Hash = "sha256:3"
 	frontNetwork.Options = map[string]string{"com.docker.network.driver.mtu": "1400"}

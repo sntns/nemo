@@ -20,8 +20,7 @@ import (
 
 const busyboxImage = "busybox:1.37"
 
-// dockerEnv is the Docker of DOCKER_HOST, where the stacks shop and blog are the
-// test's.
+// dockerEnv is a Docker where the stacks shop and blog are the test's.
 type dockerEnv struct {
 	t            *testing.T
 	dockerClient client.APIClient
@@ -29,19 +28,12 @@ type dockerEnv struct {
 
 func newDockerEnv(t *testing.T) *dockerEnv {
 	t.Helper()
-	dockerClient, err := client.New(client.FromEnv)
-	if err != nil {
-		t.Fatal(err)
-	}
 	env := &dockerEnv{
 		t:            t,
-		dockerClient: dockerClient,
+		dockerClient: testDaemon.Client,
 	}
 	env.removeAll()
-	t.Cleanup(func() {
-		env.removeAll()
-		_ = dockerClient.Close()
-	})
+	t.Cleanup(env.removeAll)
 	return env
 }
 

@@ -3,29 +3,22 @@
 package builtins_test
 
 import (
-	"archive/tar"
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/cnabio/cnab-to-oci/remotes"
 	"github.com/distribution/reference"
 	"github.com/docker/cli/cli/config/configfile"
 	"github.com/google/go-containerregistry/pkg/authn"
-	"github.com/moby/moby/api/types/container"
-	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/client"
 
+	"github.com/sntns/nemo/next/internal/testutil/registry"
 	"github.com/sntns/nemo/next/pkg/builtins"
 	"github.com/sntns/nemo/next/pkg/engine"
 	"github.com/sntns/nemo/next/pkg/errdefs"
@@ -35,17 +28,6 @@ import (
 	"github.com/sntns/nemo/next/pkg/orchestrator/orchestratortest"
 	"github.com/sntns/nemo/next/pkg/plan"
 	"github.com/sntns/nemo/next/pkg/target"
-)
-
-// These tests run a registry:3 on the Docker of DOCKER_HOST, on the port
-// NEMO_REGISTRY_PORT of localhost, 5000 by default: nemo here, and that Docker,
-// both reach it there.
-
-const (
-	registryUser     = "shop"
-	registryPassword = "s3cr3t-of-shop"
-	// registryPasswordFile is what htpasswd -nbB gives for that user.
-	registryPasswordFile = "shop:$2y$05$Eih.5rwsuwJUfOfy7qzF3.FAX3Qw5zipHJiPk09oXEgNzEBbU5TEm\n"
 )
 
 const databaseYAML = `x-nemo-bundle:
@@ -93,9 +75,8 @@ func (login singleLogin) Resolve(resource authn.Resource) (authn.Authenticator, 
 // registryEnv is a registry, with an engine that has nemo's own plugins, but for a
 // target that is a fake.
 type registryEnv struct {
-	t            *testing.T
-	dockerClient *client.Client
-	// registryHost is the name of the registry: localhost:5000.
+	t *testing.T
+	// registryHost is the name of the registry, such as 127.0.0.1:5000.
 	registryHost string
 	// folder has the compose files of the bundles, and the layouts of their images.
 	folder string
@@ -106,16 +87,11 @@ type registryEnv struct {
 }
 
 // newRegistryEnv starts a registry. A private one asks for the login of
-// registryUser, which the engine has.
+// registry.User, which the engine has.
 func newRegistryEnv(t *testing.T, isPrivate bool) *registryEnv {
 	t.Helper()
-	dockerClient, err := client.New(client.FromEnv)
-	if err != nil {
-		t.Fatal(err)
-	}
 	env := &registryEnv{
 		t:            t,
-		dockerClient: dockerClient,
 		folder:       t.TempDir(),
 		imageDigests: map[string]string{},
 	}
@@ -132,8 +108,8 @@ func newRegistryEnv(t *testing.T, isPrivate bool) *registryEnv {
 	if isPrivate {
 		keychain = singleLogin{
 			registryHost: env.registryHost,
-			user:         registryUser,
-			password:     registryPassword,
+			user:         registry.User,
+			password:     registry.Password,
 		}
 	}
 	env.engine = env.newEngine(keychain)
@@ -142,87 +118,19 @@ func newRegistryEnv(t *testing.T, isPrivate bool) *registryEnv {
 
 func (env *registryEnv) startRegistry(isPrivate bool) {
 	env.t.Helper()
-	port := os.Getenv("NEMO_REGISTRY_PORT")
-	if port == "" {
-		port = "5000"
-	}
-	env.registryHost = "localhost:" + port
-
-	variables := []string{"OTEL_TRACES_EXPORTER=none"}
-	if isPrivate {
-		variables = append(variables,
-			"REGISTRY_AUTH=htpasswd",
-			"REGISTRY_AUTH_HTPASSWD_REALM=shop",
-			"REGISTRY_AUTH_HTPASSWD_PATH=/htpasswd",
-		)
-	}
-	createdContainer, err := env.dockerClient.ContainerCreate(env.t.Context(), client.ContainerCreateOptions{
-		Name: "nemo-test-registry",
-		Config: &container.Config{
-			Image: "registry:3",
-			Env:   variables,
-		},
-		HostConfig: &container.HostConfig{
-			PortBindings: network.PortMap{
-				network.MustParsePort("5000/tcp"): []network.PortBinding{
-					{HostIP: netip.IPv4Unspecified(), HostPort: port},
-				},
-			},
-		},
+	startedRegistry, err := registry.Start(env.t.Context(), testDaemon.Client, registry.Options{
+		Port:      testDaemon.Ports[0],
+		IsPrivate: isPrivate,
 	})
 	if err != nil {
 		env.t.Fatal(err)
 	}
 	env.t.Cleanup(func() {
-		_, err := env.dockerClient.ContainerRemove(context.Background(), createdContainer.ID, client.ContainerRemoveOptions{
-			Force:         true,
-			RemoveVolumes: true,
-		})
-		if err != nil {
+		if err := startedRegistry.Stop(); err != nil {
 			env.t.Error(err)
 		}
 	})
-
-	var archiveContent bytes.Buffer
-	archive := tar.NewWriter(&archiveContent)
-	header := &tar.Header{
-		Name: "htpasswd",
-		Mode: 0o644,
-		Size: int64(len(registryPasswordFile)),
-	}
-	if err := archive.WriteHeader(header); err != nil {
-		env.t.Fatal(err)
-	}
-	if _, err := io.WriteString(archive, registryPasswordFile); err != nil {
-		env.t.Fatal(err)
-	}
-	if err := archive.Close(); err != nil {
-		env.t.Fatal(err)
-	}
-	_, err = env.dockerClient.CopyToContainer(env.t.Context(), createdContainer.ID, client.CopyToContainerOptions{
-		DestinationPath: "/",
-		Content:         &archiveContent,
-	})
-	if err != nil {
-		env.t.Fatal(err)
-	}
-	_, err = env.dockerClient.ContainerStart(env.t.Context(), createdContainer.ID, client.ContainerStartOptions{})
-	if err != nil {
-		env.t.Fatal(err)
-	}
-
-	deadline := time.Now().Add(20 * time.Second)
-	for {
-		response, err := http.Get("http://" + env.registryHost + "/v2/")
-		if err == nil {
-			response.Body.Close()
-			return
-		}
-		if time.Now().After(deadline) {
-			env.t.Fatalf("the registry does not answer: %v", err)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+	env.registryHost = startedRegistry.Host
 }
 
 func (env *registryEnv) newEngine(keychain authn.Keychain) *engine.Engine {
@@ -520,7 +428,7 @@ func TestPlanUpFromPrivateRegistryWithWrongLogin(t *testing.T) {
 			name: "a wrong password",
 			keychain: singleLogin{
 				registryHost: env.registryHost,
-				user:         registryUser,
+				user:         registry.User,
 				password:     "guessed",
 			},
 		},
@@ -557,7 +465,7 @@ func (env *registryEnv) checkUp() {
 	env.t.Cleanup(func() {
 		for _, bundleName := range []string{"api", "database"} {
 			installerImage := env.registryHost + "/shop/" + bundleName + "@" + env.imageDigests["gill"]
-			_, err := env.dockerClient.ImageRemove(context.Background(), installerImage, client.ImageRemoveOptions{Force: true})
+			_, err := testDaemon.Client.ImageRemove(context.Background(), installerImage, client.ImageRemoveOptions{Force: true})
 			if err != nil {
 				env.t.Error(err)
 			}
