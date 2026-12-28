@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/netip"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/moby/moby/api/pkg/stdcopy"
+	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/api/types/swarm"
 	"github.com/moby/moby/client"
 	"github.com/stretchr/testify/assert"
@@ -193,6 +195,66 @@ func TestWaitForService(t *testing.T) {
 				assert.Equal(t, "service:web", lastEvent.Resource)
 				assert.Equal(t, testCase.expectedStatus, lastEvent.Status)
 				assert.Equal(t, testCase.expectedText, lastEvent.Text)
+			})
+		})
+	}
+}
+
+// Swarm gives no error for a task that gets no address: it stays new.
+func TestWaitForServiceOnFullNetwork(t *testing.T) {
+	testCases := map[string]struct {
+		subnets      network.SubnetStatuses
+		expectedText string
+	}{
+		"no address left": {
+			subnets:      network.SubnetStatuses{netip.MustParsePrefix("10.0.1.0/24"): {IPsInUse: 256}},
+			expectedText: "0/1 running, new: network shop_default has no free address left in 10.0.1.0/24: give it a larger subnet",
+		},
+		"no address left in one of two subnets": {
+			subnets: network.SubnetStatuses{
+				netip.MustParsePrefix("10.0.1.0/24"): {IPsInUse: 256},
+				netip.MustParsePrefix("10.0.2.0/24"): {IPsInUse: 3, DynamicIPsAvailable: 253},
+			},
+			expectedText: "0/1 running, new",
+		},
+		"no IPv4 address left": {
+			subnets: network.SubnetStatuses{
+				netip.MustParsePrefix("10.0.1.0/24"): {IPsInUse: 256},
+				netip.MustParsePrefix("fd00::/64"):   {IPsInUse: 3, DynamicIPsAvailable: 1 << 60},
+			},
+			expectedText: "0/1 running, new: network shop_default has no free address left in 10.0.1.0/24: give it a larger subnet",
+		},
+		"a Docker that does not count the addresses": {
+			expectedText: "0/1 running, new",
+		},
+	}
+	for name, testCase := range testCases {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				service := newReplicatedService(0, 1)
+				service.ID = "web"
+				service.Spec.Labels = map[string]string{labels.Service: "web"}
+				service.Spec.TaskTemplate.Networks = []swarm.NetworkAttachmentConfig{{Target: "4f2a"}}
+				dockerEngine := &fakeDocker{
+					getService: func() *swarm.Service { return &service },
+					getTasks: func(bool) []swarm.Task {
+						return []swarm.Task{newTask(swarm.TaskStateNew, swarm.TaskStateRunning)}
+					},
+					inspectedNetwork: network.Inspect{Network: network.Network{ID: "4f2a", Name: "shop_default"}},
+				}
+				if testCase.subnets != nil {
+					dockerEngine.inspectedNetwork.Status = &network.Status{IPAM: network.IPAMStatus{Subnets: testCase.subnets}}
+				}
+				var events event.Recorder
+				deployer := newDeployer(dockerEngine, &events)
+				ctx, cancel := context.WithTimeoutCause(t.Context(), time.Minute, errors.New("timed out"))
+				defer cancel()
+
+				err := deployer.waitForService(ctx, &service.Spec, "web", serviceUpdate{hasChanged: true})
+
+				require.EqualError(t, err, "service web: "+testCase.expectedText+": timed out")
+				// The person sees it while nemo waits.
+				assert.Equal(t, testCase.expectedText, events.Events()[0].Text)
 			})
 		})
 	}

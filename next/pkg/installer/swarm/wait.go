@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -63,6 +64,13 @@ func (d *Deployer) waitForService(ctx context.Context, serviceSpec *swarm.Servic
 		existingService := services[0]
 		tasks = update.listNewTasks(currentTasks)
 		progress = getServiceProgress(existingService, tasks, update)
+		if progress.phase == string(swarm.TaskStateNew) {
+			// Swarm gives no error for a task that gets no address.
+			fullNetwork := d.findFullNetwork(ctx, existingService)
+			if fullNetwork != "" {
+				progress.phase += ": " + fullNetwork
+			}
+		}
 
 		switch progress.outcome {
 		case outcomeRolledBack:
@@ -139,6 +147,37 @@ func (d *Deployer) waitForService(ctx context.Context, serviceSpec *swarm.Servic
 		case <-time.After(pollInterval):
 		}
 	}
+}
+
+// findFullNetwork tells which network of a service has no free address left. It returns an
+// empty text if there is none, or if the Docker Engine does not count the addresses: those
+// before Docker 29 do not.
+func (d *Deployer) findFullNetwork(ctx context.Context, existingService swarm.Service) string {
+	for _, attachment := range existingService.Spec.TaskTemplate.Networks {
+		inspectResult, err := d.dockerClient.API().NetworkInspect(ctx, attachment.Target, client.NetworkInspectOptions{Scope: "swarm"})
+		if err != nil || inspectResult.Network.Status == nil {
+			continue
+		}
+		subnets := inspectResult.Network.Status.IPAM.Subnets
+		for _, isIPv4 := range []bool{true, false} {
+			var fullSubnets []string
+			hasFreeAddress := false
+			for subnet, subnetStatus := range subnets {
+				if subnet.Addr().Is4() != isIPv4 {
+					continue
+				}
+				if subnetStatus.DynamicIPsAvailable > 0 {
+					hasFreeAddress = true
+				}
+				fullSubnets = append(fullSubnets, subnet.String())
+			}
+			if len(fullSubnets) > 0 && !hasFreeAddress {
+				slices.Sort(fullSubnets)
+				return fmt.Sprintf("network %s has no free address left in %s: give it a larger subnet", inspectResult.Network.Name, strings.Join(fullSubnets, ", "))
+			}
+		}
+	}
+	return ""
 }
 
 // explainWaitEnd returns why a service was not ready before the context ended.

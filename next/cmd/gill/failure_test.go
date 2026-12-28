@@ -3,10 +3,15 @@
 package main_test
 
 import (
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/moby/moby/api/types/network"
+	"github.com/moby/moby/client"
+
+	"github.com/sntns/nemo/next/pkg/labels"
 	"github.com/sntns/nemo/next/pkg/records"
 )
 
@@ -214,6 +219,31 @@ func TestInstallWithoutStackNetwork(t *testing.T) {
 
 		stack.checkNoServiceLeft()
 	})
+}
+
+// Swarm lets a task wait for an address for ever, without an error.
+func TestInstallOnFullNetwork(t *testing.T) {
+	t.Parallel()
+	stack := newStack(t, "swarm")
+	_, err := stack.dockerClient.NetworkCreate(t.Context(), stack.getDefaultNetworkName(), client.NetworkCreateOptions{
+		Driver: "overlay",
+		Labels: map[string]string{labels.Stack: stack.name},
+		IPAM:   &network.IPAM{Config: []network.IPAMConfig{{Subnet: netip.MustParsePrefix("10.77.0.0/29")}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	web := stack.newInstallation("web", `
+services:
+  web:
+    image: busybox:1.37
+    command: ["sleep", "3600"]
+    stop_grace_period: 0s
+    deploy: {replicas: 8, endpoint_mode: dnsrr}
+`)
+	web.parameters["nemo-timeout"] = "15s"
+
+	web.checkFailure("install", "network "+stack.getDefaultNetworkName()+" has no free address left in 10.77.0.0/29: give it a larger subnet")
 }
 
 // Once what was wrong is repaired, the next install goes on.
