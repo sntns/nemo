@@ -42,7 +42,10 @@ type draft struct {
 	engine      Engine
 	reader      *reader
 	isNameTaken func(name string) bool
-	// isNameGiven is true if the command gave the name of the stack.
+	// initialName is the name that the manifest had when the editor was opened.
+	initialName string
+	// isNameGiven is true if the person cannot change the name of the stack: the command gave
+	// it, or the stack is saved with it.
 	isNameGiven bool
 	// bundleSource and dockerSource are answers that the manifest only shows after the
 	// next question, which asks for the address.
@@ -53,6 +56,16 @@ type draft struct {
 	// isOrchestratorChosen is false for a new stack until the person chooses. No
 	// orchestrator is a choice too.
 	isOrchestratorChosen bool
+	// reviewLines and questions are kept until forgetLists, because they are used at each
+	// move of the cursor. They are nil if they must be listed again.
+	reviewLines []reviewLine
+	questions   []question
+}
+
+// forgetLists is called when the manifest changes, or when a bundle is read.
+func (d *draft) forgetLists() {
+	d.reviewLines = nil
+	d.questions = nil
 }
 
 func newDraft(ctx context.Context, nemoEngine Engine, stackManifest *manifest.Manifest, options Options) *draft {
@@ -62,7 +75,8 @@ func newDraft(ctx context.Context, nemoEngine Engine, stackManifest *manifest.Ma
 		engine:       nemoEngine,
 		reader:       newReader(ctx, nemoEngine),
 		isNameTaken:  options.IsNameTaken,
-		isNameGiven:  stackManifest.Name != "",
+		initialName:  stackManifest.Name,
+		isNameGiven:  options.Mode == ModeEdit || options.Mode == ModeCreate && stackManifest.Name != "",
 		bundleSource: findBundleSource(stackManifest.Remote),
 		dockerSource: dockerOfEnvironment,
 
@@ -244,6 +258,28 @@ func (d *draft) getBundleAddress(installation manifest.Installation) string {
 // read.
 func (d *draft) findBundle(installation manifest.Installation) *engine.BundleInfo {
 	return d.reader.bundles[d.getBundleAddress(installation)].bundleInfo
+}
+
+// getParameters returns the parameters of an installation, or those of the stack if
+// installationName is empty.
+func (d *draft) getParameters(installationName string) *map[string]manifest.Value {
+	for i := range d.manifest.Installations {
+		if installationName != "" && d.manifest.Installations[i].Name == installationName {
+			return &d.manifest.Installations[i].Parameters
+		}
+	}
+	return &d.manifest.Parameters
+}
+
+// getCredentials returns the credentials of an installation, or those of the stack if
+// installationName is empty.
+func (d *draft) getCredentials(installationName string) *[]manifest.Credential {
+	for i := range d.manifest.Installations {
+		if installationName != "" && d.manifest.Installations[i].Name == installationName {
+			return &d.manifest.Installations[i].Credentials
+		}
+	}
+	return &d.manifest.Credentials
 }
 
 // areBundlesRead is true if the bundle of every installation was read.

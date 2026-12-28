@@ -26,7 +26,7 @@ func (s *nameScreen) Save() error {
 	if err := manifest.ValidateStackName(stackName); err != nil {
 		return err
 	}
-	if s.draft.isNameTaken(stackName) {
+	if stackName != s.draft.initialName && s.draft.isNameTaken(stackName) {
 		return fmt.Errorf("stack %s already exists: choose another name, or change it with nemo stack edit %s", stackName, stackName)
 	}
 	s.draft.manifest.Name = stackName

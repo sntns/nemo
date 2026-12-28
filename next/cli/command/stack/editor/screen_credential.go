@@ -11,29 +11,36 @@ type credentialScreen struct {
 	sourceField
 	draft      *draft
 	credential declaredInput
+	// installationName is empty for the source of the stack.
+	installationName string
 }
 
-func newCredentialScreen(d *draft, credentialName string) *credentialScreen {
-	credential, _ := findCredential(d.manifest.Credentials, credentialName)
+func newCredentialScreen(d *draft, credentialName, installationName string) *credentialScreen {
+	credential, _ := findCredential(*d.getCredentials(installationName), credentialName)
 	sourceKinds := append(secretSourceKinds(credential.Source.Key), sourceKind{key: noneKey})
 	return &credentialScreen{
-		sourceField: newSourceField("Source", sourceKinds, credential.Source.Key, credential.Source.Value),
-		draft:       d,
-		credential:  d.findCredential(credentialName),
+		sourceField:      newSourceField("Source", sourceKinds, credential.Source.Key, credential.Source.Value),
+		draft:            d,
+		credential:       d.findCredential(credentialName, installationName),
+		installationName: installationName,
 	}
 }
 
-func (s *credentialScreen) Title() string { return "Credential " + s.credential.name }
+func (s *credentialScreen) Title() string {
+	return formatInputTitle("Credential", s.credential.name, s.installationName)
+}
 
 func (s *credentialScreen) Description() string {
+	// Its bundle may have been read since the question was opened.
+	s.credential = s.draft.findCredential(s.credential.name, s.installationName)
 	if len(s.credential.declaredBy) == 0 && s.draft.areBundlesRead() {
-		return "No bundle declares it, so nemo up refuses it. Choose none to remove it."
+		return formatUndeclaredInput(s.installationName)
 	}
 	notes := []string{}
 	if s.credential.description != "" {
 		notes = append(notes, strings.TrimSuffix(shortenText(s.credential.description), ".")+".")
 	}
-	if len(s.credential.declaredBy) > 0 {
+	if len(s.credential.declaredBy) > 0 && s.installationName == "" {
 		notes = append(notes, "For "+strings.Join(s.credential.declaredBy, ", ")+".")
 	}
 	if len(s.credential.givenBy) > 0 {
@@ -51,14 +58,14 @@ func (s *credentialScreen) Save() error {
 	if !s.isChanged() {
 		return nil
 	}
-	credentials := s.draft.manifest.Credentials
-	index := slices.IndexFunc(credentials, func(credential manifest.Credential) bool { return credential.Name == s.credential.name })
+	credentials := s.draft.getCredentials(s.installationName)
+	index := slices.IndexFunc(*credentials, func(credential manifest.Credential) bool { return credential.Name == s.credential.name })
 	if err := s.checkText(index >= 0); err != nil {
 		return err
 	}
 	if s.kind().key == noneKey || s.text() == "" {
 		if index >= 0 {
-			s.draft.manifest.Credentials = slices.Delete(credentials, index, index+1)
+			*credentials = slices.Delete(*credentials, index, index+1)
 		}
 		return nil
 	}
@@ -68,9 +75,9 @@ func (s *credentialScreen) Save() error {
 		Source: newTypedSource(s.kind().key, s.text()),
 	}
 	if index >= 0 {
-		credentials[index] = newCredential
+		(*credentials)[index] = newCredential
 		return nil
 	}
-	s.draft.manifest.Credentials = append(credentials, newCredential)
+	*credentials = append(*credentials, newCredential)
 	return nil
 }

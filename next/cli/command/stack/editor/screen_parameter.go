@@ -15,10 +15,12 @@ type parameterScreen struct {
 	sourceField
 	draft     *draft
 	parameter declaredInput
+	// installationName is empty for the value of the stack.
+	installationName string
 }
 
-func newParameterScreen(d *draft, parameterName string) *parameterScreen {
-	parameter := d.findParameter(parameterName)
+func newParameterScreen(d *draft, parameterName, installationName string) *parameterScreen {
+	parameter := d.findParameter(parameterName, installationName)
 	valueKinds := []sourceKind{
 		{key: literalKey, textLabel: "Value", placeholder: parameter.defaultValue, isHidden: parameter.isSecret || len(parameter.declaredBy) == 0},
 		{key: host.SourcePath, textLabel: "File", placeholder: "/etc/shop/settings.json"},
@@ -28,7 +30,7 @@ func newParameterScreen(d *draft, parameterName string) *parameterScreen {
 
 	usedKind := ""
 	text := ""
-	value, isGiven := d.manifest.Parameters[parameterName]
+	value, isGiven := (*d.getParameters(installationName))[parameterName]
 	if isGiven {
 		usedKind = literalKey
 		text = value.Literal
@@ -45,25 +47,30 @@ func newParameterScreen(d *draft, parameterName string) *parameterScreen {
 
 	valueKinds = append(valueKinds, sourceKind{key: noneKey})
 	screen := &parameterScreen{
-		sourceField: newSourceField("Kind", valueKinds, usedKind, text),
-		draft:       d,
-		parameter:   parameter,
+		sourceField:      newSourceField("Kind", valueKinds, usedKind, text),
+		draft:            d,
+		parameter:        parameter,
+		installationName: installationName,
 	}
 	screen.isTypingText = true
 	return screen
 }
 
-func (s *parameterScreen) Title() string { return "Parameter " + s.parameter.name }
+func (s *parameterScreen) Title() string {
+	return formatInputTitle("Parameter", s.parameter.name, s.installationName)
+}
 
 func (s *parameterScreen) Description() string {
+	// Its bundle may have been read since the question was opened.
+	s.parameter = s.draft.findParameter(s.parameter.name, s.installationName)
 	if len(s.parameter.declaredBy) == 0 && s.draft.areBundlesRead() {
-		return "No bundle declares it, so nemo up refuses it. Choose none to remove it."
+		return formatUndeclaredInput(s.installationName)
 	}
 	notes := []string{}
 	if s.parameter.description != "" {
 		notes = append(notes, strings.TrimSuffix(shortenText(s.parameter.description), ".")+".")
 	}
-	if len(s.parameter.declaredBy) > 0 {
+	if len(s.parameter.declaredBy) > 0 && s.installationName == "" {
 		notes = append(notes, "For "+strings.Join(s.parameter.declaredBy, ", ")+".")
 	}
 	if len(s.parameter.givenBy) > 0 {
@@ -82,17 +89,18 @@ func (s *parameterScreen) Description() string {
 }
 
 // Save removes the parameter if the person chose none, or emptied its text: the bundle then
-// uses its default.
+// uses its default, or the value of the stack if it was the one of an installation.
 func (s *parameterScreen) Save() error {
 	if !s.isChanged() {
 		return nil
 	}
-	_, isGiven := s.draft.manifest.Parameters[s.parameter.name]
+	parameters := s.draft.getParameters(s.installationName)
+	_, isGiven := (*parameters)[s.parameter.name]
 	if err := s.checkText(isGiven); err != nil {
 		return err
 	}
 	if s.kind().key == noneKey || s.text() == "" {
-		delete(s.draft.manifest.Parameters, s.parameter.name)
+		delete(*parameters, s.parameter.name)
 		return nil
 	}
 
@@ -105,10 +113,10 @@ func (s *parameterScreen) Save() error {
 		source := newTypedSource(s.kind().key, s.text())
 		value = manifest.NewSourceValue(source.Key, source.Value)
 	}
-	if s.draft.manifest.Parameters == nil {
-		s.draft.manifest.Parameters = map[string]manifest.Value{}
+	if *parameters == nil {
+		*parameters = map[string]manifest.Value{}
 	}
-	s.draft.manifest.Parameters[s.parameter.name] = value
+	(*parameters)[s.parameter.name] = value
 	return nil
 }
 

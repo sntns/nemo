@@ -9,6 +9,7 @@ import (
 
 	"github.com/cnabio/cnab-go/bundle/definition"
 
+	"github.com/sntns/nemo/next/pkg/cnab"
 	"github.com/sntns/nemo/next/pkg/engine"
 	"github.com/sntns/nemo/next/pkg/manifest"
 )
@@ -93,8 +94,8 @@ func (d *draft) mayBeSecret(parameterName string) bool {
 	return !d.areBundlesRead()
 }
 
-// listCredentials returns the credentials that the bundles declare, and those of the
-// manifest that no bundle declares, by name.
+// listCredentials returns the credentials that the bundles and the overrides declare, and
+// those of the manifest that none of them declares, by name.
 func (d *draft) listCredentials() []declaredInput {
 	credentials := map[string]*declaredInput{}
 	for _, credential := range d.manifest.Credentials {
@@ -106,7 +107,7 @@ func (d *draft) listCredentials() []declaredInput {
 		if bundleInfo == nil {
 			continue
 		}
-		for _, bundleCredential := range bundleInfo.Credentials {
+		for _, bundleCredential := range listInstallationCredentials(installation, bundleInfo) {
 			credential, isKnown := credentials[bundleCredential.Name]
 			if !isKnown {
 				credential = &declaredInput{name: bundleCredential.Name}
@@ -128,7 +129,33 @@ func (d *draft) listCredentials() []declaredInput {
 	return sortInputs(credentials)
 }
 
-func (d *draft) findParameter(parameterName string) declaredInput {
+// listInstallationCredentials returns the credentials that the bundle of an installation
+// declares, and those that its override adds.
+func listInstallationCredentials(installation manifest.Installation, bundleInfo *engine.BundleInfo) []engine.BundleValue {
+	credentials := slices.Clone(bundleInfo.Credentials)
+	overrideVariables, err := cnab.ListOverrideVariables(installation.Override)
+	if err != nil {
+		return credentials // nemo up says what is wrong in the override
+	}
+	for _, variable := range overrideVariables {
+		credentialName := cnab.FormatCredentialName(variable)
+		if !isDeclared(bundleInfo.Parameters, credentialName) && !isDeclared(bundleInfo.Credentials, credentialName) {
+			credentials = append(credentials, engine.BundleValue{
+				Name:        credentialName,
+				Description: "Used by a secret or a config of the override",
+				Required:    true,
+			})
+		}
+	}
+	return credentials
+}
+
+// findParameter returns a parameter of the stack, or the one that an installation has for
+// itself if installationName is not empty.
+func (d *draft) findParameter(parameterName, installationName string) declaredInput {
+	if installationName != "" {
+		return d.findInstallationParameter(installationName, parameterName)
+	}
 	for _, parameter := range d.listParameters() {
 		if parameter.name == parameterName {
 			return parameter
@@ -137,13 +164,59 @@ func (d *draft) findParameter(parameterName string) declaredInput {
 	return declaredInput{name: parameterName}
 }
 
-func (d *draft) findCredential(credentialName string) declaredInput {
+// findCredential returns a credential of the stack, or the one that an installation has for
+// itself if installationName is not empty.
+func (d *draft) findCredential(credentialName, installationName string) declaredInput {
+	if installationName != "" {
+		return d.findInstallationCredential(installationName, credentialName)
+	}
 	for _, credential := range d.listCredentials() {
 		if credential.name == credentialName {
 			return credential
 		}
 	}
 	return declaredInput{name: credentialName}
+}
+
+// findInstallationParameter returns a parameter that an installation has for itself, as its
+// bundle describes it.
+func (d *draft) findInstallationParameter(installationName, parameterName string) declaredInput {
+	parameter := declaredInput{name: parameterName, isSecret: true}
+	for _, installation := range d.manifest.Installations {
+		bundleInfo := d.findBundle(installation)
+		if installation.Name != installationName || bundleInfo == nil {
+			continue
+		}
+		for _, bundleParameter := range bundleInfo.Parameters {
+			if bundleParameter.Name == parameterName {
+				parameter.isSecret = d.isInstallationSecret(installation, parameterName)
+				parameter.description = bundleParameter.Description
+				parameter.defaultValue = formatDefaultValue(bundleParameter, parameter.isSecret)
+				parameter.schema = bundleParameter.Schema
+				parameter.declaredBy = []string{installationName}
+			}
+		}
+	}
+	return parameter
+}
+
+// findInstallationCredential returns a credential that an installation has for itself, as its
+// bundle describes it.
+func (d *draft) findInstallationCredential(installationName, credentialName string) declaredInput {
+	credential := declaredInput{name: credentialName}
+	for _, installation := range d.manifest.Installations {
+		bundleInfo := d.findBundle(installation)
+		if installation.Name != installationName || bundleInfo == nil {
+			continue
+		}
+		for _, bundleCredential := range listInstallationCredentials(installation, bundleInfo) {
+			if bundleCredential.Name == credentialName {
+				credential.description = bundleCredential.Description
+				credential.declaredBy = []string{installationName}
+			}
+		}
+	}
+	return credential
 }
 
 func findCredential(credentials []manifest.Credential, credentialName string) (manifest.Credential, bool) {

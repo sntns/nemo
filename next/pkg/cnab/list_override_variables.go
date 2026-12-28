@@ -2,6 +2,7 @@ package cnab
 
 import (
 	"slices"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -28,4 +29,10 @@ func ListOverrideVariables(override string) ([]string, error) {
 	}
 	slices.Sort(variables)
 	return variables, nil
+}
+
+// FormatCredentialName returns the name of the credential that fills a variable of an
+// override: TLS_KEY is tls-key.
+func FormatCredentialName(variable string) string {
+	return strings.ToLower(strings.ReplaceAll(variable, "_", "-"))
 }

@@ -26,8 +26,7 @@ func formatReading(what string) string {
 // View draws the question. If the lines of the screen are too many for the terminal, it shows
 // those around the cursor.
 func (m *model) View() tea.View {
-	header := " " + formatter.Bold.Render("nemo") + formatter.Faint.Render(" · "+m.formatStackName()) + "\n"
-	header += m.wrap(m.formatSteps()) + "\n\n"
+	header := m.wrap(m.formatSteps()) + "\n\n"
 	header += m.wrap(formatter.Bold.Render(removeControlCharacters(m.screen.Title()))) + "\n"
 	if description := m.screen.Description(); description != "" {
 		header += m.formatDescription(description) + "\n"
@@ -50,6 +49,7 @@ func (m *model) View() tea.View {
 
 	view := tea.NewView(header + "\n" + strings.Join(lines, "\n") + "\n" + footer)
 	view.AltScreen = true
+	view.MouseMode = tea.MouseModeCellMotion
 	return view
 }
 
@@ -65,13 +65,6 @@ func (m *model) formatDescription(description string) string {
 	lines = lines[:maxLines]
 	lines = append(lines, formatter.Faint.Render(" …"))
 	return strings.Join(lines, "\n")
-}
-
-func (m *model) formatStackName() string {
-	if m.draft.manifest.Name == "" {
-		return "new stack"
-	}
-	return "stack " + m.draft.manifest.Name
 }
 
 // wrap cuts a text in lines that the terminal can show.
@@ -110,7 +103,8 @@ func (m *model) formatSteps() string {
 // formatPosition returns where the parameter or the credential is among the others, such as
 // " 2/5".
 func (m *model) formatPosition(questions []question) string {
-	if m.question.kind != questionParameter && m.question.kind != questionCredential {
+	isInput := m.question.kind == questionParameter || m.question.kind == questionCredential
+	if !isInput || m.question.installation != "" {
 		return ""
 	}
 	var questionsOfKind []question
@@ -144,19 +138,21 @@ func selectVisibleLines(lines []string, cursorLine, height int) []string {
 	if len(lines) <= height {
 		return lines
 	}
-	height = max(1, height-2) // the two lines that tell what is left out
-	first := min(max(0, cursorLine-height/2), len(lines)-height)
-	last := first + height
+	height = max(3, height)
+	above := func(count int) string { return formatter.Faint.Render(fmt.Sprintf("   ↑ %d more", count)) }
+	below := func(count int) string { return formatter.Faint.Render(fmt.Sprintf("   ↓ %d more", count)) }
 
-	above := ""
-	if first > 0 {
-		above = formatter.Faint.Render(fmt.Sprintf("   ↑ %d more", first))
+	// At the start and at the end, one line tells what is left out, and not two.
+	first := cursorLine - (height-2)/2
+	if first <= 1 {
+		last := height - 1
+		return append(slices.Clone(lines[:last]), below(len(lines)-last))
 	}
-	below := ""
-	if last < len(lines) {
-		below = formatter.Faint.Render(fmt.Sprintf("   ↓ %d more", len(lines)-last))
+	last := first + height - 2
+	if last >= len(lines)-1 {
+		first = len(lines) - (height - 1)
+		return append([]string{above(first)}, lines[first:]...)
 	}
-	visibleLines := []string{above}
-	visibleLines = append(visibleLines, lines[first:last]...)
-	return append(visibleLines, below)
+	visibleLines := append([]string{above(first)}, lines[first:last]...)
+	return append(visibleLines, below(len(lines)-last))
 }

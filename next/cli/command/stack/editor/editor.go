@@ -43,7 +43,7 @@ type Engine interface {
 // Options are the settings of the editor.
 type Options struct {
 	Mode Mode
-	// IsNameTaken tells if a stack has this name already. Only ModeCreate uses it.
+	// IsNameTaken tells if a stack has this name already. ModeEdit does not use it.
 	IsNameTaken func(name string) bool
 	Input       io.Reader
 	Output      io.Writer

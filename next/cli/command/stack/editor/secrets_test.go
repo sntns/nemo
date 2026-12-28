@@ -68,13 +68,30 @@ func TestSecretsAreHidden(t *testing.T) {
 		manifestYAML := shopYAML + "    parameters: {salt: s3cr3t, unknown: s3cr3t, log-level: debug}\n"
 		session := openTestEditor(t, nemoEngine, decodeManifest(t, manifestYAML), ModeEdit)
 		session.expectNoText("s3cr3t")
-		session.expectText("parameter log-level  debug", "parameter unknown    its bundle does not declare it")
+		session.expectText("debug  (api)", "unknown           its bundle does not declare it  (api)")
 
 		session = openTestEditor(t, nemoEngine, decodeManifest(t, shopYAML+"    credentials: [{name: token, source: {value: s3cr3t}}]\n"), ModeEdit)
-		session.expectText("credential token  its bundle does not declare it")
+		session.expectText("token             its bundle does not declare it  (api)")
 
 		session = openTestEditor(t, &fakeEngine{}, decodeManifest(t, manifestYAML), ModeEdit)
 		session.expectNoText("s3cr3t", "debug")
+	})
+	t.Run("of a credential that an override adds", func(t *testing.T) {
+		overrideYAML := `    override: |
+      secrets:
+        tls-key:
+          environment: TLS_KEY
+`
+		session := openTestEditor(t, nemoEngine, decodeManifest(t, shopYAML+overrideYAML), ModeEdit)
+		session.expectText("tls-key           required by api")
+
+		session = openTestEditor(t, nemoEngine, decodeManifest(t, shopYAML+overrideYAML+"    credentials: [{name: tls-key, source: {value: s3cr3t}}]\n"), ModeEdit)
+		session.expectText("tls-key           ••••••••  (api)")
+		session.expectNoText("s3cr3t", "its bundle does not declare it")
+
+		manifestYAML := strings.Replace(shopYAML, "credentials:\n", "credentials:\n  - name: tls-key\n    source:\n      value: s3cr3t\n", 1) + overrideYAML
+		session = openTestEditor(t, nemoEngine, decodeManifest(t, manifestYAML), ModeEdit)
+		session.expectNoText("s3cr3t", "no bundle declares it")
 	})
 	t.Run("of a default", func(t *testing.T) {
 		nemoEngine := newShopEngine()

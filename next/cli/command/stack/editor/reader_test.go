@@ -6,6 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/sntns/nemo/next/pkg/engine"
 	"github.com/sntns/nemo/next/pkg/manifest"
 )
 
@@ -39,7 +42,7 @@ func TestAnswerWhileReading(t *testing.T) {
 	enter := keysByName["enter"]
 	t.Run("the versions", func(t *testing.T) {
 		session := openTestEditor(t, newShopEngine(), decodeManifest(t, shopYAML), ModeEdit)
-		session.moveToLine(questionVersion, "database")
+		session.moveToLine(question{kind: questionVersion, name: "database"})
 		session.model.Update(enter)
 		session.expectText("Reading the versions of registry.example.com/shop/database")
 		session.model.Update(enter)
@@ -55,6 +58,50 @@ func TestAnswerWhileReading(t *testing.T) {
 		session.model.Update(enter)
 		session.expectText("! nemo is still reading the folder")
 	})
+}
+
+// The person opens a line of the review before the bundle that declares it is read.
+func TestInputOpenedWhileReading(t *testing.T) {
+	manifestYAML := shopYAML + `    parameters:
+      log-level: debug
+    credentials:
+      - name: token
+        source:
+          env: TOKEN
+`
+	nemoEngine := newShopEngine()
+	api := nemoEngine.bundles["docker://registry.example.com/shop/api:1.4.0"]
+	api.Credentials = []engine.BundleValue{{Name: "token", Description: "The token of the API"}}
+	tests := []struct {
+		question     question
+		expectedText string
+	}{
+		{question: question{kind: questionParameter, name: "log-level", installation: "api"}, expectedText: "By default: info."},
+		{question: question{kind: questionParameter, name: "region"}, expectedText: "For "},
+		{question: question{kind: questionCredential, name: "token", installation: "api"}, expectedText: "The token of the API."},
+		{question: question{kind: questionCredential, name: "db-password"}, expectedText: "For "},
+	}
+	for _, tc := range tests {
+		t.Run(tc.question.name, func(t *testing.T) {
+			options := Options{Mode: ModeEdit, IsNameTaken: func(string) bool { return false }}
+			session := &session{
+				t:      t,
+				engine: nemoEngine,
+				model:  newModel(newDraft(t.Context(), nemoEngine, decodeManifest(t, manifestYAML), options)),
+			}
+			session.model.Update(tea.WindowSizeMsg{Width: 200, Height: 200})
+			readCommand := session.model.Init()
+			session.moveToLine(tc.question)
+			session.model.Update(keysByName["enter"])
+			session.expectNoText("declare")
+
+			session.run(readCommand)
+
+			session.expectQuestionOf(tc.question)
+			session.expectText(tc.expectedText)
+			session.expectNoText("declare")
+		})
+	}
 }
 
 func TestVersionsWithPrefix(t *testing.T) {

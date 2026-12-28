@@ -58,9 +58,9 @@ func newScreen(d *draft, q question) screen {
 	case questionVolumeType:
 		return newVolumeTypeScreen(d, q.name)
 	case questionParameter:
-		return newParameterScreen(d, q.name)
+		return newParameterScreen(d, q.name, q.installation)
 	case questionCredential:
-		return newCredentialScreen(d, q.name)
+		return newCredentialScreen(d, q.name, q.installation)
 	default:
 		return newReviewScreen(d)
 	}

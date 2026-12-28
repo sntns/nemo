@@ -3,6 +3,7 @@ package editor
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/sntns/nemo/next/pkg/errdefs"
@@ -15,6 +16,9 @@ type reviewLine struct {
 	step  step
 	label string
 	value string
+	// installation is the installation that has its own value, or empty if the value is
+	// that of the stack.
+	installation string
 	// indent is how far the line is from the left.
 	indent int
 	// isIncomplete is true if the line needs an answer.
@@ -35,6 +39,13 @@ func (l reviewLine) opening(kind questionKind, name string) reviewLine {
 
 // listReviewLines returns the whole stack, with what the editor cannot change.
 func (d *draft) listReviewLines() []reviewLine {
+	if d.reviewLines == nil {
+		d.reviewLines = d.buildReviewLines()
+	}
+	return d.reviewLines
+}
+
+func (d *draft) buildReviewLines() []reviewLine {
 	var lines []reviewLine
 	lines = append(lines, d.reviewName()...)
 	lines = append(lines, d.reviewBundles()...)
@@ -62,7 +73,7 @@ func (d *draft) reviewName() []reviewLine {
 	if d.isNameGiven {
 		return []reviewLine{line}
 	}
-	line.isIncomplete = d.manifest.Name == ""
+	line.isIncomplete = manifest.ValidateStackName(d.manifest.Name) != nil
 	return []reviewLine{line.opening(questionName, "")}
 }
 
@@ -173,12 +184,8 @@ func (d *draft) reviewTarget() []reviewLine {
 }
 
 func (d *draft) reviewParameters() []reviewLine {
-	parameters := d.listParameters()
-	if len(parameters) == 0 {
-		return nil
-	}
-	lines := []reviewLine{{step: stepParameters, label: "Parameters"}}
-	for _, parameter := range parameters {
+	var lines []reviewLine
+	for _, parameter := range d.listParameters() {
 		line := reviewLine{step: stepParameters, label: parameter.name, indent: 1}
 		value, isGiven := d.manifest.Parameters[parameter.name]
 		isDeclared := len(parameter.declaredBy) > 0
@@ -192,7 +199,7 @@ func (d *draft) reviewParameters() []reviewLine {
 			line.value = "required by " + strings.Join(parameter.missingFor, ", ")
 			line.isIncomplete = true
 		case len(parameter.givenBy) == len(parameter.declaredBy):
-			line.value = "given by " + strings.Join(parameter.givenBy, ", ")
+			continue // reviewInstallationParameters has the value of each one
 		case parameter.defaultValue != "":
 			line.value = parameter.defaultValue + " (default)"
 		default:
@@ -200,16 +207,15 @@ func (d *draft) reviewParameters() []reviewLine {
 		}
 		lines = append(lines, line.opening(questionParameter, parameter.name))
 	}
-	return lines
+	for _, installation := range d.manifest.Installations {
+		lines = append(lines, d.reviewInstallationParameters(installation)...)
+	}
+	return addTitle(lines, "Parameters")
 }
 
 func (d *draft) reviewCredentials() []reviewLine {
-	credentials := d.listCredentials()
-	if len(credentials) == 0 {
-		return nil
-	}
-	lines := []reviewLine{{step: stepCredentials, label: "Credentials"}}
-	for _, credential := range credentials {
+	var lines []reviewLine
+	for _, credential := range d.listCredentials() {
 		line := reviewLine{step: stepCredentials, label: credential.name, indent: 1}
 		givenCredential, isGiven := findCredential(d.manifest.Credentials, credential.name)
 		switch {
@@ -222,13 +228,26 @@ func (d *draft) reviewCredentials() []reviewLine {
 			line.value = "required by " + strings.Join(credential.missingFor, ", ")
 			line.isIncomplete = true
 		case len(credential.givenBy) == len(credential.declaredBy):
-			line.value = "given by " + strings.Join(credential.givenBy, ", ")
+			continue // reviewInstallationCredentials has the value of each one
 		default:
 			line.value = "not given"
 		}
 		lines = append(lines, line.opening(questionCredential, credential.name))
 	}
-	return lines
+	for _, installation := range d.manifest.Installations {
+		lines = append(lines, d.reviewInstallationCredentials(installation)...)
+	}
+	return addTitle(lines, "Credentials")
+}
+
+// addTitle returns the lines of the inputs under their title, by name. The value of the
+// stack comes before those of the installations.
+func addTitle(lines []reviewLine, title string) []reviewLine {
+	if len(lines) == 0 {
+		return nil
+	}
+	slices.SortStableFunc(lines, func(a, b reviewLine) int { return strings.Compare(a.label, b.label) })
+	return append([]reviewLine{{step: lines[0].step, label: title}}, lines...)
 }
 
 // reviewErrors returns why the manifest cannot be saved.

@@ -100,8 +100,8 @@ func TestStackEdit(t *testing.T) {
 		env := newTestEnv(t)
 		env.mustRun("stack", "import", env.writeFile("shop.yaml", shopYAML))
 
-		// The cursor starts on the last line, which saves. log-level is the parameter above
-		// the credential.
+		// The cursor starts on the last line, which saves. log-level is the parameter
+		// of api, above the credential.
 		stderr, isFailed := env.runWithPerson([]string{
 			upKey + upKey + enterKey,
 			eraseKeys + "debug" + enterKey,
@@ -111,7 +111,7 @@ func TestStackEdit(t *testing.T) {
 		if isFailed || stderr != "Changed the manifest of stack shop. To apply it, run nemo up\n" {
 			t.Errorf("expected the manifest changed, got %q", stderr)
 		}
-		if savedManifest := env.readSavedManifest("shop"); !strings.Contains(savedManifest, "parameters:\n    log-level: debug\n") {
+		if savedManifest := env.readSavedManifest("shop"); !strings.Contains(savedManifest, "      name: api\n      parameters:\n        log-level: debug\n") {
 			t.Errorf("expected the new parameter in the manifest, got:\n%s", savedManifest)
 		}
 	})
@@ -153,7 +153,7 @@ func TestStackImportWithEditor(t *testing.T) {
 		{
 			name:            "not saved in the editor",
 			answers:         []string{ctrlCKey},
-			expectedStderr:  "stack shop was not imported: the editor was closed without saving",
+			expectedStderr:  "shop.yaml was not imported: the editor was closed without saving",
 			expectedFailure: true,
 		},
 		{
@@ -163,10 +163,24 @@ func TestStackImportWithEditor(t *testing.T) {
 			expectedStderr: "Saved the manifest of stack shop, which is now the current stack\n",
 		},
 		{
-			name:            "without a name",
+			name:           "without a name, which the person gives",
+			manifestYAML:   strings.Replace(shopYAML, "name: shop\n", "", 1),
+			answers:        []string{enterKey, "shop" + enterKey, enterKey},
+			expectedStderr: "Saved the manifest of stack shop, which is now the current stack\n",
+		},
+		{
+			name:            "without a name and without the editor",
+			flags:           []string{"--yes"},
 			manifestYAML:    strings.Replace(shopYAML, "name: shop\n", "", 1),
 			expectedStderr:  "give another one with --name",
 			expectedFailure: true,
+		},
+		{
+			name:         "with another name",
+			manifestYAML: strings.Replace(shopYAML, "name: shop\n", "name: bakery\n", 1),
+			// Name is the first line that the cursor stops on.
+			answers:        []string{strings.Repeat(upKey, 40) + enterKey, eraseKeys + "shop" + enterKey, strings.Repeat(downKey, 40) + enterKey},
+			expectedStderr: "Saved the manifest of stack shop, which is now the current stack\n",
 		},
 		{
 			name:            "not complete, without the editor",
@@ -238,6 +252,51 @@ func TestStackEditHoldsTheLock(t *testing.T) {
 		}
 		if !otherCommand.failed || !strings.Contains(otherCommand.stderr, "is locked by nemo stack edit") {
 			t.Errorf("expected the other command to fail on the lock, got %+v", otherCommand)
+		}
+	})
+}
+
+// The import replaces the saved manifest: nobody changes it while the editor is open.
+func TestStackImportHoldsTheLock(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		env := newTestEnv(t)
+		shopFile := env.writeFile("shop.yaml", shopYAML)
+		env.mustRun("stack", "import", shopFile)
+		var otherCommand commandResult
+		env.beforeLastAnswer = func() {
+			otherCommand = env.runCommand("stack", "set", "--param", "log-level=debug", "--lock-timeout", "0s")
+		}
+
+		_, isFailed := env.runWithPerson([]string{enterKey}, "stack", "import", shopFile)
+
+		if isFailed {
+			t.Error("expected the manifest saved")
+		}
+		if !otherCommand.failed || !strings.Contains(otherCommand.stderr, "is locked by nemo stack import") {
+			t.Errorf("expected the other command to fail on the lock, got %+v", otherCommand)
+		}
+	})
+}
+
+// Somebody else saves a stack with the name that the person has just typed.
+func TestStackImportWithNameTakenMeanwhile(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		env := newTestEnv(t)
+		bakeryFile := env.writeFile("bakery.yaml", strings.Replace(shopYAML, "name: shop\n", "name: bakery\n", 1))
+		shopFile := env.writeFile("shop.yaml", strings.Replace(shopYAML, "log-level: info", "log-level: debug", 1))
+		env.beforeLastAnswer = func() { env.runCommand("stack", "import", "--yes", shopFile) }
+
+		stderr, isFailed := env.runWithPerson([]string{
+			strings.Repeat(upKey, 40) + enterKey,
+			eraseKeys + "shop" + enterKey,
+			strings.Repeat(downKey, 40) + enterKey,
+		}, "stack", "import", bakeryFile)
+
+		if !isFailed || !strings.Contains(stderr, "stack shop already exists") {
+			t.Errorf("expected a failure, got %q", stderr)
+		}
+		if savedManifest := env.readSavedManifest("shop"); !strings.Contains(savedManifest, "log-level: debug") {
+			t.Errorf("expected the manifest of the other person kept, got:\n%s", savedManifest)
 		}
 	})
 }

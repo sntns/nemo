@@ -3,7 +3,6 @@ package load
 import (
 	"maps"
 	"regexp"
-	"strings"
 
 	"github.com/cnabio/cnab-go/bundle"
 	"go.yaml.in/yaml/v3"
@@ -62,7 +61,7 @@ func (b Bundle) addOverride(override string) (Bundle, error) {
 		if !variableNamePattern.MatchString(variable) {
 			return Bundle{}, errdefs.Errorf(errdefs.ErrInvalid, "override: the environment of a secret or of a config must be the name of a variable, not %q", variable)
 		}
-		credentialName := strings.ToLower(strings.ReplaceAll(variable, "_", "-"))
+		credentialName := cnab.FormatCredentialName(variable)
 		otherVariable, isOverrideCredential := b.OverrideCredentials[credentialName]
 		if isOverrideCredential {
 			return Bundle{}, errdefs.Errorf(errdefs.ErrInvalid, "override: variables %s and %s would both use credential %s: use only one of them", otherVariable, variable, credentialName)

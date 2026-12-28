@@ -45,9 +45,11 @@ func (s *reviewScreen) HandleKey(key tea.KeyPressMsg) bool {
 		return false
 	}
 
-	// The cursor stops only on a line that does something.
+	// The cursor stops only on a line that does something, and once on an input that is
+	// repeated.
 	for i := cursor + direction; i >= 0 && i < len(lines); i += direction {
-		if lines[i].question != nil || lines[i].isSave {
+		canStop := lines[i].question != nil || lines[i].isSave
+		if canStop && !isSameLine(lines[i], lines[cursor]) {
 			s.selectedLine = lines[i]
 			s.hasMoved = true
 			return false
@@ -109,12 +111,14 @@ func (s *reviewScreen) View(width int) ([]string, int) {
 			}
 			continue
 		}
-		texts = append(texts, formatCursor(i == cursor)+formatReviewLine(line, labelWidths[line.indent]))
+		texts = append(texts, formatCursor(i == cursor)+formatReviewLine(line, labelWidths[line.indent], width-cursorWidth))
 	}
 	return texts, cursorLine
 }
 
-func formatReviewLine(line reviewLine, labelWidth int) string {
+// formatReviewLine returns a line that may be longer than width, which the model cuts. If the
+// line has an installation, its value is cut instead, so that the installation stays.
+func formatReviewLine(line reviewLine, labelWidth, width int) string {
 	mark := "  "
 	if line.isIncomplete {
 		mark = formatter.Red.Render("!") + " "
@@ -126,12 +130,17 @@ func formatReviewLine(line reviewLine, labelWidth int) string {
 	if line.indent == 0 {
 		label = formatter.Bold.Render(label)
 	}
+	start := mark + padRight("", 2*line.indent) + label + "  "
 	value := removeControlCharacters(line.value)
+	end := ""
+	if line.installation != "" {
+		end = "  (" + removeControlCharacters(line.installation) + ")"
+		value = ansi.Truncate(value, max(minWidth, width-ansi.StringWidth(start+end)), "…")
+	}
 	if line.isIncomplete {
 		value = formatter.Red.Render(value)
 	}
-	indentation := padRight("", 2*line.indent)
-	return mark + indentation + label + "  " + value
+	return start + value + formatter.Faint.Render(end)
 }
 
 // Save has nothing to write: each question wrote its answer.
