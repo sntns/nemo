@@ -10,6 +10,7 @@ import (
 	"github.com/sntns/nemo/next/internal/planner"
 	"github.com/sntns/nemo/next/pkg/errdefs"
 	"github.com/sntns/nemo/next/pkg/event"
+	"github.com/sntns/nemo/next/pkg/installer"
 	"github.com/sntns/nemo/next/pkg/manifest"
 	"github.com/sntns/nemo/next/pkg/orchestrator"
 	"github.com/sntns/nemo/next/pkg/records"
@@ -27,9 +28,11 @@ type Builder struct {
 	VolumeManager  orchestrator.VolumeManager
 	ImageRemover   orchestrator.ImageRemover
 	ImageLoader    images.Loader
-	BundleLoader   load.BundleLoader
-	InputResolver  inputs.Resolver
-	Events         event.Sink
+	// ProjectValidators check what gill would deploy.
+	ProjectValidators installer.ProjectValidators
+	BundleLoader      load.BundleLoader
+	InputResolver     inputs.Resolver
+	Events            event.Sink
 
 	// InstallationsWithServices are the installations that have services on the
 	// target, when the records say that none is installed.

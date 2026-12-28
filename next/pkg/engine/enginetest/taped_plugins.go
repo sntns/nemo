@@ -86,8 +86,9 @@ func (t *Tape) Plugins(plugins engine.Plugins) engine.Plugins {
 				tape:   t,
 			}
 		},
-		ValueStore: plugins.ValueStore,
-		Keychain:   plugins.Keychain,
+		ValueStore:        plugins.ValueStore,
+		ProjectValidators: plugins.ProjectValidators,
+		Keychain:          plugins.Keychain,
 	}
 }
 

@@ -26,9 +26,6 @@ func RunOperation(ctx context.Context, operation Operation, factories Factories,
 	if err != nil {
 		return false, err
 	}
-	if parameters.orchestratorName == "" {
-		return false, fmt.Errorf("parameter %s is required: it gives the orchestrator of the target", contract.ParameterOrchestrator)
-	}
 
 	project, err := operation.newProject(ctx, parameters)
 	if err != nil {

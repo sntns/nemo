@@ -101,6 +101,7 @@ func (s *stackSession) newPlanInputBuilder(connection targetConnection, bundleLo
 		VolumeManager:             connection.volumeManager,
 		ImageRemover:              connection.imageRemover,
 		ImageLoader:               s.newImageLoader(connection),
+		ProjectValidators:         s.engine.plugins.ProjectValidators,
 		BundleLoader:              bundleLoader,
 		InputResolver:             s.newInputResolver(connection),
 		Events:                    s.events,

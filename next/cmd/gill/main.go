@@ -78,7 +78,7 @@ func runInstaller(output io.Writer) error {
 
 	operation, err := installer.ReadOperation(installer.InvocationContainer{
 		LookupEnv: os.LookupEnv,
-		FS:        os.DirFS("/"),
+		ReadFile:  os.ReadFile,
 		WriteFile: writeOutputFile,
 	})
 	if err != nil {

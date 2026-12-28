@@ -6,6 +6,8 @@ import (
 	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/sntns/nemo/next/pkg/installer"
 )
 
 func TestValidateErrors(t *testing.T) {
@@ -103,4 +105,19 @@ func TestValidateRestart(t *testing.T) {
 			assert.Contains(t, err.Error(), "services.api.restart")
 		})
 	}
+}
+
+// gill validates before it deploys, and nemo before it runs gill.
+func TestDeployerValidate(t *testing.T) {
+	web := types.ServiceConfig{Name: "web"}
+	web.Image = "nginx"
+	web.Privileged = true
+	project := &installer.Project{
+		Compose: &types.Project{
+			Name:     "shop",
+			Services: types.Services{"web": web},
+		},
+	}
+	require.ErrorContains(t, (&Deployer{}).Validate(project), "services.web.privileged")
+	require.ErrorContains(t, Validate(project), "services.web.privileged")
 }

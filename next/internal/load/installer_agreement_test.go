@@ -4,15 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"maps"
 	"slices"
 	"strings"
 	"testing"
-	"testing/fstest"
 
 	"github.com/sntns/nemo/next/internal/inputs"
 	"github.com/sntns/nemo/next/internal/load"
 	"github.com/sntns/nemo/next/pkg/contract"
+	"github.com/sntns/nemo/next/pkg/driver"
 	"github.com/sntns/nemo/next/pkg/event"
 	"github.com/sntns/nemo/next/pkg/installer"
 	"github.com/sntns/nemo/next/pkg/manifest"
@@ -71,9 +72,14 @@ func installWithGill(t *testing.T, bundle load.RenderedBundle, parameters map[st
 			value, ok := environment[variable]
 			return value, ok
 		},
-		FS: fstest.MapFS{
-			"cnab/bundle.json": {Data: bundle.JSON},
-			strings.TrimPrefix(contract.InstallerSettingsPath, "/"): {Data: installerSettings},
+		ReadFile: func(path string) ([]byte, error) {
+			switch path {
+			case driver.BundlePath:
+				return bundle.JSON, nil
+			case contract.InstallerSettingsPath:
+				return installerSettings, nil
+			}
+			return nil, fs.ErrNotExist
 		},
 		WriteFile: func(string, []byte) error {
 			return nil

@@ -65,7 +65,8 @@ func (p *Project) Labels() map[string]string {
 
 // IsContentMissing reports whether the content of a config or of a secret is
 // unknown. The content may be in a credential, and an action such as
-// io.cnab.status may run without this credential.
+// io.cnab.status may run without this credential. It may also be in the image of the
+// installer, which ValidateOperation does not have.
 func IsContentMissing(object types.FileObjectConfig) bool {
 	return !bool(object.External) && object.Content == "" && (object.Environment != "" || object.File != "")
 }
@@ -90,7 +91,7 @@ func (operation Operation) newProject(ctx context.Context, parameters nemoParame
 	if err := operation.Bundle.Compose.CheckOverride(parameters.override); err != nil {
 		return nil, err
 	}
-	composeProject, err := operation.Bundle.Compose.Load(ctx, operation.Installation.Stack, appDirectory, variables, parameters.override, true)
+	composeProject, err := operation.Bundle.Compose.Load(ctx, operation.Installation.Stack, appDirectory, variables, parameters.override, !operation.hasNoImage)
 	if err != nil {
 		return nil, fmt.Errorf("loading the compose project of %s: %w", operation.Bundle.Name, err)
 	}

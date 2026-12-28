@@ -24,6 +24,7 @@ import (
 	"github.com/sntns/nemo/next/pkg/driver"
 	"github.com/sntns/nemo/next/pkg/errdefs"
 	"github.com/sntns/nemo/next/pkg/event"
+	"github.com/sntns/nemo/next/pkg/installer"
 	"github.com/sntns/nemo/next/pkg/orchestrator"
 	"github.com/sntns/nemo/next/pkg/records"
 )
@@ -33,8 +34,8 @@ import (
 const maxParallelOperations = 10
 
 // Plugins has the parts that a front end builds an engine from: the drivers, the
-// orchestrators and the records stores, by name, and the readers of the bundles, of the
-// values and of the logins. pkg/builtins has the plugins of nemo.
+// orchestrators and the records stores, by name, the readers of the bundles, of the values
+// and of the logins, and the checks of gill. pkg/builtins has the plugins of nemo.
 type Plugins struct {
 	Drivers       driver.Factories
 	Orchestrators orchestrator.Factories
@@ -44,6 +45,9 @@ type Plugins struct {
 	// ValueStore reads the values that a manifest gives by their source, such as {env:
 	// TOKEN}. It is the interface of cnab-go.
 	ValueStore secrets.Store
+	// ProjectValidators check what gill would deploy, before nemo changes anything. On an
+	// orchestrator that has none, only gill checks it, when it installs.
+	ProjectValidators installer.ProjectValidators
 	// Keychain has the logins to the registries. If it is nil, they are those of docker
 	// login, or of podman login.
 	Keychain authn.Keychain

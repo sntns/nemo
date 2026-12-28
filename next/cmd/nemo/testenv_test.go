@@ -237,6 +237,24 @@ func (env *testEnv) pushBundle(repository, version string, document map[string]a
 			"compose":       []any{map[string]any{"config": map[string]any{"services": getBundleServices(name)}}},
 		}
 		document["custom"] = custom
+
+		definitions, _ := document["definitions"].(map[string]any)
+		definitions = maps.Clone(definitions)
+		if definitions == nil {
+			definitions = map[string]any{}
+		}
+		definitions["nemo-orchestrator"] = map[string]any{"type": "string"}
+		document["definitions"] = definitions
+		parameters, _ := document["parameters"].(map[string]any)
+		parameters = maps.Clone(parameters)
+		if parameters == nil {
+			parameters = map[string]any{}
+		}
+		parameters["nemo-orchestrator"] = map[string]any{
+			"definition":  "nemo-orchestrator",
+			"destination": map[string]any{"env": "NEMO_ORCHESTRATOR"},
+		}
+		document["parameters"] = parameters
 	}
 	data, err := json.Marshal(document)
 	if err != nil {

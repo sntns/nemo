@@ -44,6 +44,7 @@ func PlanUp(input Input) (*plan.Plan, error) {
 	upPlanner.checkDeclaredNames()
 	upPlanner.addDependentUpgrades()
 	upPlanner.checkDependencySources()
+	upPlanner.checkProjects()
 	for _, installation := range ListInstallationsToUninstallForUp(input.Request, input.ManifestName, input.Desired, input.Records) {
 		upPlanner.planUninstall(installation.Name, installation.Cause)
 	}
