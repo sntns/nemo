@@ -8,7 +8,7 @@ GOTESTSUM := go run gotest.tools/gotestsum@v1.13.0 --format=testname
 
 LDFLAGS := -s -w $(if $(VERSION),-X github.com/sntns/nemo/cli/version.stamped=$(VERSION))
 
-.PHONY: all build install test integration integration-next lint gill gill-oci reference clean help
+.PHONY: all build install test integration unit-next integration-next lint gill gill-oci reference clean help
 
 all: lint test build ## Lint, test and build
 
@@ -30,6 +30,9 @@ integration: ## Run the integration suites of SUITES, one after the other, on th
 	done; \
 	[ ! -f bin/e2e.cover ] || { echo "nemo, end to end:" && go tool cover -func=bin/e2e.cover | tail -1; }; \
 	exit $$failed
+
+unit-next: ## Run the tests of next/ that need no Docker, on any system
+	go test $(if $(filter Windows_NT,$(OS)),,-race) -count=1 ./next/...
 
 integration-next: ## Run the integration tests of next/, which start their own Dockers on the Docker of this machine
 	go test -tags integration -count=1 -timeout 20m ./next/...
