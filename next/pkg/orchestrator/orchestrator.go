@@ -98,8 +98,8 @@ type ServiceReader interface {
 	ListServices(ctx context.Context) ([]Service, error)
 	// GetServiceLogs reads the logs of all the containers of a service. Two
 	// installations of the stack may each have a service of this name: it reads the
-	// logs of both. The error is errdefs.ErrNotFound if the stack has no service of
-	// this name.
+	// logs of both, unless the options name one. The error is errdefs.ErrNotFound if
+	// there is no such service.
 	GetServiceLogs(ctx context.Context, serviceName string, options LogOptions) (io.ReadCloser, error)
 }
 
@@ -149,6 +149,8 @@ func (service Service) IsReady() bool { return service.Running >= service.Desire
 
 // LogOptions selects the lines that GetServiceLogs reads.
 type LogOptions struct {
+	// Installation keeps only the services of one installation. Empty means all.
+	Installation string
 	// Follow also reads the new lines, until the context ends.
 	Follow bool
 	// Tail is the number of last lines to start with, or "all". Empty means all.

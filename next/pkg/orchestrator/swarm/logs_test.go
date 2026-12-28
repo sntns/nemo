@@ -52,6 +52,19 @@ func TestGetServiceLogs(t *testing.T) {
 	if string(lines) != expectedLines {
 		t.Errorf("expected the lines %q, got %q", expectedLines, lines)
 	}
+
+	adminLogs, err := openManager(t, docker, nil).GetServiceLogs(t.Context(), "nginx", orchestrator.LogOptions{Installation: "admin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer adminLogs.Close()
+	adminLines, err := io.ReadAll(adminLogs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(adminLines) != "line of admin\n" {
+		t.Errorf("expected only the line of admin, got %q", adminLines)
+	}
 }
 
 func TestGetServiceLogsOfMissingService(t *testing.T) {

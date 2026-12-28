@@ -167,7 +167,7 @@ func TestInstallationRuns(t *testing.T) {
 	}
 	assertContains(t, env.mustRun("installation", "runs", "vault", "-f", vaultFile, "--format", "json").stdout, `"action": "seal"`, `"status": "failed"`)
 	env.mustFail("installation vualt not found in the records of stack shop", "installation", "runs", "vualt", "-f", vaultFile)
-	env.mustFail("no records found for this stack", "installation", "runs", "vault", "--stack", "shpo")
+	env.mustFail("stack shpo not found: to list the stacks, run nemo stack ls", "installation", "runs", "vault", "--stack", "shpo")
 	assertNotContains(t, result.stdout+strings.Join(env.modifyingActions(), " "), env.home)
 }
 

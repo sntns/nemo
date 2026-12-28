@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sntns/nemo/next/cli/command"
+	"github.com/sntns/nemo/next/cli/command/completion"
 	"github.com/sntns/nemo/next/pkg/engine"
 	"github.com/sntns/nemo/next/pkg/errdefs"
 )
@@ -34,7 +35,8 @@ nemo up installs it again, and nemo stack rm removes them. The volumes stay too,
 is given.`,
 		Example: `  nemo down -f shop.yaml
   nemo down --stack shop --volumes`,
-		Args: cobra.ArbitraryArgs,
+		Args:              cobra.ArbitraryArgs,
+		ValidArgsFunction: completion.InstallationNames(nemoCli),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.installations = args
 			err := runDown(cmd.Context(), nemoCli, opts)

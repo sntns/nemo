@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sntns/nemo/next/cli/command"
+	"github.com/sntns/nemo/next/cli/command/completion"
 	"github.com/sntns/nemo/next/pkg/engine"
 	"github.com/sntns/nemo/next/pkg/errdefs"
 	"github.com/sntns/nemo/next/pkg/event"
@@ -40,7 +41,8 @@ that modifies the installation is recorded: nemo installation runs lists it.
 The sensitive outputs are hidden, except with --format json, for a program that needs them.`,
 		Example: `  nemo installation invoke web io.cnab.status
   nemo installation invoke database backup --param target=nightly`,
-		Args: command.ExactArgs(2),
+		Args:              command.ExactArgs(2),
+		ValidArgsFunction: completion.OneInstallationName(nemoCli),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.name, opts.action = args[0], args[1]
 			err := runInvoke(cmd.Context(), nemoCli, opts)

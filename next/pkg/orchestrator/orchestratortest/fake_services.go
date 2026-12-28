@@ -61,6 +61,9 @@ func (fake *FakeOrchestrator) GetServiceLogs(ctx context.Context, serviceName st
 		if addedService.stackName != fake.stackName || addedService.service.Name != serviceName {
 			continue
 		}
+		if options.Installation != "" && addedService.service.Installation != options.Installation {
+			continue
+		}
 		isFound = true
 		lines := strings.SplitAfter(addedService.output, "\n")
 		if lines[len(lines)-1] == "" {

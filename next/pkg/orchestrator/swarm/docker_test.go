@@ -93,7 +93,14 @@ func (docker *managerDocker) ServeHTTP(response http.ResponseWriter, request *ht
 			}
 			_ = json.NewEncoder(response).Encode(networks)
 		case path == "services":
-			_ = json.NewEncoder(response).Encode(docker.services)
+			var services []api.Service
+			for _, service := range docker.services {
+				_, installationFilter, isFiltered := strings.Cut(request.URL.Query().Get("filters"), labels.Installation+"=")
+				if !isFiltered || strings.HasPrefix(installationFilter, service.Spec.Labels[labels.Installation]+`"`) {
+					services = append(services, service)
+				}
+			}
+			_ = json.NewEncoder(response).Encode(services)
 		case strings.HasSuffix(path, "/logs"):
 			output := docker.jobOutput
 			if serviceOutput, ok := docker.serviceOutputs[strings.TrimSuffix(name, "/logs")]; ok {

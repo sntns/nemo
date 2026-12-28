@@ -7,6 +7,9 @@ import (
 	"github.com/sntns/nemo/next/pkg/status"
 )
 
+// sensitiveText is shown instead of a value that is sensitive.
+const sensitiveText = "(sensitive)"
+
 // InvokeResult is the result of a custom action of a bundle.
 type InvokeResult struct {
 	Installation string `json:"installation"`
@@ -32,7 +35,7 @@ func (s *stackSession) newInvokeResult(installation load.Installation, action st
 		displayedOutputs[outputName] = s.events.CleanText(string(content))
 		schema := document.Definitions[document.Outputs[outputName].Definition]
 		if isWriteOnly(schema) {
-			displayedOutputs[outputName] = "(sensitive)"
+			displayedOutputs[outputName] = sensitiveText
 		}
 	}
 

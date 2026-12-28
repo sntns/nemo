@@ -6,6 +6,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sntns/nemo/next/cli/command"
+	"github.com/sntns/nemo/next/cli/command/completion"
 	"github.com/sntns/nemo/next/pkg/engine"
 )
 
@@ -30,6 +31,7 @@ nemo cannot see the services of a bundle that it did not build. It runs the acti
 or status, of this bundle, and STATE is what the bundle answers.`,
 		Example: `  nemo status --stack shop
   nemo status -f shop.yaml web --all`,
+		ValidArgsFunction: completion.InstallationNames(nemoCli),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.installations = args
 			err := runStatus(cmd.Context(), nemoCli, opts)

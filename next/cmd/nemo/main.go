@@ -76,6 +76,7 @@ default ~/.nemo). A manifest may give another location for the records, such as 
 	}
 	cmd.SetOut(nemoCli.Out())
 	cmd.SetErr(nemoCli.Err())
+	nemoCli.AddFlags(cmd.PersistentFlags())
 	commands.AddCommands(cmd, nemoCli)
 	return cmd
 }

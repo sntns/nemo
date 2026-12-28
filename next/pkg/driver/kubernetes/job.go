@@ -356,20 +356,25 @@ func newSecurityContext() *corev1.SecurityContext {
 	}
 }
 
-// getNemoVersion returns the version of the nemo module in this program. The
-// program may be nemo, or another one that uses nemo as a library, such as the
-// Terraform provider.
+// getNemoVersion returns the version of nemo in this program.
 func getNemoVersion() string {
 	buildInfo, ok := debug.ReadBuildInfo()
 	if !ok {
 		return "latest"
 	}
+	return findNemoVersion(buildInfo)
+}
+
+// findNemoVersion returns the version of the nemo module, as the tag of the image of gill
+// has it: without the v. The program may be nemo, or another one that uses nemo as a
+// library, such as the Terraform provider.
+func findNemoVersion(buildInfo *debug.BuildInfo) string {
 	if buildInfo.Main.Path == "github.com/sntns/nemo" && buildInfo.Main.Version != "" && buildInfo.Main.Version != "(devel)" {
-		return buildInfo.Main.Version
+		return strings.TrimPrefix(buildInfo.Main.Version, "v")
 	}
 	for _, module := range buildInfo.Deps {
 		if module.Path == "github.com/sntns/nemo" {
-			return module.Version
+			return strings.TrimPrefix(module.Version, "v")
 		}
 	}
 	return "latest"

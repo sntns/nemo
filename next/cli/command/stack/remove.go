@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sntns/nemo/next/cli/command"
+	"github.com/sntns/nemo/next/cli/command/completion"
 	"github.com/sntns/nemo/next/cli/command/progress"
 	"github.com/sntns/nemo/next/pkg/engine"
 	"github.com/sntns/nemo/next/pkg/errdefs"
@@ -36,7 +37,8 @@ run nemo down first, or add --force to leave what is installed. With --target, o
 this target are removed, and the manifest stays saved. This is for a target that no longer exists.`,
 		Example: `  nemo stack rm shop
   nemo stack rm shop --target swarm:k2x9 --force`,
-		Args: command.ExactArgs(1),
+		Args:              command.ExactArgs(1),
+		ValidArgsFunction: completion.StackNames(nemoCli),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.name = args[0]
 			err := runRemove(cmd.Context(), nemoCli, opts)

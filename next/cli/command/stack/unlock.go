@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sntns/nemo/next/cli/command"
+	"github.com/sntns/nemo/next/cli/command/completion"
 	"github.com/sntns/nemo/next/pkg/engine"
 	"github.com/sntns/nemo/next/pkg/errdefs"
 	"github.com/sntns/nemo/next/pkg/manifest"
@@ -31,6 +32,12 @@ First check that the nemo that took the lock does not run any more.`,
 		Example: `  nemo stack unlock shop 01JG3Q5T9W
   nemo stack unlock -f shop.yaml 01JG3Q5T9W`,
 		Args: command.RequiresRangeArgs(1, 2),
+		ValidArgsFunction: func(cmd *cobra.Command, args []string, toComplete string) ([]cobra.Completion, cobra.ShellCompDirective) {
+			if opts.stack.File != "" {
+				return nil, cobra.ShellCompDirectiveNoFileComp // the only argument is the ID of the lock
+			}
+			return completion.StackNames(nemoCli)(cmd, args, toComplete)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// The arguments are the name of the stack and the ID of the lock.
 			// With -f, there is only the ID.

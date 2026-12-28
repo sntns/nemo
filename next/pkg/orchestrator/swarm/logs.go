@@ -18,11 +18,15 @@ import (
 )
 
 // GetServiceLogs reads the logs of all the tasks of a service, on every node. Two
-// installations of the stack may each have a service of this name: it reads both.
+// installations of the stack may each have a service of this name: it reads both, unless
+// the options name one.
 // It reads them at the same time if they are followed, and one after the other if
 // not.
 func (cluster *Orchestrator) GetServiceLogs(ctx context.Context, serviceName string, options orchestrator.LogOptions) (io.ReadCloser, error) {
 	serviceFilter := cluster.stackLabelFilter().Add("label", labels.Service+"="+serviceName)
+	if options.Installation != "" {
+		serviceFilter = serviceFilter.Add("label", labels.Installation+"="+options.Installation)
+	}
 	foundServices, err := cluster.listSwarmServices(ctx, serviceFilter)
 	if err != nil {
 		return nil, err

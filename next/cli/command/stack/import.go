@@ -56,10 +56,8 @@ func runImport(ctx context.Context, nemoCli *command.NemoCli, opts importOptions
 		importedManifest.Name = opts.name
 	}
 	if opts.remote != "" {
-		importedManifest.Remote = opts.remote
-		if command.IsOCILayout(opts.remote) {
-			importedManifest.Remote = manifest.MakeAddressAbsolute(opts.remote, "")
-		}
+		// The manifest is saved, then read from another folder.
+		importedManifest.Remote = manifest.MakeAddressAbsolute(opts.remote, "")
 	}
 
 	progressPrinter := progress.NewTextPrinter(nemoCli.Err())

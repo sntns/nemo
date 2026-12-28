@@ -19,6 +19,9 @@ import (
 // at the same time if they are followed, and one after the other if not.
 func (compose *Orchestrator) GetServiceLogs(ctx context.Context, serviceName string, options orchestrator.LogOptions) (io.ReadCloser, error) {
 	serviceFilter := compose.stackLabelFilter().Add("label", labels.Service+"="+serviceName)
+	if options.Installation != "" {
+		serviceFilter = serviceFilter.Add("label", labels.Installation+"="+options.Installation)
+	}
 	containers, err := compose.listContainers(ctx, serviceFilter)
 	if err != nil {
 		return nil, err
