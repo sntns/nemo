@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -88,6 +89,7 @@ installations:
 `
 
 func newFullEngine() *fakeEngine {
+	localBundleFile, _ := filepath.Abs("/bundles/local/bundle.json")
 	textSchema := &definition.Schema{Type: "string"}
 	return &fakeEngine{
 		bundles: map[string]*engine.BundleInfo{
@@ -101,7 +103,7 @@ func newFullEngine() *fakeEngine {
 				Parameters:  []engine.BundleValue{{Name: "log-level", Schema: textSchema}, {Name: "admin-password", Schema: textSchema}},
 				Credentials: []engine.BundleValue{{Name: "token", Required: true}, {Name: "api-token", Required: true}},
 			},
-			"/bundles/local/bundle.json": {Version: "0.1.0"},
+			localBundleFile: {Version: "0.1.0"},
 		},
 		tags: map[string][]string{
 			"docker://registry.example.com/shop/database": {"16.2.0", "17.0.0"},
@@ -202,7 +204,7 @@ func TestReviewShowsEveryField(t *testing.T) {
 		"BundleRef.Repository": "vendor.example.com/api",
 		"BundleRef.Version":    "1.4.0",
 		"BundleRef.Digest":     "sha256:aaaa",
-		"BundleRef.File":       "/bundles/local/bundle.json",
+		"BundleRef.File":       filepath.FromSlash("/bundles/local/bundle.json"),
 
 		"External.Repository": "registry.example.com/shop/mail",
 		"External.Outputs":    "env MAIL_ADDRESS",
