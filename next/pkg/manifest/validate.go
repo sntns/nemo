@@ -118,6 +118,13 @@ func (m *Manifest) validateRecords() errdefs.Diagnostics {
 	if isURL || IsAbsolutePath(m.Records) {
 		return nil
 	}
+	// These two were the locations of nemo 0.21.
+	if m.Records == "home" {
+		return errdefs.NewInvalidFieldError("records", "remove this line: without it, the records are in the home of nemo, ~/.nemo by default")
+	}
+	if m.Records == "target" {
+		return errdefs.NewInvalidFieldError("records", "the location target no longer exists: give a folder, such as ./records, or a shared location, such as s3://BUCKET/PREFIX")
+	}
 	firstFolder, _, _ := strings.Cut(filepath.ToSlash(m.Records), "/")
 	if firstFolder != "." && firstFolder != ".." {
 		return errdefs.NewInvalidFieldError("records", "%s is not a valid location: for a folder, write ./%s", m.Records, m.Records)

@@ -13,8 +13,11 @@ import (
 // PlanDown plans a down. Its error is errdefs.Diagnostics, with everything that is
 // wrong.
 func PlanDown(input Input) (*plan.Plan, error) {
-	// Without this, the plan would say that the stack is down while its services
-	// run.
+	// Without these two checks, the plan would say that the stack is down while its
+	// services run.
+	if len(input.ServicesWithoutInstallation) > 0 {
+		return nil, errdefs.Diagnostics{newServicesWithoutInstallationError(input)}
+	}
 	if len(input.InstallationsWithServices) > 0 {
 		return nil, errdefs.Diagnostics{
 			errdefs.NewErrorDiagnostic(input.Stack, errdefs.ErrPrecondition, "no installation is recorded here, but services of %s are running on %s", strings.Join(input.InstallationsWithServices, ", "), input.Target).
@@ -99,4 +102,9 @@ func PlanDown(input Input) (*plan.Plan, error) {
 		Warnings:      downPlanner.warnings,
 		Notes:         slices.Clone(input.Notes),
 	}, nil
+}
+
+// newServicesWithoutInstallationError refuses a stack that nemo 0.21 or earlier installed.
+func newServicesWithoutInstallationError(input Input) errdefs.Diagnostic {
+	return errdefs.NewErrorDiagnostic(input.Stack, errdefs.ErrPrecondition, "services %s of the stack are on %s, but this version of nemo did not install them. If nemo 0.21 or earlier did, first run nemo down with that version. Otherwise, remove them", strings.Join(input.ServicesWithoutInstallation, ", "), input.Target)
 }

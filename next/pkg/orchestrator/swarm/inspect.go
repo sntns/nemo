@@ -157,14 +157,19 @@ func newInspectedIPAM(declaredIPAM target.IPAM, foundIPAM network.IPAM) target.I
 }
 
 // listDeclaredLabels returns the labels of the declaration of a network or of a volume,
-// without those that nemo adds.
+// without those that nemo adds, or that nemo 0.21 added.
 func listDeclaredLabels(foundLabels map[string]string) map[string]string {
-	declaredLabels := map[string]string{}
-	for name, value := range foundLabels {
-		if name == labels.Stack || name == labels.Hash || name == labels.Orchestrator || name == namespaceLabel {
-			continue
-		}
-		declaredLabels[name] = value
+	declaredLabels := maps.Clone(foundLabels)
+	for _, name := range []string{
+		labels.Stack,
+		labels.Bundle,
+		labels.Version,
+		labels.Orchestrator,
+		labels.Revision,
+		labels.Hash,
+		namespaceLabel,
+	} {
+		delete(declaredLabels, name)
 	}
 	return declaredLabels
 }

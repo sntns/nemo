@@ -13,6 +13,11 @@ import (
 // PlanUp plans an up. Its error is errdefs.Diagnostics, with everything that is
 // wrong.
 func PlanUp(input Input) (*plan.Plan, error) {
+	// Without this, the up would recreate the networks of these services, which stops
+	// them, then fail on their names.
+	if len(input.ServicesWithoutInstallation) > 0 {
+		return nil, errdefs.Diagnostics{newServicesWithoutInstallationError(input)}
+	}
 	upPlanner := newPlanner(input)
 
 	for _, installationName := range input.Installations {

@@ -43,6 +43,9 @@ type Input struct {
 	// InstallationsWithServices are the installations that have services on the
 	// target, when the records say that none is installed.
 	InstallationsWithServices []string
+	// ServicesWithoutInstallation are the services of the stack that belong to no
+	// installation: nemo 0.21 or earlier installed them.
+	ServicesWithoutInstallation []string
 	// RemovableVolumes are the volumes of the stack, and Images the images of its
 	// installations, for a down that removes them.
 	RemovableVolumes []target.VolumeSummary

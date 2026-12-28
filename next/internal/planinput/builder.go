@@ -37,6 +37,9 @@ type Builder struct {
 	// InstallationsWithServices are the installations that have services on the
 	// target, when the records say that none is installed.
 	InstallationsWithServices []string
+	// ServicesWithoutInstallation are the services of the stack that belong to no
+	// installation: nemo 0.21 or earlier installed them.
+	ServicesWithoutInstallation []string
 	// RunningInstallers, Notes and Warnings are what the recovery of the runs found.
 	RunningInstallers []planner.RunningInstaller
 	Notes             errdefs.Diagnostics
