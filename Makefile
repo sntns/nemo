@@ -5,7 +5,7 @@ GILL ?= gill:dev
 
 LDFLAGS := -s -w $(if $(VERSION),-X github.com/sntns/nemo/cli/version.stamped=$(VERSION))
 
-.PHONY: all build install test integration lint gill gill-oci reference clean help
+.PHONY: all build install test integration e2e lint gill gill-oci reference clean help
 
 all: lint test build ## Lint, test and build
 
@@ -20,6 +20,9 @@ test: ## Run the tests that need no Docker, on any system
 
 integration: ## Run the integration tests, which start their own Dockers on the Docker of this machine
 	go test -tags integration -count=1 -timeout 20m ./...
+
+e2e: build gill-oci ## Run nemo and gill as a person does, on a Docker that the tests start on that of this machine
+	NEMO_TEST_PROGRAMS=$(CURDIR)/bin NEMO_INSTALLER=oci:$(CURDIR)/bin/gill.oci go test -tags e2e -count=1 -timeout 20m -v ./test/e2e
 
 lint: ## Run golangci-lint
 	golangci-lint run ./...
