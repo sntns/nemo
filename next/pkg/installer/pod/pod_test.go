@@ -9,7 +9,6 @@ import (
 	"strings"
 	"syscall"
 	"testing"
-	"time"
 
 	"github.com/sntns/nemo/next/pkg/contract"
 )
@@ -181,14 +180,11 @@ func TestRunInstaller(t *testing.T) {
 		}
 	})
 
-	// A cluster sends the signal to gill.
+	// A cluster sends the signal to gill. Here the installer sends it, once it is ready.
 	t.Run("an installer that is given a signal", func(t *testing.T) {
-		go func() {
-			time.Sleep(500 * time.Millisecond)
-			_ = syscall.Kill(syscall.Getpid(), syscall.SIGTERM)
-		}()
 		exitCode, _, outputs := runShellInstaller(t, `
 			trap 'printf saved > $OUT/size; exit 3' TERM
+			kill -TERM $PPID
 			while :; do sleep 0.1; done`)
 		if exitCode != 3 {
 			t.Errorf("expected the code 3, got %d", exitCode)
