@@ -45,6 +45,9 @@ const (
 type question struct {
 	kind questionKind
 	name string
+	// installation is the installation that has its own value of the parameter or of the
+	// credential. It is empty for the value of the stack.
+	installation string
 }
 
 func (q question) step() step {
@@ -67,8 +70,15 @@ func (q question) step() step {
 // listQuestions returns the questions in their order. They depend on the answers: those on
 // the parameters, for example, are the parameters that the bundles declare.
 func (d *draft) listQuestions() []question {
+	if d.questions == nil {
+		d.questions = d.buildQuestions()
+	}
+	return d.questions
+}
+
+func (d *draft) buildQuestions() []question {
 	var questions []question
-	if d.mode == ModeCreate && !d.isNameGiven {
+	if !d.isNameGiven {
 		questions = append(questions, question{kind: questionName})
 	}
 

@@ -126,3 +126,19 @@ func newTypedSource(key, text string) manifest.Source {
 	}
 	return manifest.Source{Key: key, Value: text}
 }
+
+// formatInputTitle returns the title of the question on a parameter or on a credential.
+func formatInputTitle(kind, inputName, installationName string) string {
+	if installationName == "" {
+		return kind + " " + inputName
+	}
+	return kind + " " + inputName + " of " + installationName
+}
+
+// formatUndeclaredInput tells what to do with an input that nemo up refuses.
+func formatUndeclaredInput(installationName string) string {
+	if installationName == "" {
+		return "No bundle declares it, so nemo up refuses it. Choose none to remove it."
+	}
+	return "Its bundle does not declare it, so nemo up refuses it. Choose none to remove it."
+}

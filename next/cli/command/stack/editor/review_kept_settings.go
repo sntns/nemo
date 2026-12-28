@@ -63,44 +63,34 @@ func (d *draft) reviewKeptSettings() []reviewLine {
 	return append([]reviewLine{title}, lines...)
 }
 
-// reviewKeptInstallationSettings returns the settings of an installation that the editor
-// keeps as they are.
+// reviewKeptInstallationSettings returns the other settings of an installation that the
+// editor keeps as they are.
 func (d *draft) reviewKeptInstallationSettings(installation manifest.Installation) []reviewLine {
 	var lines []reviewLine
 	addLine := func(label, value string) {
 		lines = append(lines, reviewLine{step: stepBundles, label: label, value: value, indent: 2})
 	}
-	// nemo up refuses what the bundle does not declare.
-	addInput := func(label, value string, isDeclared bool) {
-		if !isDeclared {
-			value = "its bundle does not declare it"
-		}
-		lines = append(lines, reviewLine{step: stepBundles, label: label, value: value, indent: 2, isIncomplete: !isDeclared})
-	}
-	bundleInfo := d.findBundle(installation)
-	isDeclared := func(bundleValues []engine.BundleValue, inputName string) bool {
-		return slices.ContainsFunc(bundleValues, func(bundleValue engine.BundleValue) bool { return bundleValue.Name == inputName })
-	}
 
 	if installation.Bundle.Digest != "" {
 		addLine("digest", installation.Bundle.Digest)
 	}
-	for _, parameterName := range slices.Sorted(maps.Keys(installation.Parameters)) {
-		value := formatParameterValue(installation.Parameters[parameterName], d.isInstallationSecret(installation, parameterName))
-		addInput("parameter "+parameterName, value, bundleInfo == nil || isDeclared(bundleInfo.Parameters, parameterName))
-	}
-	for _, credential := range installation.Credentials {
-		addInput("credential "+credential.Name, formatSource(credential.Source), bundleInfo == nil || isDeclared(bundleInfo.Credentials, credential.Name))
-	}
 	if len(installation.Sensitive) > 0 {
 		addLine("sensitive", strings.Join(installation.Sensitive, ", "))
 	}
-	if installation.Override != "" {
-		addLine("override", fmt.Sprintf("a compose document of %d lines", countLines(installation.Override)))
-	}
+	bundleInfo := d.findBundle(installation)
 	for _, alias := range slices.Sorted(maps.Keys(installation.Dependencies)) {
+		line := reviewLine{
+			step:   stepBundles,
+			label:  "dependency " + alias,
+			value:  installation.Dependencies[alias],
+			indent: 2,
+		}
 		isRequired := bundleInfo == nil || slices.ContainsFunc(bundleInfo.Dependencies, func(dependency engine.BundleDependency) bool { return dependency.Alias == alias })
-		addInput("dependency "+alias, installation.Dependencies[alias], isRequired)
+		if !isRequired {
+			line.value = "its bundle does not declare it"
+			line.isIncomplete = true // nemo up refuses it
+		}
+		lines = append(lines, line)
 	}
 	if installation.External != nil {
 		for _, outputName := range slices.Sorted(maps.Keys(installation.External.Outputs)) {

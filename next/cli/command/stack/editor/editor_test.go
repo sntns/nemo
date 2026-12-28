@@ -140,6 +140,15 @@ func (s *session) text() string {
 	return ansi.Strip(s.model.View().Content)
 }
 
+// lines returns the lines that the terminal shows, without the spaces at their end.
+func (s *session) lines() []string {
+	lines := strings.Split(s.text(), "\n")
+	for i := range lines {
+		lines[i] = strings.TrimRight(lines[i], " ")
+	}
+	return lines
+}
+
 func (s *session) expectText(expectedTexts ...string) {
 	s.t.Helper()
 	text := s.text()
@@ -152,7 +161,11 @@ func (s *session) expectText(expectedTexts ...string) {
 
 func (s *session) expectQuestion(kind questionKind, name string) {
 	s.t.Helper()
-	expectedQuestion := question{kind: kind, name: name}
+	s.expectQuestionOf(question{kind: kind, name: name})
+}
+
+func (s *session) expectQuestionOf(expectedQuestion question) {
+	s.t.Helper()
 	if s.model.question != expectedQuestion {
 		s.t.Fatalf("expected question %v, got %v:\n%s", expectedQuestion, s.model.question, s.text())
 	}
@@ -161,17 +174,21 @@ func (s *session) expectQuestion(kind questionKind, name string) {
 // openLine opens the question of a line of the review.
 func (s *session) openLine(kind questionKind, name string) {
 	s.t.Helper()
-	s.moveToLine(kind, name)
-	s.press("enter")
-	s.expectQuestion(kind, name)
+	s.openLineOf(question{kind: kind, name: name})
 }
 
-func (s *session) moveToLine(kind questionKind, name string) {
+func (s *session) openLineOf(expectedQuestion question) {
+	s.t.Helper()
+	s.moveToLine(expectedQuestion)
+	s.press("enter")
+	s.expectQuestionOf(expectedQuestion)
+}
+
+func (s *session) moveToLine(expectedQuestion question) {
 	s.t.Helper()
 	s.expectQuestion(questionReview, "")
 	review := s.model.screen.(*reviewScreen)
 	lines := s.model.draft.listReviewLines()
-	expectedQuestion := question{kind: kind, name: name}
 	index := slices.IndexFunc(lines, func(line reviewLine) bool { return line.question != nil && *line.question == expectedQuestion })
 	if index < 0 {
 		s.t.Fatalf("no line opens %v:\n%s", expectedQuestion, s.text())

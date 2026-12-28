@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/sntns/nemo/next/pkg/engine"
 )
 
@@ -34,29 +36,138 @@ func TestReviewIncompleteStack(t *testing.T) {
 	session.expectSaved()
 }
 
-// The value of an installation wins over that of the stack, so nothing is missing.
+// The value of an installation wins over that of the stack, so nothing is missing. It is with
+// the values of the stack, and says which installation it is for.
 func TestReviewInputsOfInstallations(t *testing.T) {
 	nemoEngine := newShopEngine()
 	api := nemoEngine.bundles["docker://registry.example.com/shop/api:1.4.0"]
 	api.Parameters = []engine.BundleValue{
 		{Name: "domain", Required: true},
+		{Name: "region", Required: true},
 		{Name: "schema-version", Required: true, ApplyTo: []string{"upgrade"}},
 	}
-	api.Credentials = []engine.BundleValue{{Name: "api-token", Required: true}}
-	manifestYAML := shopYAML + "    parameters: {domain: shop.example.com}\n    credentials: [{name: api-token, source: {env: API_TOKEN}}]\n"
+	api.Credentials = []engine.BundleValue{{Name: "api-token", Required: true}, {Name: "db-password", Required: true}}
+	manifestYAML := shopYAML + `    parameters:
+      domain: shop.example.com
+      region: us1
+      unknown: s3cr3t
+    credentials:
+      - name: api-token
+        source:
+          env: API_TOKEN
+      - name: old-token
+        source:
+          env: OLD_TOKEN
+`
 	session := openTestEditor(t, nemoEngine, decodeManifest(t, manifestYAML), ModeEdit)
 
-	for questionName, expectedValue := range map[question]string{
-		{kind: questionParameter, name: "domain"}:         "given by api",
-		{kind: questionParameter, name: "schema-version"}: "required by api",
-		{kind: questionCredential, name: "api-token"}:     "given by api",
-	} {
-		lines := session.model.draft.listReviewLines()
-		index := slices.IndexFunc(lines, func(line reviewLine) bool { return line.question != nil && *line.question == questionName })
-		if index < 0 || lines[index].value != expectedValue {
-			t.Errorf("%v: expected %q, got:\n%s", questionName, expectedValue, session.text())
+	expectedLines := []string{
+		"    Parameters",
+		"      domain          shop.example.com  (api)",
+		"      region          eu6",
+		"      region          us1  (api)",
+		"!   schema-version  required by api",
+		"      size            10 (default)",
+		"!   unknown         its bundle does not declare it  (api)",
+		"    Credentials",
+		"      api-token       env API_TOKEN  (api)",
+		"      db-password     ••••••••",
+		"!   old-token       its bundle does not declare it  (api)",
+	}
+	lines := session.lines()
+	for i := range lines {
+		lines[i] = strings.TrimSpace(strings.Replace(lines[i], ">", " ", 1))
+	}
+	start := slices.Index(lines, "Parameters")
+	if start < 0 || start+len(expectedLines) > len(lines) {
+		t.Fatalf("expected the parameters and the credentials, got:\n%s", session.text())
+	}
+	for i, expectedLine := range expectedLines {
+		if lines[start+i] != strings.TrimSpace(expectedLine) {
+			t.Errorf("expected the line %q, got %q", strings.TrimSpace(expectedLine), lines[start+i])
 		}
 	}
+	session.expectText("! Parameters", "! Credentials", "✓ Bundles")
+	session.expectNoText("parameter domain", "credential api-token", "s3cr3t")
+}
+
+// A long value is cut, and not the installation that it is for.
+func TestReviewInstallationOfLongValue(t *testing.T) {
+	manifestYAML := shopYAML + "    parameters:\n      log-level: " + strings.Repeat("long", 50) + "\n"
+	session := openTestEditor(t, newShopEngine(), decodeManifest(t, manifestYAML), ModeEdit)
+	session.model.Update(tea.WindowSizeMsg{Width: 60, Height: 200})
+
+	session.expectText("…  (api)")
+}
+
+func TestEditInputsOfInstallation(t *testing.T) {
+	manifestYAML := shopYAML + `    parameters:
+      log-level: debug
+    credentials:
+      - name: token
+        source:
+          env: TOKEN
+`
+	nemoEngine := newShopEngine()
+	api := nemoEngine.bundles["docker://registry.example.com/shop/api:1.4.0"]
+	api.Credentials = []engine.BundleValue{{Name: "token", Description: "The token of the API", Required: true}}
+	tests := []struct {
+		name          string
+		question      question
+		expectedTexts []string
+		answer        string
+		replaces      []string
+	}{
+		{
+			name:          "a parameter",
+			question:      question{kind: questionParameter, name: "log-level", installation: "api"},
+			expectedTexts: []string{"Parameter log-level of api", "By default: info. One of: debug, info.", "> debug"},
+			answer:        "info",
+			replaces:      []string{"log-level: debug", "log-level: info"},
+		},
+		{
+			name:     "a parameter to remove",
+			question: question{kind: questionParameter, name: "log-level", installation: "api"},
+			replaces: []string{"    parameters:\n      log-level: debug\n", ""},
+		},
+		{
+			name:          "a credential",
+			question:      question{kind: questionCredential, name: "token", installation: "api"},
+			expectedTexts: []string{"Credential token of api", "The token of the API.", "TOKEN"},
+			answer:        "API_TOKEN",
+			replaces:      []string{"env: TOKEN", "env: API_TOKEN"},
+		},
+		{
+			name:     "a credential to remove",
+			question: question{kind: questionCredential, name: "token", installation: "api"},
+			replaces: []string{"    credentials:\n      - name: token\n        source:\n          env: TOKEN\n", ""},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			stackManifest := decodeManifest(t, manifestYAML)
+			session := openTestEditor(t, nemoEngine, stackManifest, ModeEdit)
+			session.openLineOf(tc.question)
+			session.expectText(tc.expectedTexts...)
+			session.answer(tc.answer)
+			session.expectQuestion(questionReview, "")
+			session.save()
+
+			session.expectSaved()
+			expectManifest(t, stackManifest, strings.NewReplacer(tc.replaces...).Replace(manifestYAML))
+		})
+	}
+}
+
+func TestEditUndeclaredInputOfInstallation(t *testing.T) {
+	stackManifest := decodeManifest(t, shopYAML+"    parameters:\n      unknown: s3cr3t\n")
+	session := openTestEditor(t, newShopEngine(), stackManifest, ModeEdit)
+	session.openLineOf(question{kind: questionParameter, name: "unknown", installation: "api"})
+	session.expectText("Its bundle does not declare it, so nemo up refuses it. Choose none to remove it.")
+	session.expectNoText("s3cr3t")
+	session.answer("")
+	session.save()
+	expectManifest(t, stackManifest, shopYAML)
 }
 
 func TestReviewInvalidManifest(t *testing.T) {

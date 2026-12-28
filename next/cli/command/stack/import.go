@@ -12,6 +12,7 @@ import (
 	"github.com/sntns/nemo/next/cli/command/stack/editor"
 	"github.com/sntns/nemo/next/pkg/engine"
 	"github.com/sntns/nemo/next/pkg/errdefs"
+	"github.com/sntns/nemo/next/pkg/event"
 	"github.com/sntns/nemo/next/pkg/manifest"
 	"github.com/sntns/nemo/next/pkg/records"
 )
@@ -60,6 +61,7 @@ func runImport(ctx context.Context, nemoCli *command.NemoCli, opts importOptions
 	if err != nil {
 		return err
 	}
+	nameInFile := importedManifest.Name
 	if opts.name != "" {
 		importedManifest.Name = opts.name
 	}
@@ -69,36 +71,42 @@ func runImport(ctx context.Context, nemoCli *command.NemoCli, opts importOptions
 	}
 
 	opensEditor := !opts.skipsEditor && canOpenEditor(nemoCli)
+	nameError := manifest.ValidateStackName(importedManifest.Name)
 	if !opensEditor {
+		if nameError != nil {
+			return fmt.Errorf("%s: %w: give another one with --name", opts.file, nameError)
+		}
 		if err := importedManifest.Validate(); err != nil {
 			return fmt.Errorf("%s: %w", opts.file, err)
 		}
 	}
-	// The lock needs the name, so the editor cannot ask for it.
-	if err := manifest.ValidateStackName(importedManifest.Name); err != nil {
-		return fmt.Errorf("%s: %w: give another one with --name", opts.file, err)
-	}
 
 	progressPrinter := progress.NewTextPrinter(nemoCli.Err())
-	unlockManifest, err := nemoCli.LockManifest(ctx, importedManifest.Name, "stack import", opts.lock, progressPrinter)
-	if err != nil {
-		return err
-	}
-	defer unlockManifest()
-
-	// Only a stack that is not saved yet can be written at once. A saved manifest may be the
-	// only file that has the place of the records of its stack.
-	manifestStore := nemoCli.ManifestStore()
-	savedManifest, err := manifestStore.Load(importedManifest.Name)
-	isSaved := err == nil
-	if err != nil && !errors.Is(err, errdefs.ErrNotFound) {
-		return fmt.Errorf("stack %s is already saved, but its manifest cannot be read: %w\n  This manifest may have the location of the records of the stack. Correct it, or remove the file, then import again", importedManifest.Name, err)
+	unlockManifest := func() {}
+	defer func() { unlockManifest() }()
+	var savedManifest *manifest.Manifest
+	if nameError == nil {
+		unlockManifest, savedManifest, err = lockSavedManifest(ctx, nemoCli, importedManifest.Name, opts.lock, progressPrinter)
+		if err != nil {
+			return err
+		}
 	}
 
 	if opensEditor {
-		err := openEditor(ctx, nemoCli, importedManifest, editor.ModeImport)
-		if err != nil {
-			return fmt.Errorf("stack %s was not imported: %w", importedManifest.Name, err)
+		nameBefore := importedManifest.Name
+		if err := openEditor(ctx, nemoCli, importedManifest, editor.ModeImport); err != nil {
+			return fmt.Errorf("%s was not imported: %w", opts.file, err)
+		}
+		if importedManifest.Name != nameBefore {
+			unlockManifest()
+			unlockManifest, savedManifest, err = lockSavedManifest(ctx, nemoCli, importedManifest.Name, opts.lock, progressPrinter)
+			if err != nil {
+				return err
+			}
+			if savedManifest != nil {
+				// Another command saved it while the editor was open.
+				return errdefs.Errorf(errdefs.ErrConflict, "stack %s already exists: to change it, run nemo stack edit %s", importedManifest.Name, importedManifest.Name)
+			}
 		}
 	}
 
@@ -106,7 +114,7 @@ func runImport(ctx context.Context, nemoCli *command.NemoCli, opts importOptions
 	// former place keeps them, because the manifest of somebody else may still give it.
 	// Records in the home are not copied here: the next command that changes the stack finds
 	// them and moves them.
-	if isSaved && savedManifest.Records != "" && savedManifest.RecordsLocation() != importedManifest.RecordsLocation() {
+	if savedManifest != nil && savedManifest.Records != "" && savedManifest.RecordsLocation() != importedManifest.RecordsLocation() {
 		nemoEngine, err := nemoCli.NewEngine(opts.lock.EngineOption())
 		if err != nil {
 			return err
@@ -126,7 +134,7 @@ func runImport(ctx context.Context, nemoCli *command.NemoCli, opts importOptions
 				return command.AddUnlockHint(err, "")
 			}
 		}
-		if err != nil && opts.name != "" {
+		if err != nil && importedManifest.Name != nameInFile {
 			// The file has another name: it does not give the records that are locked.
 			return command.AddUnlockHintWithRecords(err, importedManifest.RecordsLocation())
 		}
@@ -135,6 +143,7 @@ func runImport(ctx context.Context, nemoCli *command.NemoCli, opts importOptions
 		}
 	}
 
+	manifestStore := nemoCli.ManifestStore()
 	if err := manifestStore.Save(importedManifest); err != nil {
 		return err
 	}
@@ -143,4 +152,23 @@ func runImport(ctx context.Context, nemoCli *command.NemoCli, opts importOptions
 	}
 	_, _ = fmt.Fprintf(nemoCli.Err(), "Saved the manifest of stack %s, which is now the current stack\n", importedManifest.Name)
 	return nil
+}
+
+// lockSavedManifest takes the lock of the saved manifest of a stack, and returns this
+// manifest, or nil if there is none. unlock is never nil. Only a stack that is not saved yet
+// can be written at once: a saved manifest may be the only file that has the place of the
+// records of its stack.
+func lockSavedManifest(ctx context.Context, nemoCli *command.NemoCli, stackName string, lockOptions command.LockOptions, progressPrinter event.Sink) (unlock func(), savedManifest *manifest.Manifest, err error) {
+	unlock, err = nemoCli.LockManifest(ctx, stackName, "stack import", lockOptions, progressPrinter)
+	if err != nil {
+		return func() {}, nil, err
+	}
+	savedManifest, err = nemoCli.ManifestStore().Load(stackName)
+	if errors.Is(err, errdefs.ErrNotFound) {
+		return unlock, nil, nil
+	}
+	if err != nil {
+		return unlock, nil, fmt.Errorf("stack %s is already saved, but its manifest cannot be read: %w\n  This manifest may have the location of the records of the stack. Correct it, or remove the file, then import again", stackName, err)
+	}
+	return unlock, savedManifest, nil
 }

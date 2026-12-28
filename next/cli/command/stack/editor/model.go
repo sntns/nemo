@@ -55,6 +55,7 @@ func newModel(d *draft) *model {
 }
 
 func (m *model) openQuestion(q question) {
+	m.draft.forgetLists()
 	m.question = q
 	m.screen = newScreen(m.draft, q)
 	m.visitedSteps[q.step()] = true
@@ -73,6 +74,7 @@ func (m *model) Init() tea.Cmd {
 // startReading reads what the question needs, and shows the spinner meanwhile.
 func (m *model) startReading() tea.Cmd {
 	readCommand := m.draft.startReading(m.question)
+	m.draft.forgetLists()
 	if m.isSpinning || !m.draft.reader.isReading() {
 		return readCommand
 	}
@@ -96,15 +98,31 @@ func (m *model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nextTick
 	case bundleRead, versionsRead, folderRead:
 		m.draft.reader.keep(message)
+		m.draft.forgetLists()
 	case tea.PasteMsg:
 		m.problem = ""
 		if err := m.screen.HandlePaste(message.Content); err != nil {
 			m.problem = err.Error()
 		}
+	case tea.MouseWheelMsg:
+		m.handleWheel(message)
 	case tea.KeyPressMsg:
 		return m, m.handleKey(message)
 	}
 	return m, nil
+}
+
+// handleWheel moves the cursor as the arrows do.
+func (m *model) handleWheel(wheel tea.MouseWheelMsg) {
+	if m.isAskingToQuit {
+		return
+	}
+	switch wheel.Button {
+	case tea.MouseWheelUp:
+		m.screen.HandleKey(tea.KeyPressMsg{Code: tea.KeyUp})
+	case tea.MouseWheelDown:
+		m.screen.HandleKey(tea.KeyPressMsg{Code: tea.KeyDown})
+	}
 }
 
 func (m *model) handleKey(key tea.KeyPressMsg) tea.Cmd {
@@ -143,7 +161,9 @@ func (m *model) handleKey(key tea.KeyPressMsg) tea.Cmd {
 
 // saveAnswer writes the answer in the manifest and opens the next question.
 func (m *model) saveAnswer() tea.Cmd {
-	if err := m.screen.Save(); err != nil {
+	err := m.screen.Save()
+	m.draft.forgetLists()
+	if err != nil {
 		m.problem = err.Error()
 		return nil
 	}

@@ -139,7 +139,7 @@ func TestAnswersThatDoNotChange(t *testing.T) {
 				if line.question == nil {
 					continue
 				}
-				session.openLine(line.question.kind, line.question.name)
+				session.openLineOf(*line.question)
 				for session.model.question.kind != questionReview {
 					session.press("enter")
 					if session.model.problem != "" {
@@ -160,7 +160,7 @@ func TestAnswersThatDoNotChange(t *testing.T) {
 }
 
 // A new field of the manifest must be in the review, or a person would not know that the
-// stack has it. Add here what the review shows of it.
+// stack has it. Add here what the review shows of it, or notShown if it must not show it.
 func TestReviewShowsEveryField(t *testing.T) {
 	const notShown = ""
 	expectedTexts := map[string]string{
@@ -194,10 +194,10 @@ func TestReviewShowsEveryField(t *testing.T) {
 
 		"Installation.Name":         "database",
 		"Installation.Bundle":       "vendor.example.com/api 1.4.0",
-		"Installation.Parameters":   "parameter log-level",
-		"Installation.Credentials":  "credential api-token",
+		"Installation.Parameters":   "debug  (api)",
+		"Installation.Credentials":  "api-token",
 		"Installation.Sensitive":    "sensitive",
-		"Installation.Override":     "a compose document of 3 lines",
+		"Installation.Override":     notShown,
 		"Installation.Dependencies": "dependency db",
 		"Installation.External":     "external registry.example.com/shop/mail",
 
