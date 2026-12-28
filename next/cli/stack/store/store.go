@@ -9,8 +9,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/moby/sys/atomicwriter"
-
 	"github.com/sntns/nemo/next/pkg/errdefs"
 	"github.com/sntns/nemo/next/pkg/manifest"
 )
@@ -136,5 +134,5 @@ func writeFile(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return atomicwriter.WriteFile(path, data, 0o600)
+	return replaceFile(path, data)
 }

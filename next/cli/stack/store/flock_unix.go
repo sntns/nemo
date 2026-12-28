@@ -20,3 +20,7 @@ func flock(file *os.File) (bool, error) {
 	}
 	return true, nil
 }
+
+func funlock(file *os.File) error {
+	return syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
+}

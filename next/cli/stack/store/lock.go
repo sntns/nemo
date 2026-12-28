@@ -119,6 +119,7 @@ func (s *Store) tryLock(stackName string, info records.LockInfo) (unlock func(),
 	}
 	return func() {
 		_ = lockFile.Truncate(0) //nolint:errcheck // Close releases the lock in any case
+		_ = funlock(lockFile)    //nolint:errcheck // Close releases the lock in any case
 		lockFile.Close()
 	}, nil
 }
