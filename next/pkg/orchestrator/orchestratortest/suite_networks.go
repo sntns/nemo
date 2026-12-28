@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/sntns/nemo/next/pkg/errdefs"
 	"github.com/sntns/nemo/next/pkg/labels"
@@ -117,7 +118,7 @@ func testNetworks(t *testing.T, newHarness func(t *testing.T) Harness) {
 		if err := networkManager.CreateNetwork(t.Context(), declaredNetwork); err != nil {
 			t.Fatal(err)
 		}
-		inspection := inspectNetwork(t, networkManager, declaredNetwork)
+		inspection := inspectNetworkWithAddresses(t, networkManager, declaredNetwork)
 		if !inspection.OwnedByStack {
 			t.Error("expected a network of the stack, whatever the labels of its declaration")
 		}
@@ -138,7 +139,7 @@ func testNetworks(t *testing.T, newHarness func(t *testing.T) Harness) {
 		if err := networkManager.CreateNetwork(t.Context(), declaredNetwork); err != nil {
 			t.Fatal(err)
 		}
-		inspection := inspectNetwork(t, networkManager, declaredNetwork)
+		inspection := inspectNetworkWithAddresses(t, networkManager, declaredNetwork)
 		if !reflect.DeepEqual(inspection.Network.IPAM, declaredNetwork.IPAM) {
 			t.Errorf("expected no address that the target chose, got %+v", inspection.Network.IPAM)
 		}
@@ -318,6 +319,20 @@ func inspectNetwork(t *testing.T, networkManager orchestrator.NetworkManager, ne
 		t.Fatalf("expected one inspection of network %s, got %d", network.Name, len(inspections))
 	}
 	return inspections[0]
+}
+
+// inspectNetworkWithAddresses waits for the addresses of a new network: Swarm answers the
+// creation before it gives them.
+func inspectNetworkWithAddresses(t *testing.T, networkManager orchestrator.NetworkManager, network target.Network) target.NetworkInspection {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		inspection := inspectNetwork(t, networkManager, network)
+		if len(inspection.Network.IPAM.Pools) > 0 || time.Now().After(deadline) {
+			return inspection
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 func checkNetworkList(t *testing.T, networkManager orchestrator.NetworkManager, expectedNetworks []target.NetworkSummary) {

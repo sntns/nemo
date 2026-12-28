@@ -143,6 +143,57 @@ func TestConvergeService(t *testing.T) {
 	}
 }
 
+// Swarm changes a service while it updates it. An install at this moment starts from a
+// former version of the service.
+func TestInstallWhileSwarmChangesService(t *testing.T) {
+	runningTask := newTask(swarm.TaskStateRunning, swarm.TaskStateRunning)
+	testCases := map[string]struct {
+		serviceWrites int
+		expectedCalls int
+		expectedError string
+	}{
+		"for a short time": {
+			serviceWrites: 2,
+			expectedCalls: 3,
+		},
+		"again and again": {
+			serviceWrites: 1000,
+			expectedCalls: serviceUpdateAttempts,
+			expectedError: "update out of sequence",
+		},
+	}
+	for name, testCase := range testCases {
+		t.Run(name, func(t *testing.T) {
+			project := newWebProject("site", nil)
+			existingService := swarm.Service{
+				ID:   "web",
+				Spec: *newSpecs(t, project).services["web"],
+			}
+			applySwarmChanges(&existingService.Spec)
+			existingService.Spec.TaskTemplate.ContainerSpec.Image = "nginx:0"
+			dockerEngine := &fakeDocker{
+				getService:    func() *swarm.Service { return &existingService },
+				getTasks:      func(bool) []swarm.Task { return []swarm.Task{runningTask} },
+				serviceWrites: testCase.serviceWrites,
+			}
+			state := installState{
+				specs:            newSpecs(t, project),
+				existingServices: map[string]swarm.Service{"web": existingService},
+			}
+
+			_, update, err := newDeployer(dockerEngine, event.Discard).convergeServiceWithRetries(t.Context(), project, "web", state)
+
+			assert.Len(t, dockerEngine.calls, testCase.expectedCalls)
+			if testCase.expectedError != "" {
+				require.ErrorContains(t, err, testCase.expectedError)
+				return
+			}
+			require.NoError(t, err)
+			assert.True(t, update.hasChanged)
+		})
+	}
+}
+
 func TestGetServiceMode(t *testing.T) {
 	testCases := map[string]struct {
 		mode     swarm.ServiceMode

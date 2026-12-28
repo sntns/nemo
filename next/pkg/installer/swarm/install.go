@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/moby/moby/api/types/swarm"
 	"github.com/moby/moby/client"
@@ -12,6 +13,14 @@ import (
 	"github.com/sntns/nemo/next/pkg/event"
 	"github.com/sntns/nemo/next/pkg/installer"
 	"github.com/sntns/nemo/next/pkg/labels"
+)
+
+// Swarm itself changes a service, for example while it updates its tasks. It then refuses
+// an update that was made from the former version of the service, with
+// outdatedVersionMessage. gill reads the service again and repeats the update.
+const (
+	serviceUpdateAttempts  = 10
+	outdatedVersionMessage = "out of sequence"
 )
 
 // installState is what convergeService needs to know about the installation and
@@ -108,7 +117,7 @@ func (d *Deployer) Install(ctx context.Context, project *installer.Project) erro
 		waitGroup, waitCtx := errgroup.WithContext(levelCtx)
 		for _, serviceName := range serviceLevel {
 			serviceSpec := specs.services[serviceName]
-			serviceID, update, err := d.convergeService(ctx, project, serviceName, state)
+			serviceID, update, err := d.convergeServiceWithRetries(ctx, project, serviceName, state)
 			if err != nil {
 				d.emitStep(formatServiceResource(serviceSpec), event.StatusFromError(err), err.Error())
 				// Stop waiting for the other services of the level. If one of them
@@ -139,6 +148,23 @@ func (d *Deployer) Install(ctx context.Context, project *installer.Project) erro
 		return err
 	}
 	return d.removeNetworks(ctx, project, specs.networks)
+}
+
+// convergeServiceWithRetries calls convergeService again if Swarm has changed the service
+// since it was read.
+func (d *Deployer) convergeServiceWithRetries(ctx context.Context, project *installer.Project, serviceName string, state installState) (serviceID string, update serviceUpdate, err error) {
+	for range serviceUpdateAttempts {
+		serviceID, update, err = d.convergeService(ctx, project, serviceName, state)
+		if err == nil || !strings.Contains(err.Error(), outdatedVersionMessage) {
+			return serviceID, update, err
+		}
+		existingServices, listError := d.listServicesByName(ctx, project)
+		if listError != nil {
+			return "", serviceUpdate{}, listError
+		}
+		state.existingServices = existingServices
+	}
+	return "", serviceUpdate{}, err
 }
 
 // convergeService brings a service to its spec:
