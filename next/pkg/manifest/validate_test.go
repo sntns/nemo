@@ -50,6 +50,18 @@ func TestValidate(t *testing.T) {
 			expected:    "volumes.uploads.shared: unknown key",
 		},
 		{
+			name:        "external network with a setting of a network that nemo creates",
+			replaced:    "    external: true\n",
+			replacement: "    external: true\n    ipam: {config: [{subnet: 10.86.0.0/16}]}\n",
+			expected:    "networks.edge: nemo does not create an external network, so only name is accepted with external",
+		},
+		{
+			name:        "external volume with labels",
+			replaced:    "networks:\n",
+			replacement: "volumes: {uploads: {external: true, labels: {backup: daily}}}\nnetworks:\n",
+			expected:    "volumes.uploads: nemo does not create an external volume, so only name is accepted with external",
+		},
+		{
 			name:        "settings of another driver",
 			replaced:    "installations:\n",
 			replacement: "installer:\n  driver: docker\n  kubernetes:\n    namespace: nemo\ninstallations:\n",
@@ -265,4 +277,39 @@ func TestValidateConcurrently(t *testing.T) {
 		})
 	}
 	waitGroup.Wait()
+}
+
+func TestHasSettings(t *testing.T) {
+	networks := []manifest.Network{
+		{Driver: "bridge"},
+		{Options: map[string]string{"mtu": "1400"}},
+		{Internal: new(false)},
+		{Attachable: new(false)},
+		{EnableIPv4: new(false)},
+		{EnableIPv6: new(false)},
+		{IPAM: &manifest.IPAM{}},
+		{Labels: map[string]string{"team": "shop"}},
+	}
+	for _, network := range networks {
+		if !network.HasSettings() {
+			t.Errorf("expected settings in %+v", network)
+		}
+	}
+	if (manifest.Network{Name: "edge", External: new(true)}).HasSettings() {
+		t.Error("expected no setting in a network with its name and external alone")
+	}
+
+	volumes := []manifest.Volume{
+		{Driver: "local"},
+		{Options: map[string]string{"size": "1g"}},
+		{Labels: map[string]string{"backup": "daily"}},
+	}
+	for _, volume := range volumes {
+		if !volume.HasSettings() {
+			t.Errorf("expected settings in %+v", volume)
+		}
+	}
+	if (manifest.Volume{Name: "files", External: new(true)}).HasSettings() {
+		t.Error("expected no setting in a volume with its name and external alone")
+	}
 }

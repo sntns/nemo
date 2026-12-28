@@ -35,10 +35,8 @@ func convertPorts(serviceConfig types.ServiceConfig) (network.PortSet, network.P
 			return nil, nil, fmt.Errorf("port %d: %w", servicePort.Target, err)
 		}
 		exposedPorts[containerPort] = struct{}{}
-		if servicePort.Published == "" {
-			continue
-		}
 
+		// Without a published port, Docker chooses a free one.
 		portBinding := network.PortBinding{HostPort: servicePort.Published}
 		if servicePort.HostIP != "" {
 			hostIP, err := netip.ParseAddr(servicePort.HostIP)

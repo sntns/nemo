@@ -1,15 +1,62 @@
 package target
 
+import (
+	"maps"
+	"net/netip"
+	"slices"
+)
+
 // Network is a network that the installations of a stack share. nemo creates
 // it, and not an installer.
 type Network struct {
 	Name string
 	// Hash is the hash of the declaration. If it is different, nemo must change
 	// the network.
-	Hash     string
-	Driver   string
-	Internal bool
-	Options  map[string]string
+	Hash       string
+	Driver     string
+	Internal   bool
+	Attachable bool
+	// EnableIPv4 and EnableIPv6 are nil if the declaration does not set them:
+	// Docker chooses.
+	EnableIPv4 *bool
+	EnableIPv6 *bool
+	IPAM       IPAM
+	Options    map[string]string
+	Labels     map[string]string
+}
+
+// IPAM is how the addresses of a network are chosen. It is empty if the
+// declaration leaves that to Docker.
+type IPAM struct {
+	Driver  string            `json:"driver,omitempty"`
+	Options map[string]string `json:"options,omitempty"`
+	Pools   []IPAMPool        `json:"pools,omitempty"`
+}
+
+// IPAMPool is a subnet of a network. Its fields are zero if the declaration does
+// not set them.
+type IPAMPool struct {
+	Subnet  netip.Prefix `json:"subnet,omitzero"`
+	IPRange netip.Prefix `json:"ipRange,omitzero"`
+	Gateway netip.Addr   `json:"gateway,omitzero"`
+	// AuxiliaryAddresses are addresses that Docker gives to no container, by the
+	// name of what has them.
+	AuxiliaryAddresses map[string]netip.Addr `json:"auxiliaryAddresses,omitempty"`
+}
+
+// Equal returns true if both choose the addresses in the same way.
+func (ipam IPAM) Equal(otherIPAM IPAM) bool {
+	return ipam.Driver == otherIPAM.Driver &&
+		maps.Equal(ipam.Options, otherIPAM.Options) &&
+		slices.EqualFunc(ipam.Pools, otherIPAM.Pools, IPAMPool.Equal)
+}
+
+// Equal returns true if both have the same addresses.
+func (pool IPAMPool) Equal(otherPool IPAMPool) bool {
+	return pool.Subnet == otherPool.Subnet &&
+		pool.IPRange == otherPool.IPRange &&
+		pool.Gateway == otherPool.Gateway &&
+		maps.Equal(pool.AuxiliaryAddresses, otherPool.AuxiliaryAddresses)
 }
 
 // NetworkInspection is what the target has under the name of a network.
@@ -22,7 +69,8 @@ type NetworkInspection struct {
 	// changes when the network is created again.
 	ID string
 	// Network describes a network of the stack as it is on the target. It has
-	// the hash, and the driver and the options if the target knows them.
+	// the hash, and the settings if the target knows them. It does not have those
+	// that Docker chose because the declaration does not set them.
 	Network Network
 	// Attachments has what uses the network.
 	Attachments []Attachment

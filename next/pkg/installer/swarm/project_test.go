@@ -108,7 +108,7 @@ func TestLabelsOfAStackVolume(t *testing.T) {
 		}
 		composeProject.Volumes = types.Volumes{
 			"own":    {Name: "shop_own"},
-			"shared": {Name: "library", Driver: "nfs"},
+			"shared": {Name: "library", Driver: "nfs", Labels: types.Labels{"backup": "daily", labels.Stack: "blog"}},
 		}
 	})
 	project.StackVolumes = map[string]bool{"shared": true}
@@ -123,6 +123,7 @@ func TestLabelsOfAStackVolume(t *testing.T) {
 	require.Len(t, mounts, 2)
 	assert.Equal(t, "site", mounts[0].VolumeOptions.Labels[labels.Installation])
 	assert.Equal(t, map[string]string{
+		"backup":                     "daily",
 		"com.docker.stack.namespace": "shop",
 		labels.Stack:                 "shop",
 	}, mounts[1].VolumeOptions.Labels)

@@ -5,6 +5,7 @@ import (
 	"context"
 	"maps"
 
+	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/client"
 
 	"github.com/sntns/nemo/next/pkg/labels"
@@ -15,13 +16,14 @@ const (
 	defaultNetworkDriver = "overlay"
 	// defaultVolumeDriver is the driver of a volume created without one.
 	defaultVolumeDriver = "local"
+	// defaultIPAMDriver is the IPAM driver of a network created without one.
+	defaultIPAMDriver = "default"
 	// overlayIDsOption is an option that Swarm adds to an overlay network.
 	overlayIDsOption = "com.docker.network.driver.overlay.vxlanid_list"
 )
 
 // InspectNetworks looks up each network by its name in the Swarm, and lists the
-// services attached to it. Only services can be on a network that nemo created,
-// because it is not attachable by a container.
+// services and the containers attached to it.
 func (cluster *Orchestrator) InspectNetworks(ctx context.Context, networks []target.Network) ([]target.NetworkInspection, error) {
 	dockerClient, err := cluster.connect()
 	if err != nil {
@@ -31,8 +33,13 @@ func (cluster *Orchestrator) InspectNetworks(ctx context.Context, networks []tar
 	if err != nil {
 		return nil, err
 	}
+	attachedContainers, err := cluster.listAttachedContainers(ctx)
+	if err != nil {
+		return nil, err
+	}
 	inspections := make([]target.NetworkInspection, len(networks))
 	for i, declaredNetwork := range networks {
+		inspections[i].UnsupportedError = checkNetworkSupported(declaredNetwork)
 		foundNetwork, err := dockerClient.NetworkFind(ctx, declaredNetwork.Name)
 		if err != nil {
 			return nil, err
@@ -46,11 +53,14 @@ func (cluster *Orchestrator) InspectNetworks(ctx context.Context, networks []tar
 			inspections[i].OwnedByStack = true
 			inspections[i].ID = foundNetwork.ID
 			inspections[i].Network = target.Network{
-				Name:     foundNetwork.Name,
-				Hash:     foundNetwork.Labels[labels.Hash],
-				Driver:   foundNetwork.Driver,
-				Internal: foundNetwork.Internal,
-				Options:  maps.Clone(foundNetwork.Options),
+				Name:       foundNetwork.Name,
+				Hash:       foundNetwork.Labels[labels.Hash],
+				Driver:     foundNetwork.Driver,
+				Internal:   foundNetwork.Internal,
+				Attachable: foundNetwork.Attachable,
+				IPAM:       newInspectedIPAM(declaredNetwork.IPAM, foundNetwork.IPAM),
+				Options:    maps.Clone(foundNetwork.Options),
+				Labels:     listDeclaredLabels(foundNetwork.Labels),
 			}
 			// A driver or an option that the declaration leaves out is not a
 			// difference: Swarm chose it.
@@ -68,6 +78,11 @@ func (cluster *Orchestrator) InspectNetworks(ctx context.Context, networks []tar
 				Installation: service.Spec.Labels[labels.Installation],
 				Service:      cmp.Or(service.Spec.Labels[labels.Service], service.Spec.Name),
 			})
+		}
+		for _, container := range attachedContainers {
+			if container.networkID == foundNetwork.ID {
+				inspections[i].Attachments = append(inspections[i].Attachments, target.Attachment{Service: container.description})
+			}
 		}
 	}
 	return inspections, nil
@@ -99,6 +114,7 @@ func (cluster *Orchestrator) InspectVolumes(ctx context.Context, volumes []targe
 				Hash:    foundVolume.Labels[labels.Hash],
 				Driver:  foundVolume.Driver,
 				Options: foundVolume.Options,
+				Labels:  listDeclaredLabels(foundVolume.Labels),
 			}
 			// A driver that the declaration leaves out is not a difference:
 			// Docker chose it.
@@ -108,4 +124,47 @@ func (cluster *Orchestrator) InspectVolumes(ctx context.Context, volumes []targe
 		}
 	}
 	return inspections, nil
+}
+
+// newInspectedIPAM returns the addresses of a network, without those that Docker chose
+// because the declaration does not set them.
+func newInspectedIPAM(declaredIPAM target.IPAM, foundIPAM network.IPAM) target.IPAM {
+	var ipam target.IPAM
+	if foundIPAM.Driver != defaultIPAMDriver || declaredIPAM.Driver != "" {
+		ipam.Driver = foundIPAM.Driver
+	}
+	if len(foundIPAM.Options) > 0 {
+		ipam.Options = foundIPAM.Options
+	}
+	for i, declaredPool := range declaredIPAM.Pools {
+		if i >= len(foundIPAM.Config) {
+			break
+		}
+		foundPool := foundIPAM.Config[i]
+		pool := target.IPAMPool{Subnet: foundPool.Subnet}
+		if declaredPool.IPRange.IsValid() {
+			pool.IPRange = foundPool.IPRange
+		}
+		if declaredPool.Gateway.IsValid() {
+			pool.Gateway = foundPool.Gateway
+		}
+		if len(foundPool.AuxAddress) > 0 {
+			pool.AuxiliaryAddresses = foundPool.AuxAddress
+		}
+		ipam.Pools = append(ipam.Pools, pool)
+	}
+	return ipam
+}
+
+// listDeclaredLabels returns the labels of the declaration of a network or of a volume,
+// without those that nemo adds.
+func listDeclaredLabels(foundLabels map[string]string) map[string]string {
+	declaredLabels := map[string]string{}
+	for name, value := range foundLabels {
+		if name == labels.Stack || name == labels.Hash || name == labels.Orchestrator || name == namespaceLabel {
+			continue
+		}
+		declaredLabels[name] = value
+	}
+	return declaredLabels
 }

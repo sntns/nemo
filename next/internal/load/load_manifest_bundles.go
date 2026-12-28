@@ -92,6 +92,7 @@ func (l BundleLoader) loadManifestBundle(ctx context.Context, installation manif
 	resources, err := l.Renderer.Render(RenderRequest{
 		StackName:   l.Manifest.Name,
 		Bundle:      overriddenBundle,
+		Networks:    l.Manifest.Networks,
 		Volumes:     l.Manifest.Volumes,
 		VolumeTypes: l.Manifest.Target.Volumes,
 		LookupVariable: func(variable string) (string, bool) {
@@ -102,7 +103,7 @@ func (l BundleLoader) loadManifestBundle(ctx context.Context, installation manif
 		return RenderedBundle{}, err
 	}
 	if len(resources.UnresolvedVariables) > 0 {
-		return RenderedBundle{}, errdefs.Errorf(errdefs.ErrInvalid, "variable %s is used in the name, the driver or the options of a network or a volume of the stack: write the value of its parameter as text in the manifest, not with a source such as {env: NAME} or {path: FILE}", resources.UnresolvedVariables[0])
+		return RenderedBundle{}, errdefs.Errorf(errdefs.ErrInvalid, "variable %s is used in the declaration of a network or a volume of the stack: write the value of its parameter as text in the manifest, not with a source such as {env: NAME} or {path: FILE}", resources.UnresolvedVariables[0])
 	}
 	return RenderedBundle{Bundle: overriddenBundle, BundleResources: resources}, nil
 }

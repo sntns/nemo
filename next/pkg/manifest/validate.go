@@ -56,6 +56,8 @@ func (m *Manifest) Validate() error {
 	diagnostics = append(diagnostics, m.validateInstaller()...)
 	diagnostics = append(diagnostics, m.validateSources()...)
 	diagnostics = append(diagnostics, validateCredentials("credentials", m.Credentials)...)
+	diagnostics = append(diagnostics, m.validateNetworks()...)
+	diagnostics = append(diagnostics, m.validateVolumes()...)
 	diagnostics = append(diagnostics, m.validateInstallations()...)
 	return diagnostics.Err()
 }
@@ -204,6 +206,32 @@ func (m *Manifest) validateSources() errdefs.Diagnostics {
 					diagnostics = append(diagnostics, errdefs.NewErrorDiagnostic(installation.Name+": external.outputs."+name, errdefs.ErrInvalid, message))
 				}
 			}
+		}
+	}
+	return diagnostics
+}
+
+// validateNetworks checks that nothing is asked of an external network: nemo does not
+// create it.
+func (m *Manifest) validateNetworks() errdefs.Diagnostics {
+	var diagnostics errdefs.Diagnostics
+	for _, key := range slices.Sorted(maps.Keys(m.Networks)) {
+		network := m.Networks[key]
+		if network.External != nil && *network.External && network.HasSettings() {
+			diagnostics = append(diagnostics, errdefs.NewErrorDiagnostic("networks."+key, errdefs.ErrInvalid, "nemo does not create an external network, so only name is accepted with external"))
+		}
+	}
+	return diagnostics
+}
+
+// validateVolumes checks that nothing is asked of an external volume: nemo does not
+// create it.
+func (m *Manifest) validateVolumes() errdefs.Diagnostics {
+	var diagnostics errdefs.Diagnostics
+	for _, key := range slices.Sorted(maps.Keys(m.Volumes)) {
+		volume := m.Volumes[key]
+		if volume.External != nil && *volume.External && volume.HasSettings() {
+			diagnostics = append(diagnostics, errdefs.NewErrorDiagnostic("volumes."+key, errdefs.ErrInvalid, "nemo does not create an external volume, so only name is accepted with external"))
 		}
 	}
 	return diagnostics

@@ -36,8 +36,9 @@ type testInstallation struct {
 	parameters  map[string]string
 	credentials map[string]string
 	outputs     map[string]string
-	// stackObjects are the networks and the volumes that nemo made.
-	stackObjects  []string
+	// stackNetworks and stackVolumes are those that nemo made.
+	stackNetworks []string
+	stackVolumes  []string
 	forceRecreate bool
 	volumeTypes   map[string]target.VolumeType
 	// imageAddresses are where the images of the bundle were copied.
@@ -51,13 +52,13 @@ type testInstallation struct {
 
 func (stack *testStack) newInstallation(installationName, composeYAML string) *testInstallation {
 	return &testInstallation{
-		stack:        stack,
-		name:         installationName,
-		bundleName:   installationName,
-		composeYAML:  composeYAML,
-		parameters:   map[string]string{},
-		stackObjects: []string{stack.getDefaultNetworkName()},
-		keychain:     authn.DefaultKeychain,
+		stack:         stack,
+		name:          installationName,
+		bundleName:    installationName,
+		composeYAML:   composeYAML,
+		parameters:    map[string]string{},
+		stackNetworks: []string{stack.getDefaultNetworkName()},
+		keychain:      authn.DefaultKeychain,
 	}
 }
 
@@ -76,6 +77,7 @@ func (installation *testInstallation) buildBundle() []byte {
 
 	parameterVariables := map[string]string{
 		contract.ParameterOrchestrator: "NEMO_ORCHESTRATOR",
+		contract.ParameterNetworks:     "NEMO_NETWORKS",
 		contract.ParameterVolumes:      "NEMO_VOLUMES",
 		contract.ParameterVolumeTypes:  "NEMO_VOLUME_TYPES",
 		contract.ParameterTimeout:      "NEMO_TIMEOUT",
@@ -221,7 +223,8 @@ func (installation *testInstallation) buildOperation(action string) driver.Opera
 			Bundle: bundle,
 			BundleResources: load.BundleResources{
 				InstallerSettings: contract.InstallerSettings{
-					StackObjects: installation.stackObjects,
+					StackNetworks: installation.stackNetworks,
+					StackVolumes:  installation.stackVolumes,
 				},
 			},
 		},

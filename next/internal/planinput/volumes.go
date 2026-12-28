@@ -2,6 +2,7 @@ package planinput
 
 import (
 	"context"
+	"maps"
 	"slices"
 
 	"github.com/sntns/nemo/next/internal/planner"
@@ -15,7 +16,7 @@ import (
 func addDeclaredVolumes(volumes []planner.Volume, installation string, declaredVolumes []target.Volume) []planner.Volume {
 	for _, declaredVolume := range declaredVolumes {
 		index := slices.IndexFunc(volumes, func(volume planner.Volume) bool {
-			return volume.Name == declaredVolume.Name && volume.Hash == declaredVolume.Hash
+			return volume.Name == declaredVolume.Name && volume.Hash == declaredVolume.Hash && maps.Equal(volume.Labels, declaredVolume.Labels)
 		})
 		if index < 0 {
 			index = len(volumes)

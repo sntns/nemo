@@ -103,3 +103,35 @@ func TestLoadInstalledBundlesWithOverride(t *testing.T) {
 		t.Errorf("expected the network edge, got %v", proxyBundle.Networks)
 	}
 }
+
+// The manifest changes the networks of an installed bundle too: another installation
+// may share them.
+func TestLoadInstalledBundlesWithNetworksOfManifest(t *testing.T) {
+	loader := newLoader(nil, manifest.Installation{Name: "proxy"})
+	loader.Renderer = load.ComposeRenderer{}
+	loader.Manifest.Networks = map[string]manifest.Network{"default": {Name: "mesh"}}
+	stackRecords := &records.StackRecords{
+		Bundles: map[string]json.RawMessage{"sha256:aa": []byte(proxyBundleJSON)},
+		Installations: map[string]*records.Installation{
+			"proxy": {
+				Bundle: records.BundleRef{
+					Address:    "docker://registry.example.com/shop/proxy:1.4.0",
+					Repository: "registry.example.com/shop/proxy",
+					Digest:     "sha256:aa",
+				},
+			},
+		},
+	}
+
+	installedBundles := loader.LoadInstalledBundles(stackRecords, []string{"proxy"})
+	if err := installedBundles.Problems.Err(); err != nil {
+		t.Fatal(err)
+	}
+
+	hasMesh := slices.ContainsFunc(installedBundles.Bundles["proxy"].Networks, func(network target.Network) bool {
+		return network.Name == "mesh"
+	})
+	if !hasMesh {
+		t.Errorf("expected the network mesh, got %+v", installedBundles.Bundles["proxy"].Networks)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/sntns/nemo/next/pkg/errdefs"
+	"github.com/sntns/nemo/next/pkg/labels"
 	"github.com/sntns/nemo/next/pkg/target"
 )
 
@@ -187,6 +188,8 @@ func (fake *FakeOrchestrator) CreateNetwork(_ context.Context, network target.Ne
 	if _, exists := fake.networks[network.Name]; exists {
 		return fmt.Errorf("network %s: %w", network.Name, errdefs.ErrAlreadyExists)
 	}
+	network.Labels = maps.Clone(network.Labels)
+	delete(network.Labels, labels.Stack)
 	fake.networks[network.Name] = fakeNetwork{
 		network:   network,
 		id:        fake.newID(),

@@ -25,6 +25,7 @@ func newBundle(bundleMetadata metadata) bundle.Bundle {
 		Maintainers:   bundleMetadata.Maintainers,
 		Definitions: definition.Definitions{
 			contract.ParameterOrchestrator: {Type: "string"},
+			contract.ParameterNetworks:     {Type: "object"},
 			contract.ParameterVolumes:      {Type: "object"},
 			contract.ParameterVolumeTypes:  {Type: "object"},
 			contract.ParameterRegistryAuth: {
@@ -47,6 +48,11 @@ func newBundle(bundleMetadata metadata) bundle.Bundle {
 				Description: "The orchestrator of the target: compose or swarm",
 				Destination: &bundle.Location{EnvironmentVariable: "NEMO_ORCHESTRATOR"},
 				Required:    true,
+			},
+			contract.ParameterNetworks: {
+				Definition:  contract.ParameterNetworks,
+				Description: "The names of the shared networks of the stack, as a JSON object by key",
+				Destination: &bundle.Location{EnvironmentVariable: "NEMO_NETWORKS"},
 			},
 			contract.ParameterVolumes: {
 				Definition:  contract.ParameterVolumes,

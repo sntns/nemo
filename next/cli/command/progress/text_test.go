@@ -26,6 +26,23 @@ func TestTextPrinterCanceled(t *testing.T) {
 	}
 }
 
+// A warning of an installer is about a place in the compose document.
+func TestTextPrinterWarnings(t *testing.T) {
+	lines := printEvents(t, []event.Event{
+		{Kind: event.Warning, Text: "the records are locked"},
+		{Kind: event.Warning, NodeID: "installation:api", Text: "last run unknown"},
+		{Kind: event.Warning, NodeID: "installation:api", Resource: "services.api.deploy.placement", Text: "ignored: Compose runs on one host"},
+	})
+	expected := []string{
+		"warning: shop: the records are locked",
+		"warning: api: last run unknown",
+		"warning: api: services.api.deploy.placement: ignored: Compose runs on one host",
+	}
+	if !slices.Equal(lines, expected) {
+		t.Errorf("expected %q, got %q", expected, lines)
+	}
+}
+
 func TestTextPrinterImageNames(t *testing.T) {
 	gill := "gill@sha256:" + strings.Repeat("a", 64)
 	busybox := "busybox@sha256:" + strings.Repeat("d", 64)

@@ -155,7 +155,7 @@ func TestLoadManifestBundlesUnresolvedVariable(t *testing.T) {
 
 	manifestBundles := loader.LoadManifestBundles(t.Context(), nil)
 
-	const expectedProblem = "api: variable NETWORK_NAME is used in the name, the driver or the options of a network or a volume of the stack: write the value of its parameter as text in the manifest, not with a source such as {env: NAME} or {path: FILE}"
+	const expectedProblem = "api: variable NETWORK_NAME is used in the declaration of a network or a volume of the stack: write the value of its parameter as text in the manifest, not with a source such as {env: NAME} or {path: FILE}"
 	if manifestBundles.Problems.Error() != expectedProblem {
 		t.Errorf("expected the problem %q, got %q", expectedProblem, manifestBundles.Problems)
 	}

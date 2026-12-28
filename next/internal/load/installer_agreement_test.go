@@ -4,16 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 
+	"github.com/sntns/nemo/next/internal/inputs"
 	"github.com/sntns/nemo/next/internal/load"
 	"github.com/sntns/nemo/next/pkg/contract"
 	"github.com/sntns/nemo/next/pkg/event"
 	"github.com/sntns/nemo/next/pkg/installer"
 	"github.com/sntns/nemo/next/pkg/manifest"
+	"github.com/sntns/nemo/next/pkg/records"
 )
 
 // fakeDeployer records the project that gill deploys.
@@ -152,7 +155,7 @@ func TestNemoAndGillReadOverrideTheSame(t *testing.T) {
 		"network null in map":           {override: "services: {web: {networks: {edge: }}}\nnetworks: {edge: }\n"},
 		"numbers":                       {override: "services: {web: {deploy: {replicas: 0x3}}, worker: {scale: 1_0}}\n"},
 		"scale vs replicas":             {override: "services: {web: {scale: 3}}\n", expectedError: "can't set distinct values"},
-		"labels on network":             {override: "networks: {back: {labels: {a: b}}}\nvolumes: {data: {labels: {a: b}}}\n", expectedError: "labels is not supported yet for a network"},
+		"labels on network":             {override: "networks: {back: {labels: {a: b}}}\nvolumes: {data: {labels: {a: b}}}\n"},
 		"dup reads":                     {override: "secrets: {a: {environment: TLS_KEY}, b: {environment: tls_key}}\n", expectedError: "variables TLS_KEY and tls_key would both use credential tls-key"},
 		"optional credential":           {override: "secrets: {a: {environment: ADMIN_TOKEN}}\n"},
 		"param secret":                  {override: "secrets: {a: {environment: ZONE}}\n"},
@@ -214,54 +217,168 @@ func TestNemoAndGillReadOverrideTheSame(t *testing.T) {
 				t.Fatalf("expected gill to accept the bundle that nemo accepted, got %v", err)
 			}
 
-			var plannedObjects []string
-			for _, objectName := range bundle.InstallerSettings.StackObjects {
-				plannedObjects = append(plannedObjects, "nemo creates "+objectName)
+			checkInstallerAgreement(t, bundle, project)
+		})
+	}
+}
+
+// checkInstallerAgreement checks that gill deploys what nemo planned.
+func checkInstallerAgreement(t *testing.T, bundle load.RenderedBundle, project *installer.Project) {
+	t.Helper()
+	var plannedObjects []string
+	for _, networkName := range bundle.InstallerSettings.StackNetworks {
+		plannedObjects = append(plannedObjects, "nemo creates the network "+networkName)
+	}
+	for _, volumeName := range bundle.InstallerSettings.StackVolumes {
+		plannedObjects = append(plannedObjects, "nemo creates the volume "+volumeName)
+	}
+	for _, volumeName := range bundle.UnnamedVolumes {
+		plannedObjects = append(plannedObjects, "gill creates the volume "+volumeName)
+	}
+	for serviceName, serviceReplicas := range bundle.Services {
+		if serviceReplicas.IsMinimum {
+			plannedObjects = append(plannedObjects, "gill runs "+serviceName)
+			continue
+		}
+		plannedObjects = append(plannedObjects, fmt.Sprintf("gill runs %d %s", serviceReplicas.Replicas, serviceName))
+	}
+
+	var deployedObjects []string
+	for _, network := range project.Compose.Networks {
+		if !network.External {
+			deployedObjects = append(deployedObjects, "gill creates the network "+network.Name)
+			continue
+		}
+		// Any other external network is the user's.
+		if slices.Contains(bundle.InstallerSettings.StackNetworks, network.Name) {
+			deployedObjects = append(deployedObjects, "nemo creates the network "+network.Name)
+		}
+	}
+	for volumeKey, volume := range project.Compose.Volumes {
+		if project.StackVolumes[volumeKey] {
+			deployedObjects = append(deployedObjects, "nemo creates the volume "+volume.Name)
+		} else if !volume.External {
+			deployedObjects = append(deployedObjects, "gill creates the volume "+volume.Name)
+		}
+	}
+	for serviceName, service := range project.Compose.Services {
+		if service.Image != "web:1" {
+			t.Errorf("expected %s to run the image of the bundle, got %s", serviceName, service.Image)
+		}
+		if bundle.Services[serviceName].IsMinimum {
+			deployedObjects = append(deployedObjects, "gill runs "+serviceName)
+			continue
+		}
+		deployedObjects = append(deployedObjects, fmt.Sprintf("gill runs %d %s", service.GetScale(), serviceName))
+	}
+
+	slices.Sort(plannedObjects)
+	slices.Sort(deployedObjects)
+	if !slices.Equal(plannedObjects, deployedObjects) {
+		t.Errorf("expected gill to deploy what nemo planned:\n%s\ngot\n%s", strings.Join(plannedObjects, "\n"), strings.Join(deployedObjects, "\n"))
+	}
+}
+
+// gill gives the networks and the volumes the names that nemo created them with.
+func TestNemoAndGillReadManifestTheSame(t *testing.T) {
+	const composeJSON = `{
+		"services": {"web": {"image": "web:1", "networks": ["back", "front", "proxy", "edge", "db", "named"], "volumes": ["data:/data", "files:/files", "photos:/photos", "db:/db", "named:/named"]}},
+		"networks": {"back": {}, "front": {"name": "front"}, "proxy": {"external": true}, "edge": {"name": "edge", "external": true}, "db": {}, "named": {"name": "shop_named"}},
+		"volumes": {"data": {}, "files": {"external": true}, "photos": {"name": "photos", "external": true}, "db": {}, "named": {"name": "shop_named"}}
+	}`
+	bundleJSON, _, _ := strings.Cut(proxyBundleJSON, `"custom"`)
+	bundleJSON += `"custom": {"io.nemo.contract": 2, "io.nemo.compose": {"schemaVersion": "1.0.0", "compose": [{"config": ` + composeJSON + `}]}}}`
+	bundleJSON = strings.Replace(bundleJSON, `"parameters": {`, `"parameters": {
+		"nemo-orchestrator": {"definition": "text", "destination": {"env": "NEMO_ORCHESTRATOR"}},
+		"nemo-networks": {"definition": "text", "destination": {"env": "NEMO_NETWORKS"}},
+		"nemo-volumes": {"definition": "text", "destination": {"env": "NEMO_VOLUMES"}},`, 1)
+
+	tests := map[string]struct {
+		networks         map[string]manifest.Network
+		volumes          map[string]manifest.Volume
+		expectedNetworks []string
+		expectedVolumes  []string
+	}{
+		"nothing": {
+			expectedNetworks: []string{"edge", "front", "proxy", "shop_back", "shop_db", "shop_named"},
+			expectedVolumes:  []string{"files", "photos", "shop_data", "shop_db", "shop_named"},
+		},
+		"their keys alone": {
+			networks:         map[string]manifest.Network{"back": {}, "front": {}, "proxy": {}},
+			volumes:          map[string]manifest.Volume{"data": {}, "files": {}},
+			expectedNetworks: []string{"edge", "front", "proxy", "shop_back", "shop_db", "shop_named"},
+			expectedVolumes:  []string{"files", "photos", "shop_data", "shop_db", "shop_named"},
+		},
+		"other names": {
+			networks:         map[string]manifest.Network{"back": {Name: "b"}, "front": {Name: "f"}, "proxy": {Name: "p"}},
+			volumes:          map[string]manifest.Volume{"data": {Name: "d", Labels: map[string]string{"backup": "daily"}}, "files": {Name: "x"}},
+			expectedNetworks: []string{"b", "edge", "f", "p", "shop_db", "shop_named"},
+			expectedVolumes:  []string{"d", "photos", "shop_db", "shop_named", "x"},
+		},
+		"external": {
+			networks:         map[string]manifest.Network{"back": {External: new(true)}, "front": {External: new(true)}, "proxy": {External: new(true), Name: "p"}, "named": {External: new(true)}},
+			volumes:          map[string]manifest.Volume{"data": {External: new(true)}, "files": {External: new(true), Name: "x"}, "named": {External: new(true)}},
+			expectedNetworks: []string{"back", "edge", "front", "p", "shop_db", "shop_named"},
+			expectedVolumes:  []string{"data", "photos", "shop_db", "shop_named", "x"},
+		},
+		"no longer external, with the names that the bundle gives": {
+			networks:         map[string]manifest.Network{"proxy": {External: new(false)}, "edge": {External: new(false)}},
+			volumes:          map[string]manifest.Volume{"files": {External: new(false)}, "photos": {External: new(false)}},
+			expectedNetworks: []string{"edge", "front", "shop_back", "shop_db", "shop_named", "shop_proxy"},
+			expectedVolumes:  []string{"photos", "shop_data", "shop_db", "shop_files", "shop_named"},
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			loader := newLoader(singleBundleSource{bundleJSON: bundleJSON}, manifest.Installation{
+				Name:   "proxy",
+				Bundle: manifest.BundleRef{Version: "1.4.0"},
+			})
+			loader.Renderer = load.ComposeRenderer{}
+			loader.Manifest.Networks = tc.networks
+			loader.Manifest.Volumes = tc.volumes
+			manifestBundles := loader.LoadManifestBundles(t.Context(), nil)
+			if err := manifestBundles.Problems.Err(); err != nil {
+				t.Fatal(err)
 			}
-			for _, volumeName := range bundle.UnnamedVolumes {
-				plannedObjects = append(plannedObjects, "gill creates the volume "+volumeName)
+			bundle := manifestBundles.Bundles["proxy"]
+
+			parameters := map[string]string{}
+			resolver := inputs.Resolver{Manifest: loader.Manifest}
+			resolvedInputs, err := resolver.ResolveInputs(&records.StackRecords{}, manifestBundles.Installations["proxy"], records.ActionInstall)
+			if err != nil {
+				t.Fatal(err)
 			}
-			for serviceName, serviceReplicas := range bundle.Services {
-				if serviceReplicas.IsMinimum {
-					plannedObjects = append(plannedObjects, "gill runs "+serviceName)
-					continue
-				}
-				plannedObjects = append(plannedObjects, fmt.Sprintf("gill runs %d %s", serviceReplicas.Replicas, serviceName))
+			parameters["NEMO_NETWORKS"] = resolvedInputs.Parameters[contract.ParameterNetworks]
+			parameters["NEMO_VOLUMES"] = resolvedInputs.Parameters[contract.ParameterVolumes]
+			project, err := installWithGill(t, bundle, parameters)
+			if err != nil {
+				t.Fatal(err)
 			}
 
-			var deployedObjects []string
+			checkInstallerAgreement(t, bundle, project)
+			for _, volume := range bundle.Volumes {
+				for _, installedVolume := range project.Compose.Volumes {
+					if installedVolume.Name == volume.Name && !maps.Equal(installedVolume.Labels, volume.Labels) {
+						t.Errorf("expected gill to give %s the labels %v, got %v", volume.Name, volume.Labels, installedVolume.Labels)
+					}
+				}
+			}
+			var networkNames []string
 			for _, network := range project.Compose.Networks {
-				if !network.External {
-					deployedObjects = append(deployedObjects, "gill creates the network "+network.Name)
-					continue
-				}
-				// Any other external network is the user's.
-				if slices.Contains(bundle.InstallerSettings.StackObjects, network.Name) {
-					deployedObjects = append(deployedObjects, "nemo creates "+network.Name)
-				}
+				networkNames = append(networkNames, network.Name)
 			}
-			for volumeKey, volume := range project.Compose.Volumes {
-				if project.StackVolumes[volumeKey] {
-					deployedObjects = append(deployedObjects, "nemo creates "+volume.Name)
-				} else if !volume.External {
-					deployedObjects = append(deployedObjects, "gill creates the volume "+volume.Name)
-				}
+			slices.Sort(networkNames)
+			if !slices.Equal(networkNames, tc.expectedNetworks) {
+				t.Errorf("expected the networks %v, got %v", tc.expectedNetworks, networkNames)
 			}
-			for serviceName, service := range project.Compose.Services {
-				if service.Image != "web:1" {
-					t.Errorf("expected %s to run the image of the bundle, got %s", serviceName, service.Image)
-				}
-				if bundle.Services[serviceName].IsMinimum {
-					deployedObjects = append(deployedObjects, "gill runs "+serviceName)
-					continue
-				}
-				deployedObjects = append(deployedObjects, fmt.Sprintf("gill runs %d %s", service.GetScale(), serviceName))
+			var volumeNames []string
+			for _, volume := range project.Compose.Volumes {
+				volumeNames = append(volumeNames, volume.Name)
 			}
-
-			slices.Sort(plannedObjects)
-			slices.Sort(deployedObjects)
-			if !slices.Equal(plannedObjects, deployedObjects) {
-				t.Errorf("expected gill to deploy what nemo planned:\n%s\ngot\n%s", strings.Join(plannedObjects, "\n"), strings.Join(deployedObjects, "\n"))
+			slices.Sort(volumeNames)
+			if !slices.Equal(volumeNames, tc.expectedVolumes) {
+				t.Errorf("expected the volumes %v, got %v", tc.expectedVolumes, volumeNames)
 			}
 		})
 	}

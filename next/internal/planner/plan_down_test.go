@@ -49,6 +49,18 @@ func TestPlanDown(t *testing.T) {
 			},
 		},
 		{
+			name: "a network that something outside the stack uses stays, and it says so",
+			changeInput: func(input *planner.Input) {
+				setDown(input)
+				input.Networks[0].OtherUsers = []string{"debug"}
+			},
+			expectedNodes: []string{
+				"installation:api uninstall requested",
+				"installation:database uninstall requested after: installation:api",
+			},
+			expectedWarning: "network shop_default: the stack does not need this network any more, but it is not removed because it is used by debug",
+		},
+		{
 			name: "it uninstalls nothing of what another target has",
 			changeInput: func(input *planner.Input) {
 				setDown(input)

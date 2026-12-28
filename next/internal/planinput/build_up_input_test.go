@@ -6,9 +6,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sntns/nemo/next/internal/load"
 	"github.com/sntns/nemo/next/internal/planner"
 	"github.com/sntns/nemo/next/pkg/errdefs"
 	"github.com/sntns/nemo/next/pkg/event"
+	"github.com/sntns/nemo/next/pkg/manifest"
 	"github.com/sntns/nemo/next/pkg/target"
 )
 
@@ -235,5 +237,50 @@ func TestBuildUpInputChangedNetwork(t *testing.T) {
 				t.Errorf("expected api on the former network %t, got %v", test.isKept, input.Desired[1].ObjectIDs)
 			}
 		})
+	}
+}
+
+func TestBuildUpInputUnusedNetworksAndVolumes(t *testing.T) {
+	stack := newTestStack(t)
+	stack.builder.Manifest.Installations[0].External = &manifest.External{}
+	stack.builder.Manifest.Networks = map[string]manifest.Network{"back": {}, "fornt": {}}
+	stack.builder.Manifest.Volumes = map[string]manifest.Volume{"uplaods": {}}
+	apiBundle := stack.manifestBundles.Bundles["api"]
+	apiBundle.NetworkKeys = []string{"back", "front"}
+	apiBundle.VolumeKeys = []string{"uploads"}
+	stack.manifestBundles.Bundles["api"] = apiBundle
+
+	expectedWarnings := "shop: network fornt of the manifest is not declared by any bundle\n" +
+		"  Did you mean front?\n" +
+		"shop: volume uplaods of the manifest is not declared by any bundle\n" +
+		"  Did you mean uploads?"
+	if warnings := stack.buildUpInput(t).Warnings.Error(); warnings != expectedWarnings {
+		t.Errorf("expected the warnings\n%s\ngot\n%s", expectedWarnings, warnings)
+	}
+
+	// The other bundles, which this command does not read, may declare them.
+	if warnings := stack.buildUpInput(t, "api").Warnings; len(warnings) > 0 {
+		t.Errorf("expected no warning, got %v", warnings)
+	}
+}
+
+// Two bundles that give one volume different labels do not agree on it.
+func TestBuildUpInputVolumeLabels(t *testing.T) {
+	stack := newTestStack(t)
+	stack.builder.Manifest.Installations = append(stack.builder.Manifest.Installations, manifest.Installation{Name: "web"})
+	apiBundle := stack.manifestBundles.Bundles["api"]
+	webBundle := apiBundle
+	apiBundle.Volumes = []target.Volume{{Name: "shop_data", Hash: "sha256:5d", Labels: map[string]string{"backup": "daily"}}}
+	webBundle.Volumes = []target.Volume{{Name: "shop_data", Hash: "sha256:5d"}}
+	api := stack.manifestBundles.Installations["api"]
+	api.Bundle = apiBundle
+	web := api
+	web.Bundle = webBundle
+	web.ManifestInstallation.Name = "web"
+	stack.manifestBundles.Bundles = map[string]load.RenderedBundle{"api": apiBundle, "web": webBundle}
+	stack.manifestBundles.Installations = map[string]load.Installation{"api": api, "web": web}
+
+	if volumes := stack.buildUpInput(t).Volumes; len(volumes) != 2 {
+		t.Errorf("expected two declarations of the volume, got %+v", volumes)
 	}
 }

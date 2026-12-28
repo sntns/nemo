@@ -98,7 +98,12 @@ func (p *TextPrinter) Emit(e event.Event) {
 		}
 		p.printLine(e.Time, "plan: "+formatSubject(p.withImageNames(e))+action+e.Text)
 	case event.Warning:
-		p.printLine(e.Time, "warning: "+formatSubject(p.withImageNames(e))+e.Text)
+		e = p.withImageNames(e)
+		resource := formatResource(e)
+		if resource != "" {
+			resource += ": "
+		}
+		p.printLine(e.Time, "warning: "+formatSubject(e)+resource+e.Text)
 	case event.Step:
 		if !e.Status.IsEnded() {
 			p.printRunningStep(e)

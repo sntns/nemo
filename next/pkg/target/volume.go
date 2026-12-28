@@ -9,6 +9,8 @@ type Volume struct {
 	Hash    string
 	Driver  string
 	Options map[string]string
+	// Labels are not in the hash, because Docker cannot change those of a volume.
+	Labels map[string]string
 }
 
 // VolumeInspection is what the target has under the name of a volume.
@@ -20,7 +22,7 @@ type VolumeInspection struct {
 	// ID is the ID on the target. It is only set for a volume of the stack.
 	ID string
 	// Volume describes a volume of the stack as it is on the target. It has the
-	// hash, and the driver and the options if the target knows them.
+	// hash, and the driver, the options and the labels if the target knows them.
 	Volume Volume
 	// UnsupportedError tells why the orchestrator cannot create the volume as
 	// it is declared. For example, Podman ignores some options. The plan then

@@ -25,8 +25,11 @@ func Network(networkKey string, networkConfig types.NetworkConfig, installationL
 		EnableIPv6: networkConfig.EnableIPv6,
 	}
 
-	if networkConfig.Ipam.Driver != "" || len(networkConfig.Ipam.Config) > 0 {
-		options.IPAM = &network.IPAM{Driver: networkConfig.Ipam.Driver}
+	if networkConfig.Ipam.Driver != "" || len(networkConfig.Ipam.Options) > 0 || len(networkConfig.Ipam.Config) > 0 {
+		options.IPAM = &network.IPAM{
+			Driver:  networkConfig.Ipam.Driver,
+			Options: networkConfig.Ipam.Options,
+		}
 	}
 	for _, pool := range networkConfig.Ipam.Config {
 		ipamConfig := network.IPAMConfig{AuxAddress: map[string]netip.Addr{}}

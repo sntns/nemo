@@ -19,6 +19,7 @@ type nemoParameters struct {
 	orchestratorName string
 	timeout          time.Duration
 	override         string
+	networks         map[string]contract.Network
 	volumes          map[string]contract.Volume
 	volumeTypes      map[string]target.VolumeType
 	logins           Logins
@@ -40,6 +41,9 @@ func (operation Operation) readNemoParameters() (nemoParameters, error) {
 		parameters.timeout = timeout
 	}
 
+	if err := operation.decodeJSONParameter(contract.ParameterNetworks, &parameters.networks); err != nil {
+		return nemoParameters{}, fmt.Errorf("parameter %s: %w", contract.ParameterNetworks, err)
+	}
 	if err := operation.decodeJSONParameter(contract.ParameterVolumes, &parameters.volumes); err != nil {
 		return nemoParameters{}, fmt.Errorf("parameter %s: %w", contract.ParameterVolumes, err)
 	}

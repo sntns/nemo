@@ -18,7 +18,7 @@ func (p *planner) checkDeclaredNames() {
 			owner, isOwned := networkOwners[networkName]
 			if isOwned {
 				p.problems = append(p.problems, errdefs.NewErrorDiagnostic(desiredInstallation.Name, errdefs.ErrInvalid, "network %s is also declared by %s", networkName, owner).
-					WithDetail(fmt.Sprintf("To share the network, set its name in both bundles (name: %s). Otherwise, one of the bundles must declare it under another key.", networkName)))
+					WithDetail(fmt.Sprintf("To share the network, add it to networks in the manifest, or set its name in both bundles (name: %s). Otherwise, one of the bundles must declare it under another key.", networkName)))
 				continue
 			}
 			networkOwners[networkName] = desiredInstallation.Name

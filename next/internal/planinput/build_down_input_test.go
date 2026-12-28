@@ -158,3 +158,46 @@ func TestBuildDownInputRemoveImagesUnsupported(t *testing.T) {
 		t.Errorf("expected remedy %s, got %v", errdefs.RemedyKeepImages, problems[0].Remedy)
 	}
 }
+
+// nemo created the network and the volumes, and the manifest then said that they are
+// external: they keep the label of the stack, but nemo must not remove them.
+func TestBuildInputHandedOverResources(t *testing.T) {
+	stack := newTestStack(t)
+	stack.addNetwork(t, target.Network{Name: "shop_edge"})
+	stack.addNetwork(t, target.Network{Name: "shop_mesh"})
+	stack.addNetwork(t, target.Network{Name: "shop_unused"})
+	stack.target.AddInstallationVolume("shop", "", target.Volume{Name: "shop_data"})
+	stack.target.AddInstallationVolume("shop", "api", target.Volume{Name: "logs"})
+	stack.target.AddInstallationVolume("shop", "", target.Volume{Name: "shop_cache"})
+	stack.builder.Manifest.Networks = map[string]manifest.Network{
+		"edge": {External: new(true), Name: "shop_edge"},
+		"mesh": {External: new(false), Name: "shop_unused"},
+	}
+	stack.builder.Manifest.Volumes = map[string]manifest.Volume{
+		"data": {External: new(true), Name: "shop_data"},
+		"logs": {External: new(true)},
+	}
+	apiBundle := stack.manifestBundles.Bundles["api"]
+	apiBundle.HandedOverNetworks = []string{"shop_mesh"}
+	stack.manifestBundles.Bundles["api"] = apiBundle
+
+	var upNetworks []string
+	for _, network := range stack.buildUpInput(t).Networks {
+		upNetworks = append(upNetworks, network.Name)
+	}
+	slices.Sort(upNetworks)
+	if expectedNetworks := []string{"shop_default", "shop_unused"}; !slices.Equal(upNetworks, expectedNetworks) {
+		t.Errorf("expected an up to consider the networks %v, got %v", expectedNetworks, upNetworks)
+	}
+
+	downInput := stack.buildDownInput(t, plan.Request{RemoveVolumes: true})
+	for _, network := range downInput.Networks {
+		if network.Name == "shop_edge" {
+			t.Error("expected a down to leave the network shop_edge")
+		}
+	}
+	expectedVolumes := []target.VolumeSummary{{Name: "shop_cache"}}
+	if !slices.Equal(downInput.RemovableVolumes, expectedVolumes) {
+		t.Errorf("expected the removable volumes %v, got %v", expectedVolumes, downInput.RemovableVolumes)
+	}
+}

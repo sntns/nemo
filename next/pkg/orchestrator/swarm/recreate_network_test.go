@@ -2,6 +2,7 @@ package swarm_test
 
 import (
 	"errors"
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
@@ -36,6 +37,64 @@ func newNetworkService(stackName, serviceName string) api.Service {
 	}
 }
 
+// newAttachedContainer returns the task of a container that docker run put on a network.
+func newAttachedContainer(networkID string) api.Task {
+	return api.Task{
+		NodeID: "n2",
+		Spec: api.TaskSpec{
+			NetworkAttachmentSpec: &api.NetworkAttachmentSpec{ContainerID: "0123456789abcdef0123456789abcdef"},
+			Networks:              []api.NetworkAttachmentConfig{{Target: networkID}},
+		},
+	}
+}
+
+func TestInspectAttachedContainer(t *testing.T) {
+	docker := &managerDocker{
+		nodes:              []api.Node{{ID: "n2", Description: api.NodeDescription{Hostname: "vm2"}}},
+		attachedContainers: []api.Task{newAttachedContainer("former"), newAttachedContainer("other")},
+	}
+	swarm := openManager(t, docker, nil)
+
+	inspections, err := swarm.InspectNetworks(t.Context(), []target.Network{{Name: "shop_default"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	expectedAttachments := []target.Attachment{{Service: "container 0123456789ab on node vm2"}}
+	if !slices.Equal(inspections[0].Attachments, expectedAttachments) {
+		t.Errorf("expected %+v, got %+v", expectedAttachments, inspections[0].Attachments)
+	}
+}
+
+func TestInspectUnsupportedNetwork(t *testing.T) {
+	tests := map[string]target.Network{
+		"enable_ipv4":                  {EnableIPv4: new(true)},
+		"enable_ipv6":                  {EnableIPv6: new(true)},
+		"ipam.config without a subnet": {IPAM: target.IPAM{Pools: []target.IPAMPool{{Gateway: netip.MustParseAddr("10.86.0.1")}}}},
+		"aux_addresses": {IPAM: target.IPAM{Pools: []target.IPAMPool{{
+			Subnet:             netip.MustParsePrefix("10.86.0.0/16"),
+			AuxiliaryAddresses: map[string]netip.Addr{"router": netip.MustParseAddr("10.86.0.2")},
+		}}}},
+	}
+	for setting, declaredNetwork := range tests {
+		t.Run(setting, func(t *testing.T) {
+			declaredNetwork.Name = "shop_back"
+			swarm := openManager(t, &managerDocker{}, nil)
+
+			inspections, err := swarm.InspectNetworks(t.Context(), []target.Network{declaredNetwork})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			unsupportedError := inspections[0].UnsupportedError
+			expectedError := setting + " is not supported by Swarm"
+			if !errors.Is(unsupportedError, errdefs.ErrUnsupported) || unsupportedError.Error() != expectedError {
+				t.Errorf("expected the error %q, got %v", expectedError, unsupportedError)
+			}
+		})
+	}
+}
+
 func TestRecreateNetwork(t *testing.T) {
 	const stopWeb = "POST services/web/update shop_web replicas=0 on former on other"
 	const detachWeb = "POST services/web/update shop_web replicas=0 on other"
@@ -44,6 +103,7 @@ func TestRecreateNetwork(t *testing.T) {
 	tests := []struct {
 		name            string
 		services        []api.Service
+		containers      []api.Task
 		failures        map[string]string
 		expectedChanges []string
 		expectedKind    error
@@ -68,6 +128,21 @@ func TestRecreateNetwork(t *testing.T) {
 			services:       []api.Service{newNetworkService("shop", "web"), newNetworkService("blog", "blog")},
 			expectedKind:   errdefs.ErrConflict,
 			expectedErrors: []string{"network shop_default is used by blog, which does not belong to stack shop"},
+		},
+		{
+			name:           "under a container on another node",
+			services:       []api.Service{newNetworkService("shop", "web")},
+			containers:     []api.Task{newAttachedContainer("former")},
+			expectedKind:   errdefs.ErrConflict,
+			expectedErrors: []string{"network shop_default is used by container 0123456789ab on node vm2, which does not belong to stack shop"},
+		},
+		{
+			name:       "under no container, but one is on another network",
+			containers: []api.Task{newAttachedContainer("other")},
+			expectedChanges: []string{
+				"DELETE networks/former",
+				"POST networks/create sha256:2",
+			},
 		},
 		{
 			name:            "a service that is not stopped",
@@ -141,7 +216,12 @@ func TestRecreateNetwork(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			docker := &managerDocker{services: tc.services, failures: tc.failures}
+			docker := &managerDocker{
+				nodes:              []api.Node{{ID: "n2", Description: api.NodeDescription{Hostname: "vm2"}}},
+				services:           tc.services,
+				attachedContainers: tc.containers,
+				failures:           tc.failures,
+			}
 			swarm := openManager(t, docker, nil)
 
 			err := swarm.RecreateNetwork(t.Context(), target.Network{Name: "shop_default", Hash: "sha256:2"})

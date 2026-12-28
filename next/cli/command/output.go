@@ -165,7 +165,8 @@ func FormatTable(rows [][]string) string {
 
 	var table strings.Builder
 	for line := range strings.Lines(aligned.String()) {
-		table.WriteString(strings.TrimRight(line, " \n") + "\n")
+		table.WriteString(strings.TrimRight(line, " \n"))
+		table.WriteString("\n")
 	}
 	return table.String()
 }

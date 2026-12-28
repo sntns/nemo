@@ -1,6 +1,8 @@
 package planner_test
 
 import (
+	"net/netip"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -263,6 +265,24 @@ func TestPlanUpConverge(t *testing.T) {
 			expectedWarning: `network shop_default: the declaration changed (internal "false", now "true"), but the network is not recreated, because database uses it and is not named in this command. To recreate the network, run nemo up for the whole stack`,
 		},
 		{
+			name: "every setting of a network that changed is named",
+			changeInput: func(input *planner.Input) {
+				addChangedNetwork(input)
+				input.Desired[1].DependencySources = nil
+				input.Desired[1].ObjectIDs["network:shop_default"] = input.Networks[0].Inspection.ID
+				input.Networks[0].UsedByIgnored = []string{"database"}
+				input.Networks[0].Internal = false
+				input.Networks[0].Attachable = true
+				input.Networks[0].EnableIPv4 = new(false)
+				input.Networks[0].EnableIPv6 = new(true)
+				input.Networks[0].IPAM.Pools = []target.IPAMPool{{Subnet: netip.MustParsePrefix("10.86.0.0/16")}}
+				input.Networks[0].Labels = map[string]string{"team": "shop"}
+				input.Installations = []string{"api"}
+			},
+			expectedNodes:   []string{"installation:api upgrade runs at every up"},
+			expectedWarning: `network shop_default: the declaration changed (attachable "false", now "true"; enable_ipv4 "", now "false"; enable_ipv6 "", now "true"; ipam; label team "", now "shop"), but the network is not recreated, because database uses it and is not named in this command. To recreate the network, run nemo up for the whole stack`,
+		},
+		{
 			name: "a stack network of the same name not labelled with the stack is refused",
 			changeInput: func(input *planner.Input) {
 				input.Networks = []planner.Network{
@@ -441,6 +461,27 @@ func TestPlanUpConverge(t *testing.T) {
 			},
 			expectedError: `volume shop_data: the declaration changed (option o "size=10g", now "size=20g"), but nemo never recreates a volume`,
 			expectedKind:  errdefs.ErrPrecondition,
+		},
+		{
+			name: "a volume keeps its former labels, and it says so",
+			changeInput: func(input *planner.Input) {
+				input.Volumes = []planner.Volume{
+					{
+						Volume:     target.Volume{Name: "shop_data", Hash: "sha256:4e", Labels: map[string]string{"backup": "daily"}},
+						DeclaredBy: []string{"database"},
+						Inspection: target.VolumeInspection{
+							Exists:       true,
+							OwnedByStack: true,
+							Volume:       target.Volume{Hash: "sha256:4e"},
+						},
+					},
+				}
+			},
+			expectedNodes: []string{
+				"installation:database upgrade runs at every up",
+				"installation:api upgrade runs at every up; parameter db-url known after apply after: installation:database",
+			},
+			expectedWarning: "volume shop_data: the labels changed, but the volume keeps its former ones, because Docker cannot change the labels of a volume",
 		},
 		{
 			name: "one network declared two ways, by two installations",
@@ -887,5 +928,75 @@ func TestPlanUpOtherTargetNotRequested(t *testing.T) {
 	}
 	if len(madePlan.Warnings) > 0 {
 		t.Errorf("expected no warning, got %v", madePlan.Warnings)
+	}
+}
+
+// The plan shows what it creates, with every setting.
+func TestPlanUpCreatedObjects(t *testing.T) {
+	input := newShopInput(plan.PolicyConverge)
+	network := target.Network{
+		Name:       "shop_edge",
+		Hash:       "sha256:1",
+		Driver:     "bridge",
+		Internal:   true,
+		Attachable: true,
+		EnableIPv4: new(true),
+		EnableIPv6: new(true),
+		IPAM:       target.IPAM{Driver: "default"},
+		Options:    map[string]string{"mtu": "1400"},
+		Labels:     map[string]string{"team": "shop"},
+	}
+	volume := target.Volume{
+		Name:    "shop_data",
+		Hash:    "sha256:2",
+		Driver:  "nfs",
+		Options: map[string]string{"share": "a"},
+		Labels:  map[string]string{"backup": "daily"},
+	}
+	input.Networks = []planner.Network{{Network: network, DeclaredBy: []string{"api"}}}
+	input.Volumes = []planner.Volume{{Volume: volume, DeclaredBy: []string{"api"}}}
+
+	madePlan, err := planner.PlanUp(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	expectedObjects := map[string]plan.Object{
+		"network:shop_edge": {
+			Kind:       plan.KindNetwork,
+			Name:       network.Name,
+			Hash:       network.Hash,
+			Driver:     network.Driver,
+			Internal:   network.Internal,
+			Attachable: network.Attachable,
+			EnableIPv4: network.EnableIPv4,
+			EnableIPv6: network.EnableIPv6,
+			IPAM:       network.IPAM,
+			Options:    network.Options,
+			Labels:     network.Labels,
+			DeclaredBy: []string{"api"},
+		},
+		"volume:shop_data": {
+			Kind:       plan.KindVolume,
+			Name:       volume.Name,
+			Hash:       volume.Hash,
+			Driver:     volume.Driver,
+			Options:    volume.Options,
+			Labels:     volume.Labels,
+			DeclaredBy: []string{"api"},
+		},
+	}
+	for _, node := range madePlan.Nodes {
+		expectedObject, isExpected := expectedObjects[node.ID]
+		if !isExpected {
+			continue
+		}
+		delete(expectedObjects, node.ID)
+		if !reflect.DeepEqual(*node.Object, expectedObject) {
+			t.Errorf("expected %s to be\n%+v\ngot\n%+v", node.ID, expectedObject, *node.Object)
+		}
+	}
+	if len(expectedObjects) > 0 {
+		t.Errorf("expected a plan that also creates %v", expectedObjects)
 	}
 }
