@@ -48,16 +48,6 @@ linters:
       require-specific: true
     depguard:
       rules:
-        former-tree:
-          files:
-            - "**/next/**"
-          deny:
-            - pkg: github.com/sntns/nemo/pkg
-              desc: next/ replaces the former packages, and does not use them
-            - pkg: github.com/sntns/nemo/internal
-              desc: next/ replaces the former packages, and does not use them
-            - pkg: github.com/sntns/nemo/cli
-              desc: next/ replaces the former packages, and does not use them
         data-packages:
           files:
             - "**/next/pkg/contract/**"

@@ -1,35 +1,40 @@
 ## nemo stack create
 
-Create a stack in the editor: its bundles, its target, and the parameters and credentials they declare
+Create a stack in an editor, and make it the current stack
 
 ### Synopsis
 
-Create a stack in the editor, and make it the current one. The bundles come
-from a directory of OCI layouts or from a registry; the editor then asks for
-the target, the volume types they use, and the parameters and the credentials
-they declare, one at a time, and reviews the stack before saving it.
+Create a stack in an editor, which asks for its bundles, its target, and the parameters and the
+credentials that the bundles declare. Its manifest is saved in NEMO_HOME (by default ~/.nemo), and the
+stack becomes the current one. Nothing is deployed: nemo up does it.
+
+The editor needs a terminal. In a script, write the manifest and run nemo stack import.
 
 ```
 nemo stack create [NAME] [flags]
 ```
 
+### Examples
+
+```
+  nemo stack create shop
+  nemo up
+```
+
 ### Options
 
 ```
-      --format string       format to keep it in, yaml or json (default "yaml")
-  -h, --help[=true|false]   help for create
+  -h, --help[=true|false]       help for create
+      --lock-timeout duration   how long to wait for another command on the same stack to end (default 1m0s)
 ```
 
 ### Options inherited from parent commands
 
 ```
-  -D, --debug[=true|false]   enable debug mode
-      --home string          where nemo keeps its files (default: NEMO_HOME, else ~/.nemo)
-  -l, --log-level string     set the logging level ("debug", "info", "warn", "error", "fatal") (default "warn")
-      --stack string         name of the stack (default: the current one, set with "nemo stack use")
+      --home FOLDER   the FOLDER of the records and of the saved manifests (default: NEMO_HOME, or ~/.nemo)
 ```
 
 ### SEE ALSO
 
-* [nemo stack](nemo_stack.md)	 - Keep stacks: their manifests, in nemo's home, and the current one
+* [nemo stack](nemo_stack.md)	 - Manage the saved stacks, their records and their locks
 

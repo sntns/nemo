@@ -1,6 +1,10 @@
 ## nemo installation
 
-What nemo remembers of an installation, and the CNAB actions on one, without a manifest
+Install, upgrade or uninstall one bundle of a stack, and see what the records have of it
+
+```
+nemo installation
+```
 
 ### Options
 
@@ -11,20 +15,18 @@ What nemo remembers of an installation, and the CNAB actions on one, without a m
 ### Options inherited from parent commands
 
 ```
-  -D, --debug[=true|false]   enable debug mode
-      --home string          where nemo keeps its files (default: NEMO_HOME, else ~/.nemo)
-  -l, --log-level string     set the logging level ("debug", "info", "warn", "error", "fatal") (default "warn")
-      --stack string         name of the stack (default: the current one, set with "nemo stack use")
+      --home FOLDER   the FOLDER of the records and of the saved manifests (default: NEMO_HOME, or ~/.nemo)
 ```
 
 ### SEE ALSO
 
-* [nemo](nemo.md)	 - Deploy CNAB bundles to Docker, with Compose or Swarm
-* [nemo installation install](nemo_installation_install.md)	 - Install a bundle
-* [nemo installation list](nemo_installation_list.md)	 - List the installations of a stack
-* [nemo installation outputs](nemo_installation_outputs.md)	 - List the outputs of an installation, the last value of each, or print one
-* [nemo installation runs](nemo_installation_runs.md)	 - List the actions run on an installation, oldest first
-* [nemo installation show](nemo_installation_show.md)	 - Show an installation: its bundle, target, parameters and credential sources
-* [nemo installation uninstall](nemo_installation_uninstall.md)	 - Uninstall an installation
-* [nemo installation upgrade](nemo_installation_upgrade.md)	 - Upgrade an installation, to a new bundle or its own
+* [nemo](nemo.md)	 - Deploy stacks of CNAB bundles
+* [nemo installation inspect](nemo_installation_inspect.md)	 - Show what the records have of an installation: its bundle, parameters, credentials and outputs
+* [nemo installation install](nemo_installation_install.md)	 - Install a bundle in a stack, under the name INSTALLATION
+* [nemo installation invoke](nemo_installation_invoke.md)	 - Run a custom action of a bundle on an installation, such as io.cnab.status or a backup
+* [nemo installation ls](nemo_installation_ls.md)	 - List the installations of a stack, as its records have them
+* [nemo installation outputs](nemo_installation_outputs.md)	 - List the outputs of an installation, or print the value of one
+* [nemo installation runs](nemo_installation_runs.md)	 - List the last runs of an installation, oldest first
+* [nemo installation uninstall](nemo_installation_uninstall.md)	 - Uninstall one installation of a stack
+* [nemo installation upgrade](nemo_installation_upgrade.md)	 - Upgrade one installation of a stack, or change its parameters
 
