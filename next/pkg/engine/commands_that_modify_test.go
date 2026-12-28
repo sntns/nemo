@@ -68,11 +68,11 @@ var modifyingCommands = []modifyingCommand{
 }
 
 // newInstalledDatabase returns a stack whose database is installed.
-func newInstalledDatabase(t *testing.T, world *fakeWorld, backend records.Backend) Stack {
+func newInstalledDatabase(t *testing.T, world *fakeWorld, recordsStore records.Store) Stack {
 	t.Helper()
 	stack := Stack{
-		Manifest:       decodeManifest(t, manifestWithoutAPI),
-		RecordsBackend: backend,
+		Manifest: decodeManifest(t, manifestWithoutAPI),
+		Records:  recordsStore,
 	}
 	if _, err := world.engine.Up(t.Context(), stack, UpOptions{}); err != nil {
 		t.Fatal(err)
@@ -94,9 +94,9 @@ func makeReviewedPlan(t *testing.T, command modifyingCommand, world *fakeWorld, 
 }
 
 // checkUnlocked checks that another command can take the lock.
-func checkUnlocked(t *testing.T, backend records.Backend) {
+func checkUnlocked(t *testing.T, recordsStore records.Store) {
 	t.Helper()
-	if _, err := backend.Lock(t.Context(), records.LockInfo{ID: "01NEXT", Operation: "up"}); err != nil {
+	if _, err := recordsStore.Lock(t.Context(), records.LockInfo{ID: "01NEXT", Operation: "up"}); err != nil {
 		t.Errorf("expected the lock released, got %v", err)
 	}
 }
@@ -105,8 +105,8 @@ func TestModifyingCommandOnInstalledStack(t *testing.T) {
 	for _, command := range modifyingCommands {
 		t.Run(command.name, func(t *testing.T) {
 			world := newFakeWorld(t)
-			backend := memory.New(nil)
-			stack := newInstalledDatabase(t, world, backend)
+			recordsStore := memory.New(nil)
+			stack := newInstalledDatabase(t, world, recordsStore)
 			reviewedPlan := makeReviewedPlan(t, command, world, stack)
 			actionCount := len(world.listActions())
 
@@ -115,7 +115,7 @@ func TestModifyingCommandOnInstalledStack(t *testing.T) {
 			}
 
 			checkActions(t, world.listActions()[actionCount:], command.expectedAction)
-			checkUnlocked(t, backend)
+			checkUnlocked(t, recordsStore)
 		})
 	}
 }
@@ -126,19 +126,19 @@ func TestModifyingCommandOnLockedStack(t *testing.T) {
 			// Given a stack that another command has locked
 			world := newFakeWorld(t)
 			world.engine.lockTimeout = 0
-			backend := memory.New(nil)
-			stack := newInstalledDatabase(t, world, backend)
+			recordsStore := memory.New(nil)
+			stack := newInstalledDatabase(t, world, recordsStore)
 			reviewedPlan := makeReviewedPlan(t, command, world, stack)
 			lockInfo := records.LockInfo{
 				ID:        "01HOLDER",
 				Operation: "up",
 				Who:       "ana@mac",
 			}
-			if _, err := backend.Lock(t.Context(), lockInfo); err != nil {
+			if _, err := recordsStore.Lock(t.Context(), lockInfo); err != nil {
 				t.Fatal(err)
 			}
 			actionCount := len(world.listActions())
-			documentBefore := string(backend.Document())
+			documentBefore := string(recordsStore.Document())
 
 			// When the command runs
 			_, err := command.run(t.Context(), world.engine, stack, reviewedPlan)
@@ -149,12 +149,12 @@ func TestModifyingCommandOnLockedStack(t *testing.T) {
 			}
 			checkErrorContains(t, err, "ana@mac")
 			checkActions(t, world.listActions()[actionCount:])
-			if string(backend.Document()) != documentBefore {
-				t.Errorf("expected the records unchanged, got %s", backend.Document())
+			if string(recordsStore.Document()) != documentBefore {
+				t.Errorf("expected the records unchanged, got %s", recordsStore.Document())
 			}
 
 			// And the other command still has it
-			if err := backend.Unlock(t.Context(), "01HOLDER"); err != nil {
+			if err := recordsStore.Unlock(t.Context(), "01HOLDER"); err != nil {
 				t.Errorf("expected the lock still held, got %v", err)
 			}
 		})
@@ -168,11 +168,11 @@ func TestModifyingCommandAfterKill(t *testing.T) {
 			// in the home: those that a caller saves keep the run objects one command more.
 			world := newFakeWorld(t)
 			stack := newInstalledDatabase(t, world, nil)
-			backend, _, err := world.engine.openRecords(stack)
+			recordsStore, _, err := world.engine.openRecords(stack)
 			if err != nil {
 				t.Fatal(err)
 			}
-			recordKilledRun(t, world, backend, "database", "16.2.0", "01KILLED", "upgrade")
+			recordKilledRun(t, world, recordsStore, "database", "16.2.0", "01KILLED", "upgrade")
 			addRunObject(world, "database", "01KILLED", "upgrade", driver.StateExited, driver.Exit{
 				Outputs: map[string][]byte{"url": []byte("postgres://moved:5432")},
 			})
@@ -182,7 +182,7 @@ func TestModifyingCommandAfterKill(t *testing.T) {
 			var killedRun records.Run
 			var recordedURL string
 			world.driver.RegisterProgram("registry.example.com/shop/database:16.2.0-installer", func(context.Context, driver.Operation, event.Sink) driver.Exit {
-				killedRun = findRun(t, world, backend, "database", "01KILLED")
+				killedRun = findRun(t, world, recordsStore, "database", "01KILLED")
 				recordedURL = loadStackRecords(t, world, stack).ListOutputs()["database"]["url"]
 				return driver.Exit{
 					Outputs: map[string][]byte{"url": []byte("postgres://shop_database:5432")},
@@ -221,8 +221,8 @@ func TestModifyingCommandWhenTheRecordsChanged(t *testing.T) {
 		t.Run(command.name, func(t *testing.T) {
 			// Given a stack that another command upgraded since the plan was made
 			world := newFakeWorld(t)
-			backend := memory.New(nil)
-			stack := newInstalledDatabase(t, world, backend)
+			recordsStore := memory.New(nil)
+			stack := newInstalledDatabase(t, world, recordsStore)
 			reviewedPlan := makeReviewedPlan(t, command, world, stack)
 			if _, err := world.engine.Up(t.Context(), stack, UpOptions{}); err != nil {
 				t.Fatal(err)
@@ -245,7 +245,7 @@ func TestModifyingCommandWhenTheRecordsChanged(t *testing.T) {
 				checkErrorContains(t, err, "stack shop changed since the plan was made: the serial of the records is")
 				checkActions(t, world.listActions()[actionCount:])
 			}
-			checkUnlocked(t, backend)
+			checkUnlocked(t, recordsStore)
 		})
 	}
 }
@@ -255,8 +255,8 @@ func TestModifyingCommandWhenTheTargetChanged(t *testing.T) {
 		t.Run(command.name, func(t *testing.T) {
 			// Given a stack that is on two targets, and a plan for the first
 			world := newFakeWorld(t)
-			backend := memory.New(nil)
-			stack := newInstalledDatabase(t, world, backend)
+			recordsStore := memory.New(nil)
+			stack := newInstalledDatabase(t, world, recordsStore)
 			otherTarget := replaceTarget(world, otherTargetID)
 			if _, err := world.engine.Up(t.Context(), stack, UpOptions{}); err != nil {
 				t.Fatal(err)
@@ -282,22 +282,22 @@ func TestModifyingCommandWhenTheTargetChanged(t *testing.T) {
 				checkErrorContains(t, err, "stack shop changed since the plan was made: the target is swarm another instead of swarm k2x9")
 				checkActions(t, world.listActionsByTarget(operationCount))
 			}
-			checkUnlocked(t, backend)
+			checkUnlocked(t, recordsStore)
 		})
 	}
 }
 
-// fragileBackend refuses to read the records while isGetFailing is true.
-type fragileBackend struct {
-	*memory.Backend
+// fragileStore refuses to read the records while isGetFailing is true.
+type fragileStore struct {
+	*memory.Store
 	isGetFailing bool
 }
 
-func (b *fragileBackend) Get(ctx context.Context) ([]byte, error) {
+func (b *fragileStore) Get(ctx context.Context) ([]byte, error) {
 	if b.isGetFailing {
 		return nil, errors.New("the bucket does not answer")
 	}
-	return b.Backend.Get(ctx)
+	return b.Store.Get(ctx)
 }
 
 // failingListDriver cannot list the run objects.
@@ -313,19 +313,19 @@ func (failingListDriver) List(context.Context, string, target.Identity) ([]drive
 func TestModifyingCommandReleasesTheLockOnFailure(t *testing.T) {
 	tests := []struct {
 		name          string
-		breakStep     func(world *fakeWorld, backend *fragileBackend)
+		breakStep     func(world *fakeWorld, recordsStore *fragileStore)
 		expectedError string
 	}{
 		{
 			name: "records that cannot be read",
-			breakStep: func(_ *fakeWorld, backend *fragileBackend) {
-				backend.isGetFailing = true
+			breakStep: func(_ *fakeWorld, recordsStore *fragileStore) {
+				recordsStore.isGetFailing = true
 			},
 			expectedError: "the bucket does not answer",
 		},
 		{
 			name: "run objects that cannot be listed",
-			breakStep: func(world *fakeWorld, _ *fragileBackend) {
+			breakStep: func(world *fakeWorld, _ *fragileStore) {
 				world.engine.plugins.Drivers = driver.Factories{
 					"docker": func(plugin.Config) (driver.Driver, error) {
 						return failingListDriver{world.driver}, nil
@@ -336,7 +336,7 @@ func TestModifyingCommandReleasesTheLockOnFailure(t *testing.T) {
 		},
 		{
 			name: "installer that fails",
-			breakStep: func(world *fakeWorld, _ *fragileBackend) {
+			breakStep: func(world *fakeWorld, _ *fragileStore) {
 				world.failInstallers("no space left on device")
 			},
 			expectedError: "no space left on device",
@@ -346,15 +346,15 @@ func TestModifyingCommandReleasesTheLockOnFailure(t *testing.T) {
 		for _, test := range tests {
 			t.Run(command.name+", "+test.name, func(t *testing.T) {
 				world := newFakeWorld(t)
-				backend := &fragileBackend{Backend: memory.New(nil)}
-				stack := newInstalledDatabase(t, world, backend)
+				recordsStore := &fragileStore{Store: memory.New(nil)}
+				stack := newInstalledDatabase(t, world, recordsStore)
 				reviewedPlan := makeReviewedPlan(t, command, world, stack)
-				test.breakStep(world, backend)
+				test.breakStep(world, recordsStore)
 
 				_, err := command.run(t.Context(), world.engine, stack, reviewedPlan)
 
 				checkErrorContains(t, err, test.expectedError)
-				checkUnlocked(t, backend)
+				checkUnlocked(t, recordsStore)
 			})
 		}
 	}

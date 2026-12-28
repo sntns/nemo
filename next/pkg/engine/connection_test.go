@@ -36,8 +36,8 @@ func TestUpDriverThatDoesNotClose(t *testing.T) {
 		},
 	}
 	shop := Stack{
-		Manifest:       decodeManifest(t, shopManifest),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, shopManifest),
+		Records:  memory.New(nil),
 	}
 
 	_, err := world.engine.Up(t.Context(), shop, UpOptions{})
@@ -128,8 +128,8 @@ func TestDownGillImageOfOrchestrator(t *testing.T) {
 		}, nil
 	}
 	shop := Stack{
-		Manifest:       decodeManifest(t, shopManifest),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, shopManifest),
+		Records:  memory.New(nil),
 	}
 	_, err := world.engine.Up(t.Context(), shop, UpOptions{})
 	if err != nil {

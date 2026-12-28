@@ -53,8 +53,8 @@ func TestDownVolumesWithoutRecords(t *testing.T) {
 	}, driver.Exit{})
 
 	stack := Stack{
-		Manifest:       decodeManifest(t, manifestWithoutAPI),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, manifestWithoutAPI),
+		Records:  memory.New(nil),
 	}
 	_, err := world.engine.Down(t.Context(), stack, DownOptions{RemoveVolumes: true})
 	if err != nil {

@@ -14,7 +14,7 @@ import (
 // have how the runs ended: each one stays until a next command gets records that have it.
 func TestRunObjectsStayUntilTheRecordsAreSaved(t *testing.T) {
 	world := newFakeWorld(t)
-	shop := Stack{Manifest: decodeManifest(t, shopManifest), RecordsBackend: memory.New(nil)}
+	shop := Stack{Manifest: decodeManifest(t, shopManifest), Records: memory.New(nil)}
 
 	if _, err := world.engine.Up(t.Context(), shop, UpOptions{}); err != nil {
 		t.Fatal(err)
@@ -66,21 +66,21 @@ func TestUpOfAnotherInstallationKeepsTheRunObjectOfAKilledRun(t *testing.T) {
 		Name:   "keeper",
 		Bundle: manifest.BundleRef{Version: "1.0.0"},
 	})
-	backend := memory.New(nil)
-	if _, err := world.engine.Up(t.Context(), Stack{Manifest: shopWithKeeper, RecordsBackend: backend}, UpOptions{}); err != nil {
+	recordsStore := memory.New(nil)
+	if _, err := world.engine.Up(t.Context(), Stack{Manifest: shopWithKeeper, Records: recordsStore}, UpOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	savedRecords := backend.Document()
+	savedRecords := recordsStore.Document()
 	world.addKilledRun("01KILLED", "upgrade")
 
 	// When database goes up alone, and its records are lost
 	databaseOnly := UpOptions{Installations: []string{"database"}}
-	if _, err := world.engine.Up(t.Context(), Stack{Manifest: shopWithKeeper, RecordsBackend: memory.New(savedRecords)}, databaseOnly); err != nil {
+	if _, err := world.engine.Up(t.Context(), Stack{Manifest: shopWithKeeper, Records: memory.New(savedRecords)}, databaseOnly); err != nil {
 		t.Fatal(err)
 	}
 
 	// Then the next up of keeper starts from the state of its killed upgrade
-	if _, err := world.engine.Up(t.Context(), Stack{Manifest: shopWithKeeper, RecordsBackend: memory.New(savedRecords)}, UpOptions{}); err != nil {
+	if _, err := world.engine.Up(t.Context(), Stack{Manifest: shopWithKeeper, Records: memory.New(savedRecords)}, UpOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(world.staleRuns) > 0 {
@@ -91,7 +91,7 @@ func TestUpOfAnotherInstallationKeepsTheRunObjectOfAKilledRun(t *testing.T) {
 // Docker does not remove the image of a container that exists: the run objects go first.
 func TestDownRemovesTheRunObjectsBeforeTheImages(t *testing.T) {
 	world := newFakeWorld(t)
-	shop := Stack{Manifest: decodeManifest(t, shopManifest), RecordsBackend: memory.New(nil)}
+	shop := Stack{Manifest: decodeManifest(t, shopManifest), Records: memory.New(nil)}
 	if _, err := world.engine.Up(t.Context(), shop, UpOptions{}); err != nil {
 		t.Fatal(err)
 	}

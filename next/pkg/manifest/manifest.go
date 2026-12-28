@@ -3,7 +3,7 @@
 // manifest to the engine. The CLI reads it from a file, and the Terraform
 // provider builds it from a configuration.
 //
-// This package does not know which drivers, orchestrators and records backends
+// This package does not know which drivers, orchestrators and records stores
 // exist.
 package manifest
 

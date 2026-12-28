@@ -22,8 +22,8 @@ func assertNoFolder(t *testing.T, path string) {
 // lockRecords locks the records that a stack has in the home, until the end of the test.
 func (env *testEnv) lockRecords(stackName string) {
 	env.t.Helper()
-	backend := file.New(filepath.Join(env.home, stackName, "records"))
-	lockID, err := backend.Lock(env.t.Context(), records.LockInfo{
+	recordsStore := file.New(filepath.Join(env.home, stackName, "records"))
+	lockID, err := recordsStore.Lock(env.t.Context(), records.LockInfo{
 		ID:        "1",
 		Operation: "up",
 		Who:       "ana@mac",
@@ -31,7 +31,7 @@ func (env *testEnv) lockRecords(stackName string) {
 	if err != nil {
 		env.t.Fatal(err)
 	}
-	env.t.Cleanup(func() { _ = backend.Unlock(env.t.Context(), lockID) })
+	env.t.Cleanup(func() { _ = recordsStore.Unlock(env.t.Context(), lockID) })
 }
 
 // Nothing was started: the saved manifest is as it was before the command.

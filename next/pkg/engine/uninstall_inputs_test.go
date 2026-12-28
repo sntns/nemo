@@ -80,13 +80,13 @@ func TestUninstallGetsTheInputsOfTheInstall(t *testing.T) {
 					return driver.Exit{}
 				})
 			}
-			backend := memory.New(nil)
-			firstStack := newKeeperStack(t, "1.0.0", backend)
+			recordsStore := memory.New(nil)
+			firstStack := newKeeperStack(t, "1.0.0", recordsStore)
 			firstStack.Manifest.Installations[0].Parameters = nil
 			if tc.isNamespaceInFirstVersion {
 				firstStack.Manifest.Installations[0].Parameters = map[string]manifest.Value{"namespace": manifest.NewLiteralValue("prod")}
 			}
-			secondStack := newKeeperStack(t, "2.0.0", backend)
+			secondStack := newKeeperStack(t, "2.0.0", recordsStore)
 			secondStack.Manifest.Installations[0].Parameters = map[string]manifest.Value{"namespace": manifest.NewLiteralValue("prod")}
 
 			// When it is installed, upgraded, then uninstalled

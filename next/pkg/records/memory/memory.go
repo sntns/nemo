@@ -13,71 +13,71 @@ import (
 	"github.com/sntns/nemo/next/pkg/records"
 )
 
-var _ records.Backend = (*Backend)(nil)
+var _ records.Store = (*Store)(nil)
 
-// Backend is a records.Backend in memory.
-type Backend struct {
+// Store is a records.Store in memory.
+type Store struct {
 	mu       sync.Mutex
 	document []byte
 	// lockInfo is nil when the records are not locked.
 	lockInfo *records.LockInfo
 }
 
-// New returns a backend that has this document. If the document is nil, the
-// backend is empty.
-func New(document []byte) *Backend {
-	return &Backend{document: document}
+// New returns a store that has this document. If the document is nil, the
+// store is empty.
+func New(document []byte) *Store {
+	return &Store{document: document}
 }
 
 // Document returns a copy of the document, for the caller to save.
-func (b *Backend) Document() []byte {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return slices.Clone(b.document)
+func (s *Store) Document() []byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.document)
 }
 
-func (b *Backend) Describe() string {
+func (s *Store) Describe() string {
 	return "memory"
 }
 
-func (b *Backend) Get(context.Context) ([]byte, error) {
-	document := b.Document()
+func (s *Store) Get(context.Context) ([]byte, error) {
+	document := s.Document()
 	if document == nil {
 		return nil, errdefs.Errorf(errdefs.ErrNotFound, "no records in memory")
 	}
 	return document, nil
 }
 
-func (b *Backend) Put(_ context.Context, document []byte) error {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.document = slices.Clone(document)
+func (s *Store) Put(_ context.Context, document []byte) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.document = slices.Clone(document)
 	return nil
 }
 
-func (b *Backend) Delete(context.Context) error {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.document = nil
+func (s *Store) Delete(context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.document = nil
 	return nil
 }
 
-func (b *Backend) Lock(_ context.Context, info records.LockInfo) (string, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.lockInfo != nil {
-		return "", &records.LockError{Info: *b.lockInfo}
+func (s *Store) Lock(_ context.Context, info records.LockInfo) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.lockInfo != nil {
+		return "", &records.LockError{Info: *s.lockInfo}
 	}
-	b.lockInfo = &info
+	s.lockInfo = &info
 	return info.ID, nil
 }
 
-func (b *Backend) Unlock(_ context.Context, lockID string) error {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.lockInfo == nil || b.lockInfo.ID != lockID {
+func (s *Store) Unlock(_ context.Context, lockID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.lockInfo == nil || s.lockInfo.ID != lockID {
 		return errdefs.Errorf(errdefs.ErrNotFound, "no lock %s", lockID)
 	}
-	b.lockInfo = nil
+	s.lockInfo = nil
 	return nil
 }

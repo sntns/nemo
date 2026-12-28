@@ -99,7 +99,7 @@ const vaultBundleJSON = `{
 // of its own.
 type vaultWorld struct {
 	*fakeWorld
-	backend *memory.Backend
+	recordsStore *memory.Store
 	// environments are those of the last run of each action.
 	environments map[string]map[string]string
 	// exit is how the next runs end.
@@ -111,14 +111,14 @@ func newVaultWorld(t *testing.T) *vaultWorld {
 	t.Setenv("VAULT_TOKEN", "t0k3n")
 	world := &vaultWorld{
 		fakeWorld:    newFakeWorld(t),
-		backend:      memory.New(nil),
+		recordsStore: memory.New(nil),
 		environments: map[string]map[string]string{},
 	}
 	pushForeignBundle(t, world.fakeWorld, "vault", "1.0.0", decodeBundleDocument(t, vaultBundleJSON))
 	world.driver.RegisterProgram("registry.example.com/shop/vault:1.0.0-installer", func(_ context.Context, operation driver.Operation, _ event.Sink) driver.Exit {
 		world.environments[operation.Action] = operation.Environment
 		if operation.Action == "seal" {
-			_, err := world.backend.Lock(t.Context(), records.LockInfo{ID: "01OTHER"})
+			_, err := world.recordsStore.Lock(t.Context(), records.LockInfo{ID: "01OTHER"})
 			if err == nil {
 				t.Error("expected seal to run under the lock of the stack")
 			}
@@ -131,8 +131,8 @@ func newVaultWorld(t *testing.T) *vaultWorld {
 func (w *vaultWorld) newStack(t *testing.T) Stack {
 	t.Helper()
 	return Stack{
-		Manifest:       decodeManifest(t, manifestWithVault),
-		RecordsBackend: w.backend,
+		Manifest: decodeManifest(t, manifestWithVault),
+		Records:  w.recordsStore,
 	}
 }
 
@@ -161,8 +161,8 @@ func TestInvokeReadOnlyAction(t *testing.T) {
 		"receipt": []byte("for t0k3n\x1b[1m\r\n"),
 		"key":     []byte("k3y"),
 	}}
-	documentBefore := world.backend.Document()
-	lockID, err := world.backend.Lock(t.Context(), records.LockInfo{
+	documentBefore := world.recordsStore.Document()
+	lockID, err := world.recordsStore.Lock(t.Context(), records.LockInfo{
 		ID:        "01UP",
 		Operation: "up",
 	})
@@ -179,7 +179,7 @@ func TestInvokeReadOnlyAction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = world.backend.Unlock(t.Context(), lockID)
+	err = world.recordsStore.Unlock(t.Context(), lockID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +215,7 @@ func TestInvokeReadOnlyAction(t *testing.T) {
 	}
 
 	// And it leaves no trace
-	if got := world.backend.Document(); !bytes.Equal(got, documentBefore) {
+	if got := world.recordsStore.Document(); !bytes.Equal(got, documentBefore) {
 		t.Errorf("expected the records %s, got %s", documentBefore, got)
 	}
 	runObjects, err := world.driver.List(t.Context(), "shop", testTargetID)
@@ -329,7 +329,7 @@ func TestInvokeModifyingActionOnLockedStack(t *testing.T) {
 	world := newVaultWorld(t)
 	world.engine.lockTimeout = 0
 	shop := world.installVault(t)
-	_, err := world.backend.Lock(t.Context(), records.LockInfo{
+	_, err := world.recordsStore.Lock(t.Context(), records.LockInfo{
 		ID:        "01UP",
 		Operation: "up",
 		Who:       "ana@mac",
@@ -566,7 +566,7 @@ func TestInvokeWithoutInstallation(t *testing.T) {
 	if got := world.environments["help"]["TOKEN"]; got != "" {
 		t.Errorf("expected no token, got %q", got)
 	}
-	if got := world.backend.Document(); got != nil {
+	if got := world.recordsStore.Document(); got != nil {
 		t.Errorf("expected no records, got %s", got)
 	}
 
@@ -601,7 +601,7 @@ func TestInvokeAfterKill(t *testing.T) {
 	// Given an upgrade that ended after its nemo was killed
 	world := newVaultWorld(t)
 	shop := world.installVault(t)
-	recordKilledRun(t, world.fakeWorld, world.backend, "vault", "1.0.0", "01KILLED", "upgrade")
+	recordKilledRun(t, world.fakeWorld, world.recordsStore, "vault", "1.0.0", "01KILLED", "upgrade")
 	addRunObject(world.fakeWorld, "vault", "01KILLED", "upgrade", driver.StateExited, driver.Exit{})
 
 	// When an action that modifies is invoked

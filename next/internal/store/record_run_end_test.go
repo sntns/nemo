@@ -15,8 +15,8 @@ import (
 
 func TestRecordRun(t *testing.T) {
 	ctx := t.Context()
-	backend := memory.New(nil)
-	recorder := store.NewRecorder(newStore(backend), nil, 10, time.Now)
+	recordsStore := memory.New(nil)
+	recorder := store.NewRecorder(newStore(recordsStore), nil, 10, time.Now)
 
 	// recordRun records a whole run of api, and checks what the next command would
 	// load at each step.
@@ -25,7 +25,7 @@ func TestRecordRun(t *testing.T) {
 		if err := recorder.RecordRunStart(ctx, "api", pendingRun, []byte(`{"name":"api"}`)); err != nil {
 			t.Fatal(err)
 		}
-		api := loadInstallation(t, backend, "api")
+		api := loadInstallation(t, recordsStore, "api")
 		if api.PendingRun == nil || api.PendingRun.ID != pendingRun.ID || api.PendingRun.InstallerStarted {
 			t.Fatalf("expected the pending run %s, not started, got %+v", pendingRun.ID, api.PendingRun)
 		}
@@ -36,7 +36,7 @@ func TestRecordRun(t *testing.T) {
 		if err := recorder.RecordInstallerStarted(ctx, "api"); err != nil {
 			t.Fatal(err)
 		}
-		if api := loadInstallation(t, backend, "api"); !api.PendingRun.InstallerStarted {
+		if api := loadInstallation(t, recordsStore, "api"); !api.PendingRun.InstallerStarted {
 			t.Fatal("expected the installer started")
 		}
 
@@ -44,7 +44,7 @@ func TestRecordRun(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		lastRun := loadInstallation(t, backend, "api").LastRun()
+		lastRun := loadInstallation(t, recordsStore, "api").LastRun()
 		if lastRun.ID != pendingRun.ID || lastRun.Version != pendingRun.Bundle.Version || lastRun.Ended.IsZero() {
 			t.Fatalf("expected the finished run %s, got %+v", pendingRun.ID, lastRun)
 		}
@@ -59,7 +59,7 @@ func TestRecordRun(t *testing.T) {
 		Status:  records.Succeeded,
 		Outputs: map[string][]byte{"url": []byte("https://api"), "state": {0xff}},
 	})
-	api := loadInstallation(t, backend, "api")
+	api := loadInstallation(t, recordsStore, "api")
 	if !api.Installed || api.LastAppliedRun.ID != "01" {
 		t.Fatalf("expected api installed by run 01, got %+v", api)
 	}
@@ -71,7 +71,7 @@ func TestRecordRun(t *testing.T) {
 		Status:      records.Failed,
 		LostOutputs: []string{"url"},
 	})
-	api = loadInstallation(t, backend, "api")
+	api = loadInstallation(t, recordsStore, "api")
 	if !api.Installed || api.LastAppliedRun.Status != records.Failed || api.Bundle.Digest != "sha256:02" {
 		t.Errorf("expected api installed, with a failed upgrade, got %+v", api)
 	}
@@ -80,7 +80,7 @@ func TestRecordRun(t *testing.T) {
 	}
 
 	recordRun(newPendingRun("03", records.ActionUninstall), store.RunResult{Status: records.Succeeded})
-	api = loadInstallation(t, backend, "api")
+	api = loadInstallation(t, recordsStore, "api")
 	if api.Installed || api.IsPresent() {
 		t.Errorf("expected api uninstalled, got %+v", api)
 	}
@@ -113,8 +113,8 @@ func TestRecordRunEndWithoutChange(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
-			backend := memory.New(nil)
-			recorder := store.NewRecorder(newStore(backend), nil, 10, time.Now)
+			recordsStore := memory.New(nil)
+			recorder := store.NewRecorder(newStore(recordsStore), nil, 10, time.Now)
 			install := newPendingRun("01", records.ActionInstall)
 			install.Inputs.Parameters = map[string]records.InputValue{"level": records.NewPlainInput("info")}
 			if err := recorder.RecordRunStart(ctx, "api", install, []byte(`{}`)); err != nil {
@@ -123,7 +123,7 @@ func TestRecordRunEndWithoutChange(t *testing.T) {
 			if _, err := recorder.RecordRunEnd(ctx, "api", store.RunResult{Status: records.Succeeded}); err != nil {
 				t.Fatal(err)
 			}
-			installedAPI := loadInstallation(t, backend, "api")
+			installedAPI := loadInstallation(t, recordsStore, "api")
 
 			pendingRun := newPendingRun("02", tc.action)
 			pendingRun.Inputs.Parameters = map[string]records.InputValue{"level": records.NewPlainInput("debug")}
@@ -134,7 +134,7 @@ func TestRecordRunEndWithoutChange(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			api := loadInstallation(t, backend, "api")
+			api := loadInstallation(t, recordsStore, "api")
 			lastRun := api.LastRun()
 			if lastRun.ID != "02" || lastRun.Action != tc.action || lastRun.Status != tc.result.Status {
 				t.Errorf("expected the last run %s %s, got %+v", tc.action, tc.result.Status, lastRun)
@@ -151,8 +151,8 @@ func TestRecordRunEndWithoutChange(t *testing.T) {
 // is installed.
 func TestRecordRunEndOutputs(t *testing.T) {
 	ctx := t.Context()
-	backend := memory.New(nil)
-	recorder := store.NewRecorder(newStore(backend), nil, 10, time.Now)
+	recordsStore := memory.New(nil)
+	recorder := store.NewRecorder(newStore(recordsStore), nil, 10, time.Now)
 
 	steps := []struct {
 		name            string
@@ -221,7 +221,7 @@ func TestRecordRunEndOutputs(t *testing.T) {
 		if _, err := recorder.RecordRunEnd(ctx, "api", step.result); err != nil {
 			t.Fatal(err)
 		}
-		outputs := slices.Sorted(maps.Keys(loadInstallation(t, backend, "api").Outputs))
+		outputs := slices.Sorted(maps.Keys(loadInstallation(t, recordsStore, "api").Outputs))
 		if !slices.Equal(outputs, step.expectedOutputs) {
 			t.Errorf("%s: expected the outputs %v, got %v", step.name, step.expectedOutputs, outputs)
 		}
@@ -301,8 +301,8 @@ func TestRecordRunEndLostOutputs(t *testing.T) {
 }
 
 func TestRecordRunEndKeepsLastRuns(t *testing.T) {
-	backend := memory.New(nil)
-	recorder := store.NewRecorder(newStore(backend), nil, 3, time.Now)
+	recordsStore := memory.New(nil)
+	recorder := store.NewRecorder(newStore(recordsStore), nil, 3, time.Now)
 	for i := range 5 {
 		if err := recorder.RecordRunStart(t.Context(), "api", newPendingRun(fmt.Sprint(i), records.ActionUpgrade), []byte(`{}`)); err != nil {
 			t.Fatal(err)
@@ -312,7 +312,7 @@ func TestRecordRunEndKeepsLastRuns(t *testing.T) {
 		}
 	}
 	runIDs := []string{}
-	for _, run := range loadInstallation(t, backend, "api").Runs {
+	for _, run := range loadInstallation(t, recordsStore, "api").Runs {
 		runIDs = append(runIDs, run.ID)
 	}
 	if expected := []string{"2", "3", "4"}; !slices.Equal(runIDs, expected) {

@@ -96,8 +96,8 @@ func TestStackThatNeedsNoDocker(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			world, connectionCount := newCloudWorld(t)
 			stack := Stack{
-				Manifest:       decodeManifest(t, manifestText),
-				RecordsBackend: memory.New(nil),
+				Manifest: decodeManifest(t, manifestText),
+				Records:  memory.New(nil),
 			}
 
 			// When every command runs
@@ -163,15 +163,15 @@ func TestUpAfterKillWhenTheNeedOfTargetChanged(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			// Given a keeper whose upgrade was killed
 			world, _ := newCloudWorld(t)
-			backend := memory.New(nil)
+			recordsStore := memory.New(nil)
 			installedStack := Stack{
-				Manifest:       decodeManifest(t, cloudManifestWithOrchestrator),
-				RecordsBackend: backend,
+				Manifest: decodeManifest(t, cloudManifestWithOrchestrator),
+				Records:  recordsStore,
 			}
 			if _, err := world.engine.Up(t.Context(), installedStack, UpOptions{}); err != nil {
 				t.Fatal(err)
 			}
-			recordKilledRun(t, world.fakeWorld, backend, "keeper", "1.0.0", "01KILLED", "upgrade")
+			recordKilledRun(t, world.fakeWorld, recordsStore, "keeper", "1.0.0", "01KILLED", "upgrade")
 			changeStackRecords(t, world.fakeWorld, installedStack, func(stackRecords *records.StackRecords) {
 				stackRecords.Installations["keeper"].PendingRun.Target = test.killedRunTarget
 			})
@@ -194,15 +194,15 @@ func TestUpAfterKillWhenTheNeedOfTargetChanged(t *testing.T) {
 			// When the next up runs, now that the Docker answers
 			world.setTarget(world.target)
 			stack := Stack{
-				Manifest:       decodeManifest(t, test.manifest),
-				RecordsBackend: backend,
+				Manifest: decodeManifest(t, test.manifest),
+				Records:  recordsStore,
 			}
 			if _, err := world.engine.Up(t.Context(), stack, UpOptions{}); err != nil {
 				t.Fatal(err)
 			}
 
 			// Then the end of the killed run is recorded, with the state that it left
-			killedRun := findRun(t, world.fakeWorld, backend, "keeper", "01KILLED")
+			killedRun := findRun(t, world.fakeWorld, recordsStore, "keeper", "01KILLED")
 			if killedRun.Status != records.Succeeded {
 				t.Errorf("expected the killed run recorded as succeeded, got %+v", killedRun)
 			}
@@ -217,8 +217,8 @@ func TestUpBundleThatNeedsMissingTarget(t *testing.T) {
 	t.Run("orchestrator that does not answer", func(t *testing.T) {
 		world, _ := newCloudWorld(t)
 		stack := Stack{
-			Manifest:       decodeManifest(t, cloudManifestWithOrchestrator+databaseInstallation),
-			RecordsBackend: memory.New(nil),
+			Manifest: decodeManifest(t, cloudManifestWithOrchestrator+databaseInstallation),
+			Records:  memory.New(nil),
 		}
 		_, err := world.engine.Up(t.Context(), stack, UpOptions{})
 		checkErrorContains(t, err, "cannot connect to the Docker daemon")
@@ -228,8 +228,8 @@ func TestUpBundleThatNeedsMissingTarget(t *testing.T) {
 	t.Run("no orchestrator", func(t *testing.T) {
 		world, _ := newCloudWorld(t)
 		stack := Stack{
-			Manifest:       decodeManifest(t, cloudManifest+databaseInstallation),
-			RecordsBackend: memory.New(nil),
+			Manifest: decodeManifest(t, cloudManifest+databaseInstallation),
+			Records:  memory.New(nil),
 		}
 		_, err := world.engine.Up(t.Context(), stack, UpOptions{})
 		if !errors.Is(err, errdefs.ErrInvalid) {
@@ -245,8 +245,8 @@ func TestUpDriverThatRunsOnTheTarget(t *testing.T) {
 	world, connectionCount := newCloudWorld(t)
 	world.engine.plugins.Drivers = driver.Factories{"kubernetes": world.driver.Open}
 	stack := Stack{
-		Manifest:       decodeManifest(t, cloudManifestWithOrchestrator),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, cloudManifestWithOrchestrator),
+		Records:  memory.New(nil),
 	}
 
 	_, err := world.engine.Up(t.Context(), stack, UpOptions{})
@@ -301,8 +301,8 @@ func TestDownReachesTheTargetForWhatIsLeft(t *testing.T) {
 		}
 	})
 	stack := Stack{
-		Manifest:       decodeManifest(t, shopManifest),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, shopManifest),
+		Records:  memory.New(nil),
 	}
 	if _, err := world.engine.Up(t.Context(), stack, UpOptions{}); err != nil {
 		t.Fatal(err)

@@ -1,5 +1,5 @@
-// Package store reads and writes the records of a stack on a records.Backend.
-// Store loads them and holds their lock. Recorder writes them during a command
+// Package store reads and writes the records of a stack on a records.Store.
+// StackRecordsStore loads them and holds their lock. Recorder writes them during a command
 // that has the lock.
 package store
 
@@ -12,23 +12,24 @@ import (
 	"github.com/sntns/nemo/next/pkg/records"
 )
 
-// Store is the records of one stack.
-type Store struct {
-	backend   records.Backend
+// StackRecordsStore reads and writes the records of one stack in a records.Store, which
+// only knows a document.
+type StackRecordsStore struct {
+	store     records.Store
 	stackName string
 	writer    string
 	events    event.Sink
-	// SavedByCaller is true if the backend only keeps the document in memory, and
+	// SavedByCaller is true if the store only keeps the document in memory, and
 	// the caller saves it when the command ends, as Terraform does. If nemo is killed
 	// before that, what it recorded is lost.
 	SavedByCaller bool
 }
 
-// New returns the store of a stack. writer is saved in the records as the author
-// of each write.
-func New(backend records.Backend, stackName, writer string, events event.Sink) *Store {
-	return &Store{
-		backend:   backend,
+// NewStackRecordsStore returns the store of the records of a stack. writer is saved in the
+// records as the author of each write.
+func NewStackRecordsStore(store records.Store, stackName, writer string, events event.Sink) *StackRecordsStore {
+	return &StackRecordsStore{
+		store:     store,
 		stackName: stackName,
 		writer:    writer,
 		events:    event.SinkOrDiscard(events),
@@ -36,13 +37,13 @@ func New(backend records.Backend, stackName, writer string, events event.Sink) *
 }
 
 // Describe returns the place of the records, for a person.
-func (s *Store) Describe() string {
-	return s.backend.Describe()
+func (s *StackRecordsStore) Describe() string {
+	return s.store.Describe()
 }
 
 // Load returns the records, or nil if there are none.
-func (s *Store) Load(ctx context.Context) (*records.StackRecords, error) {
-	document, err := s.backend.Get(ctx)
+func (s *StackRecordsStore) Load(ctx context.Context) (*records.StackRecords, error) {
+	document, err := s.store.Get(ctx)
 	if errdefs.IsNotFound(err) {
 		return nil, nil
 	}
@@ -56,7 +57,7 @@ func (s *Store) Load(ctx context.Context) (*records.StackRecords, error) {
 	return stackRecords, nil
 }
 
-func (s *Store) saveStackRecords(ctx context.Context, stackRecords *records.StackRecords) error {
+func (s *StackRecordsStore) saveStackRecords(ctx context.Context, stackRecords *records.StackRecords) error {
 	stackRecords.SchemaVersion = records.SchemaVersion
 	stackRecords.Name = s.stackName
 	stackRecords.Writer = s.writer
@@ -66,10 +67,10 @@ func (s *Store) saveStackRecords(ctx context.Context, stackRecords *records.Stac
 	if err != nil {
 		return err
 	}
-	return s.backend.Put(ctx, document)
+	return s.store.Put(ctx, document)
 }
 
 // Remove removes the records.
-func (s *Store) Remove(ctx context.Context) error {
-	return s.backend.Delete(ctx)
+func (s *StackRecordsStore) Remove(ctx context.Context) error {
+	return s.store.Delete(ctx)
 }

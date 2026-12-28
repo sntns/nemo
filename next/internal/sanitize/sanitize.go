@@ -1,4 +1,4 @@
-// Package sanitize cleans the texts that a target or a records backend gave. A clean text
+// Package sanitize cleans the texts that a target or the records gave. A clean text
 // has no escape sequence, no control character except tab and line feed, and is valid
 // UTF-8. The engine cleans everything that it returns except the logs of the services, so
 // that no front end has to.

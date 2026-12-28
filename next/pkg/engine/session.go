@@ -26,7 +26,7 @@ type stackSession struct {
 	manifest     *manifest.Manifest
 	callerInputs manifest.CallerInputs
 	recordsInfo  RecordsInfo
-	recordsStore *store.Store
+	recordsStore *store.StackRecordsStore
 	events       *bus.Bus
 	valueStore   secrets.Store
 	// orchestrator is nil for a stack that names none.
@@ -51,14 +51,14 @@ func (e *Engine) openSession(stack Stack, operation string, callEvents event.Sin
 	if err := stack.Manifest.Validate(); err != nil {
 		return nil, err
 	}
-	recordsBackend, recordsInfo, err := e.openRecords(stack)
+	openedStore, recordsInfo, err := e.openRecords(stack)
 	if err != nil {
 		return nil, err
 	}
 
 	events := e.newBus(callEvents, stackName, operation)
-	recordsStore := e.newRecordsStore(recordsBackend, stackName, events)
-	recordsStore.SavedByCaller = stack.RecordsBackend != nil
+	recordsStore := e.newRecordsStore(openedStore, stackName, events)
+	recordsStore.SavedByCaller = stack.Records != nil
 	session := &stackSession{
 		engine:         e,
 		manifest:       stack.Manifest,

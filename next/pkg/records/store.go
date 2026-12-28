@@ -7,10 +7,10 @@ import (
 	"github.com/sntns/nemo/next/pkg/plugin"
 )
 
-// Backend saves one document, which has the records of a stack, and the lock of
+// Store saves one document, which has the records of a stack, and the lock of
 // this document. It is opened at the Location of the document. It never reads
 // the content.
-type Backend interface {
+type Store interface {
 	// Get returns the document, or errdefs.ErrNotFound if there is none.
 	Get(ctx context.Context) ([]byte, error)
 	// Put replaces the document. A concurrent reader gets the previous document
@@ -32,27 +32,27 @@ type Backend interface {
 	Describe() string
 }
 
-// StackLister is implemented by a Backend that can list stacks. To list them,
-// nemo opens the Backend at the location that a manifest gives, which is the
+// StackLister is implemented by a Store that can list stacks. To list them,
+// nemo opens the Store at the location that a manifest gives, which is the
 // parent of the locations of its stacks. It then only calls ListStacks.
 type StackLister interface {
 	// ListStacks returns the names of the stacks that have records in this place.
 	ListStacks(ctx context.Context) ([]string, error)
 }
 
-// BackendFactories has the backends that nemo knows, by URL scheme. A factory
+// StoreFactories has the stores that nemo knows, by URL scheme. A factory
 // checks the location and does not connect to it.
-type BackendFactories map[string]func(Location) (Backend, error)
+type StoreFactories map[string]func(Location) (Store, error)
 
-// Open returns the backend of the location.
-func (f BackendFactories) Open(location Location) (Backend, error) {
-	openBackend, err := plugin.Find("records", f, location.Scheme)
+// Open returns the store of the location.
+func (f StoreFactories) Open(location Location) (Store, error) {
+	openStore, err := plugin.Find("records", f, location.Scheme)
 	if err != nil {
 		return nil, err
 	}
-	backend, err := openBackend(location)
+	recordsStore, err := openStore(location)
 	if err != nil {
 		return nil, fmt.Errorf("records %s: %w", location.Scheme, err)
 	}
-	return backend, nil
+	return recordsStore, nil
 }

@@ -28,8 +28,8 @@ func TestUpRunHistory(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			world := newFakeWorld(t)
 			shop := Stack{
-				Manifest:       decodeManifest(t, manifestWithoutAPI),
-				RecordsBackend: memory.New(nil),
+				Manifest: decodeManifest(t, manifestWithoutAPI),
+				Records:  memory.New(nil),
 			}
 			shop.Manifest.History = tc.history
 			for range manifest.DefaultHistory + 2 {

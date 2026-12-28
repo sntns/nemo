@@ -205,7 +205,7 @@ func newPorterEngine(t *testing.T, porter *fakePorter) *Engine {
 			Bundles:       bundle.NewStaticFactory(registry),
 			ValueStore:    &source.HostStore{},
 			Orchestrators: orchestrator.Factories{"compose": fakeTarget.Open},
-			Records:       records.BackendFactories{file.Scheme: file.Open},
+			Records:       records.StoreFactories{file.Scheme: file.Open},
 		}),
 		WithHome(t.TempDir()),
 		WithEvents(event.Discard),
@@ -267,13 +267,13 @@ func TestPorterStateAfterKilledFirstApply(t *testing.T) {
 	porter := &fakePorter{expectedTfvars: []byte("x")}
 	engine := newPorterEngine(t, porter)
 	shopManifest := decodeManifest(t, fmt.Sprintf(manifestWithLegacy, "x"))
-	killingBackend := faultyBackend{
-		Backend: memory.New(nil),
+	killingStore := faultyStore{
+		Store:   memory.New(nil),
 		command: &faultyCommand{faultyWriteNumber: 4, fault: killedBeforeWrite},
 	}
 	killedShop := Stack{
-		Manifest:       shopManifest,
-		RecordsBackend: killingBackend,
+		Manifest: shopManifest,
+		Records:  killingStore,
 	}
 	_, err := engine.Up(t.Context(), killedShop, UpOptions{})
 	if err == nil {
@@ -282,8 +282,8 @@ func TestPorterStateAfterKilledFirstApply(t *testing.T) {
 
 	// When the next up has no records
 	shop := Stack{
-		Manifest:       shopManifest,
-		RecordsBackend: memory.New(nil),
+		Manifest: shopManifest,
+		Records:  memory.New(nil),
 	}
 	result, err := engine.Up(t.Context(), shop, UpOptions{})
 	if err != nil {

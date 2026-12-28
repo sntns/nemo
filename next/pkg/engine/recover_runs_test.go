@@ -25,14 +25,14 @@ import (
 // up that runs now, and that has not read its outputs yet.
 func TestPlanUpKeepsTheRunObjectOfAKilledRun(t *testing.T) {
 	tests := []struct {
-		name    string
-		backend records.Backend
+		name         string
+		recordsStore records.Store
 		// isRecorded is true if the records have the run as pending.
 		isRecorded bool
 	}{
 		{
-			name:    "run that the records do not have",
-			backend: memory.New(nil),
+			name:         "run that the records do not have",
+			recordsStore: memory.New(nil),
 		},
 		{
 			name:       "run that the records of the home have as pending",
@@ -43,16 +43,16 @@ func TestPlanUpKeepsTheRunObjectOfAKilledRun(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Given an upgrade whose nemo was killed
 			world := newKeeperWorld(t)
-			stack := newKeeperStack(t, "1.0.0", tc.backend)
+			stack := newKeeperStack(t, "1.0.0", tc.recordsStore)
 			if _, err := world.engine.Up(t.Context(), stack, UpOptions{}); err != nil {
 				t.Fatal(err)
 			}
 			if tc.isRecorded {
-				backend, _, err := world.engine.openRecords(stack)
+				recordsStore, _, err := world.engine.openRecords(stack)
 				if err != nil {
 					t.Fatal(err)
 				}
-				recordKilledRun(t, world.fakeWorld, backend, "keeper", "1.0.0", "01KILLED", "upgrade")
+				recordKilledRun(t, world.fakeWorld, recordsStore, "keeper", "1.0.0", "01KILLED", "upgrade")
 			}
 			world.addKilledRun("01KILLED", "upgrade")
 			runObjects, err := world.driver.List(t.Context(), "shop", testTargetID)
@@ -109,14 +109,14 @@ func TestUpAfterKilledTerraformApply(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Given a killed apply, whose records are lost
 			world := newFakeWorld(t)
-			backend := memory.New(nil)
-			firstStack := Stack{Manifest: decodeManifest(t, shopManifest), RecordsBackend: backend}
+			recordsStore := memory.New(nil)
+			firstStack := Stack{Manifest: decodeManifest(t, shopManifest), Records: recordsStore}
 			if _, err := world.engine.Up(t.Context(), firstStack, UpOptions{Policy: plan.PolicyOnChange}); err != nil {
 				t.Fatal(err)
 			}
 			var savedRecords []byte
 			if tc.hasSavedRecords {
-				savedRecords = backend.Document()
+				savedRecords = recordsStore.Document()
 			}
 			addRunObject(world, "api", "01KILLED", tc.killedAction, driver.StateExited, driver.Exit{})
 
@@ -124,7 +124,7 @@ func TestUpAfterKilledTerraformApply(t *testing.T) {
 			nextManifest := decodeManifest(t, shopManifest)
 			nextManifest.Installations[1].Parameters["log-level"] = manifest.NewLiteralValue(tc.logLevel)
 			for attempt := 1; attempt <= 2; attempt++ {
-				nextStack := Stack{Manifest: nextManifest, RecordsBackend: memory.New(savedRecords)}
+				nextStack := Stack{Manifest: nextManifest, Records: memory.New(savedRecords)}
 				if _, err := world.engine.Up(t.Context(), nextStack, UpOptions{Policy: plan.PolicyOnChange}); err != nil {
 					t.Fatalf("attempt %d: %v; run objects left: %v", attempt, err, world.listRunObjectActions(t))
 				}
@@ -163,11 +163,11 @@ func TestUpAfterKilledFirstInstallDoesNotInstallAgain(t *testing.T) {
 		}
 		return exit
 	})
-	backend, _, err := world.engine.openRecords(shop)
+	recordsStore, _, err := world.engine.openRecords(shop)
 	if err != nil {
 		t.Fatal(err)
 	}
-	recordKilledRun(t, world, backend, "database", "16.2.0", "01KILLED", "install")
+	recordKilledRun(t, world, recordsStore, "database", "16.2.0", "01KILLED", "install")
 	addRunObject(world, "database", "01KILLED", "install", driver.StateExited, exit)
 
 	// When the stack goes up
@@ -279,10 +279,10 @@ installations:
 	world := newStrictWorld(t)
 	addRunObject(world.fakeWorld, "a", "01KILLED", "install", driver.StateExited, driver.Exit{})
 	world.deployed["a"] = "1.0.0 "
-	backend := memory.New(nil)
+	recordsStore := memory.New(nil)
 
 	for range 2 {
-		_, err := world.engine.Up(t.Context(), Stack{Manifest: decodeManifest(t, stackManifest), RecordsBackend: backend}, UpOptions{})
+		_, err := world.engine.Up(t.Context(), Stack{Manifest: decodeManifest(t, stackManifest), Records: recordsStore}, UpOptions{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -301,15 +301,15 @@ installations:
 func TestDownAfterUpgradeKilledBeforeItsInstallerStarted(t *testing.T) {
 	// Given keeper 1.0.0, and a pending upgrade to 2.0.0
 	world := newKeeperWorld(t)
-	backend := memory.New(nil)
-	if _, err := world.engine.Up(t.Context(), newKeeperStack(t, "1.0.0", backend), UpOptions{}); err != nil {
+	recordsStore := memory.New(nil)
+	if _, err := world.engine.Up(t.Context(), newKeeperStack(t, "1.0.0", recordsStore), UpOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	recordKilledRun(t, world.fakeWorld, backend, "keeper", "2.0.0", "01KILLED", "upgrade")
+	recordKilledRun(t, world.fakeWorld, recordsStore, "keeper", "2.0.0", "01KILLED", "upgrade")
 	runCountBefore := len(world.driver.Operations())
 
 	// When the stack goes down
-	if _, err := world.engine.Down(t.Context(), newKeeperStack(t, "1.0.0", backend), DownOptions{}); err != nil {
+	if _, err := world.engine.Down(t.Context(), newKeeperStack(t, "1.0.0", recordsStore), DownOptions{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -358,19 +358,19 @@ func TestUpAndDownAfterKilledRunWithoutRunObject(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Given keeper 1.0.0, and a killed upgrade to 2.0.0
 			world := newKeeperWorld(t)
-			backend := memory.New(nil)
-			if _, err := world.engine.Up(t.Context(), newKeeperStack(t, "1.0.0", backend), UpOptions{}); err != nil {
+			recordsStore := memory.New(nil)
+			if _, err := world.engine.Up(t.Context(), newKeeperStack(t, "1.0.0", recordsStore), UpOptions{}); err != nil {
 				t.Fatal(err)
 			}
-			recordKilledRun(t, world.fakeWorld, backend, "keeper", "2.0.0", "01KILLED", "upgrade")
+			recordKilledRun(t, world.fakeWorld, recordsStore, "keeper", "2.0.0", "01KILLED", "upgrade")
 			if tc.installerStarted {
-				changeStackRecords(t, world.fakeWorld, newKeeperStack(t, "2.0.0", backend), func(stackRecords *records.StackRecords) {
+				changeStackRecords(t, world.fakeWorld, newKeeperStack(t, "2.0.0", recordsStore), func(stackRecords *records.StackRecords) {
 					stackRecords.Installations["keeper"].PendingRun.InstallerStarted = true
 				})
 			}
 
 			// When an up is planned, then it says what became of the run
-			upPlan, err := world.engine.PlanUp(t.Context(), newKeeperStack(t, "2.0.0", backend), UpOptions{Policy: plan.PolicyOnChange})
+			upPlan, err := world.engine.PlanUp(t.Context(), newKeeperStack(t, "2.0.0", recordsStore), UpOptions{Policy: plan.PolicyOnChange})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -384,10 +384,10 @@ func TestUpAndDownAfterKilledRunWithoutRunObject(t *testing.T) {
 			}
 
 			// When the stack goes down, then the installer of what is installed runs
-			if _, err := world.engine.Down(t.Context(), newKeeperStack(t, "2.0.0", backend), DownOptions{}); err != nil {
+			if _, err := world.engine.Down(t.Context(), newKeeperStack(t, "2.0.0", recordsStore), DownOptions{}); err != nil {
 				t.Fatal(err)
 			}
-			if run := findRun(t, world.fakeWorld, backend, "keeper", "01KILLED"); run.Message != tc.expectedMessage {
+			if run := findRun(t, world.fakeWorld, recordsStore, "keeper", "01KILLED"); run.Message != tc.expectedMessage {
 				t.Errorf("expected the message %q in the records, got %+v", tc.expectedMessage, run)
 			}
 			operations := world.driver.Operations()
@@ -408,26 +408,26 @@ func TestInstallationThatNeverStartedLeavesTheRecords(t *testing.T) {
 `
 	tests := []struct {
 		name   string
-		remove func(ctx context.Context, engine *Engine, backend records.Backend) error
+		remove func(ctx context.Context, engine *Engine, recordsStore records.Store) error
 	}{
 		{
 			name: "up without it",
-			remove: func(ctx context.Context, engine *Engine, backend records.Backend) error {
-				_, err := engine.Up(ctx, Stack{Manifest: decodeManifest(t, manifestWithoutAPI), RecordsBackend: backend}, UpOptions{})
+			remove: func(ctx context.Context, engine *Engine, recordsStore records.Store) error {
+				_, err := engine.Up(ctx, Stack{Manifest: decodeManifest(t, manifestWithoutAPI), Records: recordsStore}, UpOptions{})
 				return err
 			},
 		},
 		{
 			name: "down",
-			remove: func(ctx context.Context, engine *Engine, backend records.Backend) error {
-				_, err := engine.Down(ctx, Stack{Manifest: decodeManifest(t, manifestWithTypo), RecordsBackend: backend}, DownOptions{})
+			remove: func(ctx context.Context, engine *Engine, recordsStore records.Store) error {
+				_, err := engine.Down(ctx, Stack{Manifest: decodeManifest(t, manifestWithTypo), Records: recordsStore}, DownOptions{})
 				return err
 			},
 		},
 		{
 			name: "down of it alone",
-			remove: func(ctx context.Context, engine *Engine, backend records.Backend) error {
-				_, err := engine.Down(ctx, Stack{Manifest: decodeManifest(t, manifestWithTypo), RecordsBackend: backend}, DownOptions{Installations: []string{"typo"}})
+			remove: func(ctx context.Context, engine *Engine, recordsStore records.Store) error {
+				_, err := engine.Down(ctx, Stack{Manifest: decodeManifest(t, manifestWithTypo), Records: recordsStore}, DownOptions{Installations: []string{"typo"}})
 				return err
 			},
 		},
@@ -437,7 +437,7 @@ func TestInstallationThatNeverStartedLeavesTheRecords(t *testing.T) {
 			// Given an installation whose installer image is nowhere
 			world := newFakeWorld(t)
 			world.bundles.pushBundle(t, "typo", "1.0.0", map[string]any{})
-			stack := Stack{Manifest: decodeManifest(t, manifestWithTypo), RecordsBackend: memory.New(nil)}
+			stack := Stack{Manifest: decodeManifest(t, manifestWithTypo), Records: memory.New(nil)}
 			if _, err := world.engine.Up(t.Context(), stack, UpOptions{}); err == nil {
 				t.Fatal("expected an error: the installer image of typo does not exist")
 			}
@@ -450,7 +450,7 @@ func TestInstallationThatNeverStartedLeavesTheRecords(t *testing.T) {
 			}
 
 			// When a command no longer wants it
-			if err := tc.remove(t.Context(), world.engine, stack.RecordsBackend); err != nil {
+			if err := tc.remove(t.Context(), world.engine, stack.Records); err != nil {
 				t.Fatal(err)
 			}
 
@@ -490,14 +490,14 @@ func TestUpAfterUpgradeThatTheRecordsDoNotHave(t *testing.T) {
 func TestUpAfterInstallThatTheRecordsDoNotHave(t *testing.T) {
 	t.Run("in the manifest", func(t *testing.T) {
 		world := newKeeperWorld(t)
-		backend := memory.New(nil)
-		shop := Stack{Manifest: decodeManifest(t, shopManifest), RecordsBackend: backend}
+		recordsStore := memory.New(nil)
+		shop := Stack{Manifest: decodeManifest(t, shopManifest), Records: recordsStore}
 		if _, err := world.engine.Up(t.Context(), shop, UpOptions{Policy: plan.PolicyOnChange}); err != nil {
 			t.Fatal(err)
 		}
 		world.addKilledRun("01KILLED", "install")
 
-		shopWithKeeper := Stack{Manifest: decodeManifest(t, shopManifest), RecordsBackend: backend}
+		shopWithKeeper := Stack{Manifest: decodeManifest(t, shopManifest), Records: recordsStore}
 		shopWithKeeper.Manifest.Installations = append(shopWithKeeper.Manifest.Installations, manifest.Installation{
 			Name:   "keeper",
 			Bundle: manifest.BundleRef{Version: "1.0.0"},
@@ -514,7 +514,7 @@ func TestUpAfterInstallThatTheRecordsDoNotHave(t *testing.T) {
 	// keeper is installed, and nothing but its run object says so: it stays, and the up warns.
 	t.Run("no longer in the manifest", func(t *testing.T) {
 		world := newKeeperWorld(t)
-		shop := Stack{Manifest: decodeManifest(t, shopManifest), RecordsBackend: memory.New(nil)}
+		shop := Stack{Manifest: decodeManifest(t, shopManifest), Records: memory.New(nil)}
 		if _, err := world.engine.Up(t.Context(), shop, UpOptions{Policy: plan.PolicyOnChange}); err != nil {
 			t.Fatal(err)
 		}
@@ -541,12 +541,12 @@ func TestUpAfterInstallThatTheRecordsDoNotHave(t *testing.T) {
 func TestDownOnAnotherTargetKeepsThePendingRun(t *testing.T) {
 	// Given an upgrade on swarm k2x9, whose nemo was killed
 	world := newKeeperWorld(t)
-	backend := memory.New(nil)
-	stack := newKeeperStack(t, "1.0.0", backend)
+	recordsStore := memory.New(nil)
+	stack := newKeeperStack(t, "1.0.0", recordsStore)
 	if _, err := world.engine.Up(t.Context(), stack, UpOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	recordKilledRun(t, world.fakeWorld, backend, "keeper", "1.0.0", "01KILLED", "upgrade")
+	recordKilledRun(t, world.fakeWorld, recordsStore, "keeper", "1.0.0", "01KILLED", "upgrade")
 	changeStackRecords(t, world.fakeWorld, stack, func(stackRecords *records.StackRecords) {
 		stackRecords.Installations["keeper"].PendingRun.LeavesNothingOnTarget = true
 	})
@@ -588,11 +588,11 @@ func TestDownOnAnotherTargetKeepsThePendingRun(t *testing.T) {
 func TestUpRefusedKeepsTheRunObjectOfAKilledRun(t *testing.T) {
 	// Given records that do not have the last upgrade of keeper
 	world := newKeeperWorld(t)
-	backend := memory.New(nil)
-	if _, err := world.engine.Up(t.Context(), newKeeperStack(t, "1.0.0", backend), UpOptions{}); err != nil {
+	recordsStore := memory.New(nil)
+	if _, err := world.engine.Up(t.Context(), newKeeperStack(t, "1.0.0", recordsStore), UpOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	savedRecords := backend.Document()
+	savedRecords := recordsStore.Document()
 	world.addKilledRun("01KILLED", "upgrade")
 
 	// When an up is refused: api requires a database that the manifest does not have
@@ -701,27 +701,27 @@ func TestUpOnChangeAfterRunThatTheRecordsDoNotHave(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Given an installed stack, its records, and a run that they do not have
 			world := newFakeWorld(t)
-			backend := memory.New(nil)
-			shop := Stack{Manifest: decodeManifest(t, shopManifest), RecordsBackend: backend}
+			recordsStore := memory.New(nil)
+			shop := Stack{Manifest: decodeManifest(t, shopManifest), Records: recordsStore}
 			if _, err := world.engine.Up(t.Context(), shop, UpOptions{Policy: plan.PolicyOnChange}); err != nil {
 				t.Fatal(err)
 			}
 			if tc.records != lastRecords {
-				firstRecords := backend.Document()
+				firstRecords := recordsStore.Document()
 				if _, err := world.engine.Up(t.Context(), shop, UpOptions{}); err != nil {
 					t.Fatal(err)
 				}
 				if tc.records == formerRecords {
-					backend = memory.New(firstRecords)
+					recordsStore = memory.New(firstRecords)
 				} else {
-					backend = memory.New(nil)
+					recordsStore = memory.New(nil)
 				}
 			}
 			addRunObject(world, tc.installation, "01OTHER", tc.action, driver.StateExited, tc.exit)
 			runCountBefore := len(world.driver.Operations())
 
 			// When the stack goes up
-			stack := Stack{Manifest: decodeManifest(t, tc.manifest), RecordsBackend: backend}
+			stack := Stack{Manifest: decodeManifest(t, tc.manifest), Records: recordsStore}
 			result, err := world.engine.Up(t.Context(), stack, UpOptions{Policy: plan.PolicyOnChange})
 			if err != nil {
 				t.Fatal(err)
@@ -761,7 +761,7 @@ func TestUpOnChangeAfterRunThatTheRecordsDoNotHave(t *testing.T) {
 // The installer of another command still runs, and this one does not wait for it.
 func TestUpRefusedWhileAnotherInstallerRuns(t *testing.T) {
 	world := newFakeWorld(t)
-	shop := Stack{Manifest: decodeManifest(t, shopManifest), RecordsBackend: memory.New(nil)}
+	shop := Stack{Manifest: decodeManifest(t, shopManifest), Records: memory.New(nil)}
 	if _, err := world.engine.Up(t.Context(), shop, UpOptions{Policy: plan.PolicyOnChange}); err != nil {
 		t.Fatal(err)
 	}
@@ -786,12 +786,12 @@ func TestUpRefusedWhileAnotherInstallerRuns(t *testing.T) {
 func TestRecoveredRunDates(t *testing.T) {
 	// Given a killed run that the records have, and one that they do not have
 	world := newFakeWorld(t)
-	backend := memory.New(nil)
-	shop := Stack{Manifest: decodeManifest(t, shopManifest), RecordsBackend: backend}
+	recordsStore := memory.New(nil)
+	shop := Stack{Manifest: decodeManifest(t, shopManifest), Records: recordsStore}
 	if _, err := world.engine.Up(t.Context(), shop, UpOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	recordKilledRun(t, world, backend, "database", "16.2.0", "01PENDING", "upgrade")
+	recordKilledRun(t, world, recordsStore, "database", "16.2.0", "01PENDING", "upgrade")
 	createdAt := time.Now().Add(-48 * time.Hour).UTC()
 	endedAt := time.Now().Add(-47 * time.Hour).UTC()
 	world.driver.AddRunObject(driver.RunObject{
@@ -827,11 +827,11 @@ func TestRecoveredRunDates(t *testing.T) {
 	}
 
 	// Then both have the dates of the target
-	pendingRun := findRun(t, world, backend, "database", "01PENDING")
+	pendingRun := findRun(t, world, recordsStore, "database", "01PENDING")
 	if !pendingRun.Ended.Equal(endedAt) {
 		t.Errorf("run of the records: expected its end at %s, got %s", endedAt, pendingRun.Ended)
 	}
-	unknownRun := findRun(t, world, backend, "api", "01UNKNOWN")
+	unknownRun := findRun(t, world, recordsStore, "api", "01UNKNOWN")
 	if !unknownRun.Created.Equal(createdAt) {
 		t.Errorf("run that they do not have: expected its start at %s, got %s", createdAt, unknownRun.Created)
 	}

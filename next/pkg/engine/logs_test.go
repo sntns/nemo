@@ -24,8 +24,8 @@ func TestLogsOfServicesWithSameName(t *testing.T) {
 	}
 	world.target.AddService("shop", orchestrator.Service{Installation: "web", Name: "php"}, "ready\n")
 	stack := Stack{
-		Manifest:       decodeManifest(t, shopManifest),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, shopManifest),
+		Records:  memory.New(nil),
 	}
 
 	var openedServices []string

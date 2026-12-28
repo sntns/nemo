@@ -25,9 +25,9 @@ func newPendingRun(runID, action string) records.PendingRun {
 }
 
 // loadInstallation returns an installation as the next command would load it.
-func loadInstallation(t *testing.T, backend records.Backend, installationName string) *records.Installation {
+func loadInstallation(t *testing.T, recordsStore records.Store, installationName string) *records.Installation {
 	t.Helper()
-	stackRecords, err := newStore(backend).Load(t.Context())
+	stackRecords, err := newStore(recordsStore).Load(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,11 +38,11 @@ func loadInstallation(t *testing.T, backend records.Backend, installationName st
 }
 
 func TestUpdateSaveError(t *testing.T) {
-	backend := unwritableBackend{memory.New(nil)}
-	recorder := store.NewRecorder(newStore(backend), nil, 10, time.Now)
+	recordsStore := unwritableStore{memory.New(nil)}
+	recorder := store.NewRecorder(newStore(recordsStore), nil, 10, time.Now)
 	err := recorder.RecordRunStart(t.Context(), "api", newPendingRun("01", records.ActionInstall), []byte(`{}`))
 	if !errors.Is(err, errConnectionReset) {
-		t.Fatalf("expected the error of the backend, got %v", err)
+		t.Fatalf("expected the error of the store, got %v", err)
 	}
 	if stackRecords := recorder.StackRecords(); len(stackRecords.Installations) > 0 || stackRecords.Serial != 0 {
 		t.Errorf("expected the change dropped, got %+v", stackRecords)
@@ -51,8 +51,8 @@ func TestUpdateSaveError(t *testing.T) {
 
 // The installations of a command run in parallel and share one Recorder.
 func TestRecorderConcurrentRuns(t *testing.T) {
-	backend := memory.New(nil)
-	recorder := store.NewRecorder(newStore(backend), nil, 10, time.Now)
+	recordsStore := memory.New(nil)
+	recorder := store.NewRecorder(newStore(recordsStore), nil, 10, time.Now)
 	var wg sync.WaitGroup
 	for i := range 20 {
 		wg.Go(func() {
@@ -71,7 +71,7 @@ func TestRecorderConcurrentRuns(t *testing.T) {
 	}
 	wg.Wait()
 
-	stackRecords, err := newStore(backend).Load(t.Context())
+	stackRecords, err := newStore(recordsStore).Load(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,12 +124,12 @@ func TestRecordReturnsCopy(t *testing.T) {
 
 func TestRecordedBundleIsUnchanged(t *testing.T) {
 	const bundle = `{ "name" : "api", "size": 12345678901234567890, "text": "a<b" }`
-	backend := memory.New(nil)
-	recorder := store.NewRecorder(newStore(backend), nil, 10, time.Now)
+	recordsStore := memory.New(nil)
+	recorder := store.NewRecorder(newStore(recordsStore), nil, 10, time.Now)
 	if err := recorder.RecordRunStart(t.Context(), "api", newPendingRun("01", records.ActionInstall), []byte(bundle)); err != nil {
 		t.Fatal(err)
 	}
-	stackRecords, err := newStore(backend).Load(t.Context())
+	stackRecords, err := newStore(recordsStore).Load(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -66,8 +66,8 @@ func TestApplyRefusedPlan(t *testing.T) {
 			world := newFakeWorld(t)
 			world.engine.plugins.ValueStore = newConstantSources("info")
 			shop := Stack{
-				Manifest:       decodeManifest(t, shopManifest),
-				RecordsBackend: memory.New(nil),
+				Manifest: decodeManifest(t, shopManifest),
+				Records:  memory.New(nil),
 			}
 			shop.Manifest.Installations[1].Parameters["log-level"] = manifest.NewSourceValue("env", "LOG_LEVEL")
 			_, err := world.engine.Up(t.Context(), shop, UpOptions{})
@@ -179,8 +179,8 @@ func TestApplyInstallsReviewedBundle(t *testing.T) {
 			// Given a reviewed plan, and a bundle pushed since under the same tag
 			world := newFakeWorld(t)
 			shop := Stack{
-				Manifest:       decodeManifest(t, manifestWithoutAPI),
-				RecordsBackend: memory.New(nil),
+				Manifest: decodeManifest(t, manifestWithoutAPI),
+				Records:  memory.New(nil),
 			}
 			_, err := world.engine.Up(t.Context(), shop, UpOptions{})
 			if err != nil {
@@ -239,8 +239,8 @@ func TestApplyPlanWithEscapeSequence(t *testing.T) {
 				return driver.Exit{Code: tc.exitCode}
 			})
 			shop := Stack{
-				Manifest:       decodeManifest(t, shopManifest),
-				RecordsBackend: memory.New(nil),
+				Manifest: decodeManifest(t, shopManifest),
+				Records:  memory.New(nil),
 			}
 			_, err := world.engine.Up(t.Context(), shop, UpOptions{})
 			if err != nil {

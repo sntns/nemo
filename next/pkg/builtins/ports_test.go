@@ -29,7 +29,7 @@ func TestPortSignatures(t *testing.T) {
 		reflect.TypeFor[orchestrator.VolumeManager](),
 		reflect.TypeFor[orchestrator.ServiceReader](),
 		reflect.TypeFor[orchestrator.ImageRemover](),
-		reflect.TypeFor[records.Backend](),
+		reflect.TypeFor[records.Store](),
 		reflect.TypeFor[installer.Deployer](),
 	}
 	for _, port := range ports {

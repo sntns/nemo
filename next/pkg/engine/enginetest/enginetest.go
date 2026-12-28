@@ -43,7 +43,7 @@ func Plugins(bundleSource bundle.Source, fakeDriver *drivertest.FakeDriver, fake
 			"kubernetes": fakeDriver.Open,
 		},
 		Orchestrators: orchestrators,
-		Records:       records.BackendFactories{file.Scheme: file.Open},
+		Records:       records.StoreFactories{file.Scheme: file.Open},
 		Bundles:       bundle.NewStaticFactory(bundleSource),
 		ValueStore:    &source.HostStore{},
 	}

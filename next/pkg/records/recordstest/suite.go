@@ -1,4 +1,4 @@
-// Package recordstest has the tests that every records backend must pass.
+// Package recordstest has the tests that every records store must pass.
 package recordstest
 
 import (
@@ -12,20 +12,20 @@ import (
 	"github.com/sntns/nemo/next/pkg/records"
 )
 
-// RunBackendSuite checks that a backend does what the interface records.Backend
+// RunStoreSuite checks that a store does what the interface records.Store
 // says. Each call of newPlace creates a new, empty place, and returns a
-// function that opens a backend on it. Each opened backend plays the role of
+// function that opens a store on it. Each opened store plays the role of
 // another command.
-func RunBackendSuite(t *testing.T, newPlace func(t *testing.T) (openBackend func() records.Backend)) {
+func RunStoreSuite(t *testing.T, newPlace func(t *testing.T) (openStore func() records.Store)) {
 	t.Run("Document", func(t *testing.T) { testDocument(t, newPlace(t)) })
 	t.Run("Lock", func(t *testing.T) { testLock(t, newPlace(t)) })
 	t.Run("ConcurrentLocks", func(t *testing.T) { testConcurrentLocks(t, newPlace(t)) })
 }
 
-func testDocument(t *testing.T, openBackend func() records.Backend) {
+func testDocument(t *testing.T, openStore func() records.Store) {
 	ctx := t.Context()
 
-	if _, err := openBackend().Get(ctx); !errors.Is(err, errdefs.ErrNotFound) {
+	if _, err := openStore().Get(ctx); !errors.Is(err, errdefs.ErrNotFound) {
 		t.Fatalf("Get without a document: expected ErrNotFound, got %v", err)
 	}
 
@@ -35,10 +35,10 @@ func testDocument(t *testing.T, openBackend func() records.Backend) {
 		[]byte("two"),
 	}
 	for _, document := range documents {
-		if err := openBackend().Put(ctx, document); err != nil {
+		if err := openStore().Put(ctx, document); err != nil {
 			t.Fatal(err)
 		}
-		readDocument, err := openBackend().Get(ctx)
+		readDocument, err := openStore().Get(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -47,18 +47,18 @@ func testDocument(t *testing.T, openBackend func() records.Backend) {
 		}
 	}
 
-	if err := openBackend().Delete(ctx); err != nil {
+	if err := openStore().Delete(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := openBackend().Get(ctx); !errors.Is(err, errdefs.ErrNotFound) {
+	if _, err := openStore().Get(ctx); !errors.Is(err, errdefs.ErrNotFound) {
 		t.Fatalf("Get after Delete: expected ErrNotFound, got %v", err)
 	}
-	if err := openBackend().Delete(ctx); err != nil {
+	if err := openStore().Delete(ctx); err != nil {
 		t.Fatalf("Delete without a document: expected no error, got %v", err)
 	}
 }
 
-func testLock(t *testing.T, openBackend func() records.Backend) {
+func testLock(t *testing.T, openStore func() records.Store) {
 	ctx := t.Context()
 	holderInfo := records.LockInfo{
 		ID:        "1",
@@ -72,8 +72,8 @@ func testLock(t *testing.T, openBackend func() records.Backend) {
 		Operation: "down",
 		Who:       "ci@runner",
 	}
-	holder := openBackend()
-	other := openBackend()
+	holder := openStore()
+	other := openStore()
 
 	if err := other.Unlock(ctx, "1"); !errors.Is(err, errdefs.ErrNotFound) {
 		t.Fatalf("Unlock without a lock: expected ErrNotFound, got %v", err)
@@ -121,18 +121,18 @@ func testLock(t *testing.T, openBackend func() records.Backend) {
 	}
 }
 
-func testConcurrentLocks(t *testing.T, openBackend func() records.Backend) {
-	backends := map[string]records.Backend{}
+func testConcurrentLocks(t *testing.T, openStore func() records.Store) {
+	recordsStores := map[string]records.Store{}
 	for _, lockID := range []string{"1", "2", "3", "4", "5", "6", "7", "8"} {
-		backends[lockID] = openBackend()
+		recordsStores[lockID] = openStore()
 	}
 
 	var mu sync.Mutex
 	acquiredLockIDs := []string{}
 	var wg sync.WaitGroup
-	for lockID, backend := range backends {
+	for lockID, recordsStore := range recordsStores {
 		wg.Go(func() {
-			_, err := backend.Lock(t.Context(), records.LockInfo{ID: lockID})
+			_, err := recordsStore.Lock(t.Context(), records.LockInfo{ID: lockID})
 			if errors.Is(err, errdefs.ErrLocked) {
 				return
 			}
@@ -148,10 +148,10 @@ func testConcurrentLocks(t *testing.T, openBackend func() records.Backend) {
 	wg.Wait()
 
 	if len(acquiredLockIDs) != 1 {
-		t.Fatalf("expected one backend to get the lock, got %v", acquiredLockIDs)
+		t.Fatalf("expected one store to get the lock, got %v", acquiredLockIDs)
 	}
 	lockID := acquiredLockIDs[0]
-	if err := backends[lockID].Unlock(t.Context(), lockID); err != nil {
+	if err := recordsStores[lockID].Unlock(t.Context(), lockID); err != nil {
 		t.Fatal(err)
 	}
 }

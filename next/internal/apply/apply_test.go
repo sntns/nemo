@@ -177,7 +177,7 @@ func TestApplyWhenTheRecordsCannotBeWritten(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			stack := newTestStack(t)
-			stack.backend.mustFail = func(writeNumber int) bool { return writeNumber >= tc.firstFailedWrite }
+			stack.recordsStore.mustFail = func(writeNumber int) bool { return writeNumber >= tc.firstFailedWrite }
 			result, err := stack.applier.Apply(t.Context(), newUpPlan(newAPINode(plan.ActionInstall)), newBundlesWithNetwork(t), load.InstalledBundles{})
 			if err == nil {
 				t.Fatal("expected an error")
@@ -203,7 +203,7 @@ func TestApplyWhenTheRecordsCannotBeWritten(t *testing.T) {
 // If nemo is killed now, the run is recorded as one that never started.
 func TestApplyWarnsWhenTheInstallerStartIsNotRecorded(t *testing.T) {
 	stack := newTestStack(t)
-	stack.backend.mustFail = func(writeNumber int) bool { return writeNumber == 3 }
+	stack.recordsStore.mustFail = func(writeNumber int) bool { return writeNumber == 3 }
 	_, err := stack.applier.Apply(t.Context(), newUpPlan(newAPINode(plan.ActionInstall)), newBundlesWithNetwork(t), load.InstalledBundles{})
 	if err != nil {
 		t.Fatal(err)

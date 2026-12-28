@@ -7,7 +7,7 @@ import (
 )
 
 // RemoveCopiedRecords removes from the source what CopyRecords copied.
-func RemoveCopiedRecords(ctx context.Context, source *Store, targetID records.TargetID) error {
+func RemoveCopiedRecords(ctx context.Context, source *StackRecordsStore, targetID records.TargetID) error {
 	sourceRecords, err := source.Load(ctx)
 	if err != nil {
 		return err

@@ -29,11 +29,11 @@ installations:
       size: small
 `
 
-func newKeeperStack(t *testing.T, version string, backend records.Backend) Stack {
+func newKeeperStack(t *testing.T, version string, recordsStore records.Store) Stack {
 	t.Helper()
 	return Stack{
-		Manifest:       decodeManifest(t, fmt.Sprintf(keeperManifestFormat, version)),
-		RecordsBackend: backend,
+		Manifest: decodeManifest(t, fmt.Sprintf(keeperManifestFormat, version)),
+		Records:  recordsStore,
 	}
 }
 

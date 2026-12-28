@@ -114,7 +114,7 @@ func newFakeWorld(t *testing.T) *fakeWorld {
 			Bundles:       bundle.NewStaticFactory(world.bundles),
 			ValueStore:    &source.HostStore{},
 			Orchestrators: orchestrator.Factories{"swarm": world.target.Open},
-			Records:       records.BackendFactories{file.Scheme: file.Open},
+			Records:       records.StoreFactories{file.Scheme: file.Open},
 		}),
 		WithHome(t.TempDir()),
 		WithEvents(world.events),

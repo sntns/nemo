@@ -32,17 +32,17 @@ func (e *Engine) CopyRecords(ctx context.Context, sourceStack, destinationStack 
 	if stackName != destinationStack.name() {
 		return errdefs.Errorf(errdefs.ErrInvalid, "the records of stack %s cannot be copied to stack %s: the names must be the same", stackName, destinationStack.name())
 	}
-	sourceBackend, _, err := e.openRecords(sourceStack)
+	openedSourceStore, _, err := e.openRecords(sourceStack)
 	if err != nil {
 		return err
 	}
-	destinationBackend, _, err := e.openRecords(destinationStack)
+	openedDestinationStore, _, err := e.openRecords(destinationStack)
 	if err != nil {
 		return err
 	}
 	events := e.newBus(options.Events, stackName, "move")
-	sourceStore := e.newRecordsStore(sourceBackend, stackName, events)
-	destinationStore := e.newRecordsStore(destinationBackend, stackName, events)
+	sourceStore := e.newRecordsStore(openedSourceStore, stackName, events)
+	destinationStore := e.newRecordsStore(openedDestinationStore, stackName, events)
 
 	hasRecordsToCopy, err := store.HasRecordsToCopy(ctx, sourceStore, destinationStore, sourceStack.TargetID)
 	if err != nil {

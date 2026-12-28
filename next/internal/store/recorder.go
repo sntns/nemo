@@ -13,7 +13,7 @@ import (
 // installations of a command run in parallel and share one Recorder.
 type Recorder struct {
 	// store is nil for a dry run, which writes nothing.
-	store *Store
+	store *StackRecordsStore
 	// maxRuns is how many finished runs each installation keeps; 0 keeps them all.
 	maxRuns int
 	now     func() time.Time
@@ -24,7 +24,7 @@ type Recorder struct {
 
 // NewRecorder returns a recorder that starts from the records that were loaded, or from
 // empty ones if stackRecords is nil, and saves each change in the store.
-func NewRecorder(store *Store, stackRecords *records.StackRecords, maxRuns int, now func() time.Time) *Recorder {
+func NewRecorder(store *StackRecordsStore, stackRecords *records.StackRecords, maxRuns int, now func() time.Time) *Recorder {
 	if stackRecords == nil {
 		stackRecords = &records.StackRecords{}
 	}

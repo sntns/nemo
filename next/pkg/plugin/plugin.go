@@ -1,5 +1,5 @@
 // Package plugin opens the drivers and the orchestrators by the names that a
-// manifest gives them. Both are opened with a Config. The records backends are
+// manifest gives them. Both are opened with a Config. The records stores are
 // opened in package records, which only uses Find.
 package plugin
 

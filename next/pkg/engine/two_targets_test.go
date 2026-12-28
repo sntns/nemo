@@ -247,8 +247,8 @@ func TestUpStackThatMovesToAnotherTarget(t *testing.T) {
 	// Given a stack on a first target
 	world := newFakeWorld(t)
 	stack := Stack{
-		Manifest:       decodeManifest(t, shopManifest),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, shopManifest),
+		Records:  memory.New(nil),
 	}
 	options := UpOptions{Policy: plan.PolicyOnChange, PreviousTargetID: testTargetID}
 	if _, err := world.engine.Up(t.Context(), stack, options); err != nil {
@@ -433,8 +433,8 @@ func TestUpInstallationOnNoTargetAfterKillOnAnotherTarget(t *testing.T) {
 	// Given a keeper whose last runs on the first target are an action and a killed upgrade
 	world := newKeeperWorld(t)
 	stack := Stack{
-		Manifest:       decodeManifest(t, databaseAndKeeperManifest),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, databaseAndKeeperManifest),
+		Records:  memory.New(nil),
 	}
 	if _, err := world.engine.Up(t.Context(), stack, UpOptions{}); err != nil {
 		t.Fatal(err)
@@ -469,8 +469,8 @@ func TestUpInstallationOnNoTargetWithRunOnLostTarget(t *testing.T) {
 	// Given a keeper whose upgrade was killed on a second target, and a third target
 	world := newKeeperWorld(t)
 	stack := Stack{
-		Manifest:       decodeManifest(t, databaseAndKeeperManifest),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, databaseAndKeeperManifest),
+		Records:  memory.New(nil),
 	}
 	if _, err := world.engine.Up(t.Context(), stack, UpOptions{}); err != nil {
 		t.Fatal(err)

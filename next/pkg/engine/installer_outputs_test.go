@@ -72,7 +72,7 @@ func TestUpWithoutAnOutputThatAnInstallationNeeds(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Given a database that wrote its url, and no longer does
 			world := newFakeWorld(t)
-			shop := Stack{Manifest: decodeManifest(t, shopManifest), RecordsBackend: memory.New(nil)}
+			shop := Stack{Manifest: decodeManifest(t, shopManifest), Records: memory.New(nil)}
 			if _, err := world.engine.Up(t.Context(), shop, UpOptions{}); err != nil {
 				t.Fatal(err)
 			}

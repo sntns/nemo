@@ -19,9 +19,9 @@ var testTargetID = records.TargetID{Kind: "swarm", ID: "k2x9"}
 
 // recordKilledRun records a run as pending, as a nemo that is killed before its installer
 // starts leaves it.
-func recordKilledRun(t *testing.T, world *fakeWorld, backend records.Backend, installationName, version, runID, action string) {
+func recordKilledRun(t *testing.T, world *fakeWorld, openedStore records.Store, installationName, version, runID, action string) {
 	t.Helper()
-	killedStore := store.New(backend, "shop", "nemo killed", nil)
+	killedStore := store.NewStackRecordsStore(openedStore, "shop", "nemo killed", nil)
 	stackRecords, err := killedStore.Load(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -82,9 +82,9 @@ func (w *fakeWorld) listRunObjectActions(t *testing.T) []string {
 }
 
 // findRun returns a run as it is recorded.
-func findRun(t *testing.T, world *fakeWorld, backend records.Backend, installationName, runID string) records.Run {
+func findRun(t *testing.T, world *fakeWorld, openedStore records.Store, installationName, runID string) records.Run {
 	t.Helper()
-	stackRecords, _, err := world.engine.GetRecords(t.Context(), Stack{Name: "shop", RecordsBackend: backend})
+	stackRecords, _, err := world.engine.GetRecords(t.Context(), Stack{Name: "shop", Records: openedStore})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,11 +101,11 @@ func findRun(t *testing.T, world *fakeWorld, backend records.Backend, installati
 // changeStackRecords changes the records without the engine, as anyone who can write them does.
 func changeStackRecords(t *testing.T, world *fakeWorld, stack Stack, change func(stackRecords *records.StackRecords)) {
 	t.Helper()
-	backend, _, err := world.engine.openRecords(stack)
+	openedStore, _, err := world.engine.openRecords(stack)
 	if err != nil {
 		t.Fatal(err)
 	}
-	recordsStore := store.New(backend, "shop", "nemo 0.22.0", nil)
+	recordsStore := store.NewStackRecordsStore(openedStore, "shop", "nemo 0.22.0", nil)
 	stackRecords, err := recordsStore.Load(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -117,9 +117,9 @@ func changeStackRecords(t *testing.T, world *fakeWorld, stack Stack, change func
 }
 
 // installAndPlan installs shop, and returns it with the plan of its next up.
-func installAndPlan(t *testing.T, world *fakeWorld, backend records.Backend) (Stack, *plan.Plan) {
+func installAndPlan(t *testing.T, world *fakeWorld, openedStore records.Store) (Stack, *plan.Plan) {
 	t.Helper()
-	shop := Stack{Manifest: decodeManifest(t, shopManifest), RecordsBackend: backend}
+	shop := Stack{Manifest: decodeManifest(t, shopManifest), Records: openedStore}
 	if _, err := world.engine.Up(t.Context(), shop, UpOptions{}); err != nil {
 		t.Fatal(err)
 	}

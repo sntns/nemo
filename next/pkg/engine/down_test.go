@@ -44,10 +44,10 @@ func TestDown(t *testing.T) {
 // Records would say that the stack was here.
 func TestDownWithoutRecordsWritesNone(t *testing.T) {
 	world := newFakeWorld(t)
-	backend := memory.New(nil)
+	recordsStore := memory.New(nil)
 	stack := Stack{
-		Manifest:       decodeManifest(t, shopManifest),
-		RecordsBackend: backend,
+		Manifest: decodeManifest(t, shopManifest),
+		Records:  recordsStore,
 	}
 
 	result, err := world.engine.Down(t.Context(), stack, DownOptions{})
@@ -62,8 +62,8 @@ func TestDownWithoutRecordsWritesNone(t *testing.T) {
 	if result.Plan.Warnings[0].Summary != expectedWarning {
 		t.Errorf("expected warning %q, got %q", expectedWarning, result.Plan.Warnings[0].Summary)
 	}
-	if backend.Document() != nil {
-		t.Errorf("expected no records written, got %s", backend.Document())
+	if recordsStore.Document() != nil {
+		t.Errorf("expected no records written, got %s", recordsStore.Document())
 	}
 }
 
@@ -72,15 +72,15 @@ func TestDownWithoutRecordsWritesNone(t *testing.T) {
 func TestDownVolumesAfterKill(t *testing.T) {
 	// Given a stack whose killed upgrade left a volume
 	world := newFakeWorld(t)
-	backend := memory.New(nil)
+	recordsStore := memory.New(nil)
 	stack := Stack{
-		Manifest:       decodeManifest(t, shopManifest),
-		RecordsBackend: backend,
+		Manifest: decodeManifest(t, shopManifest),
+		Records:  recordsStore,
 	}
 	if _, err := world.engine.Up(t.Context(), stack, UpOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	recordKilledRun(t, world, backend, "database", "16.2.0", "01KILLED", "upgrade")
+	recordKilledRun(t, world, recordsStore, "database", "16.2.0", "01KILLED", "upgrade")
 	addRunObject(world, "database", "01KILLED", "upgrade", driver.StateExited, driver.Exit{})
 	world.addInstallationVolume("database", "shop_database_data")
 
@@ -266,18 +266,18 @@ func TestPlanDownUnreadableParameter(t *testing.T) {
 	world := newFakeWorld(t)
 	pushForeignBundle(t, world, "vendor", "1.0.0", decodeBundleDocument(t, vendorBundleWithOptionalPurgeJSON))
 	world.driver.RegisterProgram("registry.example.com/shop/vendor:1.0.0-installer", succeedInstaller)
-	backend := memory.New(nil)
+	recordsStore := memory.New(nil)
 	stack := Stack{
-		Manifest:       decodeManifest(t, manifestWithoutAPI+"  - {name: vendor, bundle: {version: 1.0.0}, parameters: {purge: none}}\n"),
-		RecordsBackend: backend,
+		Manifest: decodeManifest(t, manifestWithoutAPI+"  - {name: vendor, bundle: {version: 1.0.0}, parameters: {purge: none}}\n"),
+		Records:  recordsStore,
 	}
 	if _, err := world.engine.Up(t.Context(), stack, UpOptions{}); err != nil {
 		t.Fatal(err)
 	}
 
 	unreadableStack := Stack{
-		Manifest:       decodeManifest(t, manifestWithoutAPI+"  - {name: vendor, bundle: {version: 1.0.0}, parameters: {purge: {path: /nowhere/purge}}}\n"),
-		RecordsBackend: backend,
+		Manifest: decodeManifest(t, manifestWithoutAPI+"  - {name: vendor, bundle: {version: 1.0.0}, parameters: {purge: {path: /nowhere/purge}}}\n"),
+		Records:  recordsStore,
 	}
 	_, err := world.engine.PlanDown(t.Context(), unreadableStack, DownOptions{Installations: []string{"vendor"}})
 

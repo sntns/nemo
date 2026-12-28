@@ -198,8 +198,8 @@ func TestStackRemoveLockedKeepsManifest(t *testing.T) {
 	env.clock = time.Now
 	env.mustRun("stack", "import", env.writeFile("shop.yaml", shopYAML))
 	env.mustRun("up")
-	backend := file.New(filepath.Join(env.home, "shop", "records"))
-	lockID, err := backend.Lock(t.Context(), records.LockInfo{
+	recordsStore := file.New(filepath.Join(env.home, "shop", "records"))
+	lockID, err := recordsStore.Lock(t.Context(), records.LockInfo{
 		ID:        "1",
 		Operation: "up",
 		Who:       "ana@mac",
@@ -208,7 +208,7 @@ func TestStackRemoveLockedKeepsManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	env.mustFail("stack shop is locked", "stack", "rm", "shop", "--force", "--lock-timeout", "0s")
-	if err := backend.Unlock(t.Context(), lockID); err != nil {
+	if err := recordsStore.Unlock(t.Context(), lockID); err != nil {
 		t.Fatal(err)
 	}
 	assertContains(t, env.mustRun("stack", "ls").stdout, "saved (current)")
@@ -254,7 +254,7 @@ func TestStackUnlockBucket(t *testing.T) {
 	env.clock = time.Now
 	shopFile := env.writeFile("shop.yaml", strings.Replace(shopYAML, "remote:", "records: s3://state/nemo\nremote:", 1))
 	env.mustRun("up", "-f", shopFile)
-	backend := s3.New(env.bucket, "state", "nemo/shop")
+	recordsStore := s3.New(env.bucket, "state", "nemo/shop")
 	env.mustRun("stack", "import", shopFile, "--name", "shop")
 
 	tests := []struct {
@@ -285,7 +285,7 @@ func TestStackUnlockBucket(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := backend.Lock(t.Context(), records.LockInfo{
+			_, err := recordsStore.Lock(t.Context(), records.LockInfo{
 				ID:        "01JKILLED",
 				Operation: "up",
 				Who:       "ci@runner-7",

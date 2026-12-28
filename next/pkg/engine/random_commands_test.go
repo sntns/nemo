@@ -46,7 +46,7 @@ func TestRandomCommands(t *testing.T) {
 				story := &randomStory{
 					random:                  rand.New(rand.NewSource(int64(seed))),
 					world:                   newStrictWorld(t),
-					homeBackend:             memory.New(nil),
+					homeStore:               memory.New(nil),
 					areRecordsSavedByCaller: test.areRecordsSavedByCaller,
 				}
 				if err := story.run(t); err != nil {
@@ -62,8 +62,8 @@ type randomStory struct {
 	random *rand.Rand
 	world  *strictWorld
 
-	// homeBackend has the records that a command writes as it goes.
-	homeBackend *memory.Backend
+	// homeStore has the records that a command writes as it goes.
+	homeStore *memory.Store
 	// areRecordsSavedByCaller is true for a caller that keeps the records itself, as
 	// Terraform: it saves savedDocument once a command ended. A command that is killed
 	// saves nothing.
@@ -198,11 +198,11 @@ func (s *randomStory) runCommand(t *testing.T, command randomCommand) (result *R
 		callsBeforeKill:   command.callsBeforeKill,
 		completesLastCall: command.completesLastCall,
 	}
-	backend := s.homeBackend
+	recordsStore := s.homeStore
 	if s.areRecordsSavedByCaller {
-		backend = memory.New(s.savedDocument)
+		recordsStore = memory.New(s.savedDocument)
 	}
-	processBackend := killableBackend{Backend: backend, process: process}
+	processStore := killableStore{Store: recordsStore, process: process}
 
 	s.world.engine.plugins.Drivers = driver.Factories{
 		"docker": killableDriver{FakeDriver: s.world.driver, process: process}.Open,
@@ -210,14 +210,14 @@ func (s *randomStory) runCommand(t *testing.T, command randomCommand) (result *R
 	s.world.wrapOrchestrator(func(fakeOrchestrator *orchestratortest.FakeOrchestrator) orchestrator.Orchestrator {
 		return killableOrchestrator{FakeOrchestrator: fakeOrchestrator, process: process}
 	})
-	s.world.engine.plugins.Records = records.BackendFactories{
-		file.Scheme: func(records.Location) (records.Backend, error) {
-			return processBackend, nil
+	s.world.engine.plugins.Records = records.StoreFactories{
+		file.Scheme: func(records.Location) (records.Store, error) {
+			return processStore, nil
 		},
 	}
 	stack := Stack{Manifest: decodeManifest(t, command.manifest)}
 	if s.areRecordsSavedByCaller {
-		stack.RecordsBackend = processBackend
+		stack.Records = processStore
 	}
 
 	if command.isDown {
@@ -233,7 +233,7 @@ func (s *randomStory) runCommand(t *testing.T, command randomCommand) (result *R
 
 	isKilled = process.hasBeenKilled()
 	if s.areRecordsSavedByCaller && !isKilled {
-		s.savedDocument = backend.Document()
+		s.savedDocument = recordsStore.Document()
 	}
 	return result, isKilled, err
 }

@@ -19,8 +19,8 @@ func TestListStacksUnreadableRecords(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	backend := file.New(filepath.Join(world.engine.home, "blog", "records"))
-	err := backend.Put(t.Context(), []byte("{"))
+	recordsStore := file.New(filepath.Join(world.engine.home, "blog", "records"))
+	err := recordsStore.Put(t.Context(), []byte("{"))
 	if err != nil {
 		t.Fatal(err)
 	}

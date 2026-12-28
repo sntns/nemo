@@ -48,7 +48,7 @@ func TestDownRemoveVolumes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Given a volume of the stack, one of nobody, and one of another stack
 			world := newFakeWorld(t)
-			shop := Stack{Manifest: decodeManifest(t, shopManifest), RecordsBackend: memory.New(nil)}
+			shop := Stack{Manifest: decodeManifest(t, shopManifest), Records: memory.New(nil)}
 			if _, err := world.engine.Up(t.Context(), shop, UpOptions{}); err != nil {
 				t.Fatal(err)
 			}
@@ -100,7 +100,7 @@ func TestDownRemoveVolumesThatStops(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Given a stack with a volume, whose database does not uninstall
 			world := newFakeWorld(t)
-			shop := Stack{Manifest: decodeManifest(t, shopManifest), RecordsBackend: memory.New(nil)}
+			shop := Stack{Manifest: decodeManifest(t, shopManifest), Records: memory.New(nil)}
 			if _, err := world.engine.Up(t.Context(), shop, UpOptions{}); err != nil {
 				t.Fatal(err)
 			}
@@ -167,7 +167,7 @@ func TestDownRemoveVolumesAfterFailedRemoval(t *testing.T) {
 	world.wrapOrchestrator(func(opened *orchestratortest.FakeOrchestrator) orchestrator.Orchestrator {
 		return volumeFailingOrchestrator{FakeOrchestrator: opened, isNodeDown: &isNodeDown}
 	})
-	shop := Stack{Manifest: decodeManifest(t, shopManifest), RecordsBackend: memory.New(nil)}
+	shop := Stack{Manifest: decodeManifest(t, shopManifest), Records: memory.New(nil)}
 	if _, err := world.engine.Up(t.Context(), shop, UpOptions{}); err != nil {
 		t.Fatal(err)
 	}

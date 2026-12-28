@@ -80,8 +80,8 @@ func newWorldWithProxy(t *testing.T) *fakeWorld {
 func TestUpOverrideWithoutCredential(t *testing.T) {
 	world := newWorldWithProxy(t)
 	shop := Stack{
-		Manifest:       decodeManifest(t, manifestWithProxy+proxyOverrideYAML),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, manifestWithProxy+proxyOverrideYAML),
+		Records:  memory.New(nil),
 	}
 	_, err := world.engine.Up(t.Context(), shop, UpOptions{})
 	if err == nil || !strings.Contains(err.Error(), "tls-key") {
@@ -97,8 +97,8 @@ func TestUpAndDownWithOverride(t *testing.T) {
 	t.Setenv("KEY_OF_THE_PROXY", keyOfTheProxy)
 	world := newWorldWithProxy(t)
 	shop := Stack{
-		Manifest:       decodeManifest(t, manifestWithProxy+proxyOverrideYAML+proxyCredentialYAML),
-		RecordsBackend: memory.New(nil),
+		Manifest: decodeManifest(t, manifestWithProxy+proxyOverrideYAML+proxyCredentialYAML),
+		Records:  memory.New(nil),
 	}
 
 	// The install has the override and its secret, and its network is on the target.
@@ -189,8 +189,8 @@ func TestPlanUpOnChangeWithOverride(t *testing.T) {
 			t.Setenv("KEY_OF_THE_PROXY", "k3y")
 			world := newWorldWithProxy(t)
 			shop := Stack{
-				Manifest:       decodeManifest(t, manifestWithProxy+proxyOverrideYAML+proxyCredentialYAML),
-				RecordsBackend: memory.New(nil),
+				Manifest: decodeManifest(t, manifestWithProxy+proxyOverrideYAML+proxyCredentialYAML),
+				Records:  memory.New(nil),
 			}
 			_, err := world.engine.Up(t.Context(), shop, UpOptions{})
 			if err != nil {
@@ -250,8 +250,8 @@ func TestUpInvalidOverride(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			world := newWorldWithProxy(t)
 			shop := Stack{
-				Manifest:       decodeManifest(t, manifestWithProxy+tc.overrideYAML),
-				RecordsBackend: memory.New(nil),
+				Manifest: decodeManifest(t, manifestWithProxy+tc.overrideYAML),
+				Records:  memory.New(nil),
 			}
 			_, err := world.engine.Up(t.Context(), shop, UpOptions{})
 			if !errors.Is(err, errdefs.ErrInvalid) {
@@ -295,8 +295,8 @@ func TestPlanUpInputsReservedForNemo(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			world := newWorldWithProxy(t)
 			shop := Stack{
-				Manifest:       decodeManifest(t, manifestWithProxy+tc.inputsYAML),
-				RecordsBackend: memory.New(nil),
+				Manifest: decodeManifest(t, manifestWithProxy+tc.inputsYAML),
+				Records:  memory.New(nil),
 			}
 			_, err := world.engine.PlanUp(t.Context(), shop, UpOptions{})
 			if !errors.Is(err, errdefs.ErrInvalid) {

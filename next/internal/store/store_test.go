@@ -10,27 +10,27 @@ import (
 	"github.com/sntns/nemo/next/pkg/records/memory"
 )
 
-func newStore(backend records.Backend) *store.Store {
-	return store.New(backend, "shop", "ana@mac, nemo test", nil)
+func newStore(recordsStore records.Store) *store.StackRecordsStore {
+	return store.NewStackRecordsStore(recordsStore, "shop", "ana@mac, nemo test", nil)
 }
 
 var errConnectionReset = errors.New("connection reset by peer")
 
-// unreadableBackend fails to read the document.
-type unreadableBackend struct {
-	records.Backend
+// unreadableStore fails to read the document.
+type unreadableStore struct {
+	records.Store
 }
 
-func (b unreadableBackend) Get(context.Context) ([]byte, error) {
+func (b unreadableStore) Get(context.Context) ([]byte, error) {
 	return nil, errConnectionReset
 }
 
-// unwritableBackend fails to write the document.
-type unwritableBackend struct {
-	records.Backend
+// unwritableStore fails to write the document.
+type unwritableStore struct {
+	records.Store
 }
 
-func (b unwritableBackend) Put(context.Context, []byte) error {
+func (b unwritableStore) Put(context.Context, []byte) error {
 	return errConnectionReset
 }
 
@@ -46,8 +46,8 @@ func TestLoadWithoutRecords(t *testing.T) {
 
 // If this returned no records, a command would install the stack again.
 func TestLoadError(t *testing.T) {
-	_, err := newStore(unreadableBackend{memory.New(nil)}).Load(t.Context())
+	_, err := newStore(unreadableStore{memory.New(nil)}).Load(t.Context())
 	if !errors.Is(err, errConnectionReset) {
-		t.Errorf("expected the error of the backend, got %v", err)
+		t.Errorf("expected the error of the store, got %v", err)
 	}
 }
