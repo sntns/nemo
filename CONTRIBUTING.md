@@ -8,36 +8,36 @@ For anything beyond a small fix (a new command, a new compose setting gill shoul
 
 ## Layout
 
-nemo is one Go module with two programs: the `nemo` CLI, and `gill`, the invocation image of every nemo bundle.
+nemo is one Go module with two programs: `nemo`, the command line, and `gill`, the installer in the image of every bundle that nemo builds.
 
 | Path | What it is |
 |---|---|
-| `cmd/nemo` | The CLI: cobra commands, thin. Flags in, a call to `pkg/nemo`, rendering out. |
-| `cmd/gill` | The entrypoint of the invocation image, `/cnab/app/run`. |
-| `pkg/nemo` | The API the CLI is built on: `Install`, `Upgrade`, `Uninstall`, `Up`, `Down`, `Status`, `Logs`, the installations and runs kept. |
-| `pkg/stack` | The stack's manifest, its store in nemo's home, and the order of its dependencies. |
-| `pkg/bundle` | Building bundles from compose files; pushing and copying them with their images. |
-| `pkg/cnab` | Bundles: loading, validation, nemo's extensions and their JSON schemas, OCI references, dependency resolution. |
-| `pkg/runtime` | The CNAB runtime: builds the claim, runs the invocation image with the docker or kubernetes driver, returns the result. |
-| `pkg/transfer` | Loading a bundle's images into the target's Docker, without a registry. |
-| `pkg/credentials` | Credential sources, read when an action runs and never stored. |
-| `pkg/storage` | Installations, runs, results and outputs, as CNAB claims; `pkg/storage/file` keeps them on disk. |
-| `pkg/target` | The target and where the installer runs, shared by the manifest and the CLI. |
-| `pkg/installer` | gill's side: reads the CNAB operation, loads the compose project, runs the orchestrator the target names. |
-| `pkg/installer/compose`, `pkg/installer/swarm` | The two orchestrators; each `convert` package turns compose into Docker API types. |
-| `pkg/docker` | The Docker Engine client both orchestrators share, one file per kind of object. |
-| `pkg/labels`, `pkg/progress` | The labels on everything gill creates, and the events it reports. |
-| `internal/` | Helpers for decoding documents and writing test images. |
-| `build/gill` | gill's Dockerfile. |
-| `docs/` | The user documentation; `docs/reference/cli` is generated. |
+| `cmd/nemo` | The entry point of the command line, and its tests, which run whole commands. |
+| `cmd/gill` | The entry point of the installer, and its tests, which run it on a Docker. |
+| `cli/command` | The commands, one file each: they read the flags, call `pkg/engine`, and print the result. |
+| `pkg/engine` | nemo as a library: `Up`, `Down`, `GetStatus`... The command line and the Terraform provider call it. |
+| `pkg/manifest`, `pkg/plan`, `pkg/records` | The documents of nemo: what a stack must be, what a command will do, and what each run did. |
+| `pkg/cnab`, `pkg/bundle` | The `bundle.json` of any CNAB bundle, and where bundles are read and written: a registry, an OCI layout, a file. |
+| `pkg/target`, `pkg/orchestrator` | The target, and what nemo does there itself: its networks, its volumes, its images, with Compose, Swarm or Kubernetes. |
+| `pkg/driver` | How an installer runs: as a container, or as a job of a cluster. |
+| `pkg/source` | Where the values of a manifest come from: a variable, a file, a command. |
+| `pkg/plugin`, `pkg/builtins` | How these parts are opened by their names, and the list of those of nemo. |
+| `pkg/contract`, `pkg/labels` | What nemo and gill must agree on. |
+| `pkg/installer` | gill: it loads the compose project, checks it, and deploys it with `pkg/installer/compose` or `pkg/installer/swarm`. |
+| `pkg/docker`, `pkg/errdefs`, `pkg/event`, `pkg/status` | The Docker client, the kinds of error, the events of the progress, and the status of a bundle. |
+| `internal/` | The phases of a command: `load`, `planinput`, `planner`, `apply`, `recovery`, `statuses`, and what they share. |
+| `build/gill` | The Dockerfile of gill. |
+| `test/smoke` | The tests of the program as it is built. |
+| `docs/` | The user documentation. `docs/reference/cli` is generated. |
 | `examples/` | Stacks and bundles to try nemo with. |
 
-A few rules the code follows:
+A few rules that the code follows. The linter checks the first two, with the rules `depguard` of `.golangci.yml`:
 
-- The code that works emits progress events and never prints; the CLI renders them.
-- gill keeps no state and knows nothing about stacks or storage: everything it needs is in the CNAB operation.
-- Requests and results are plain structs; validation uses ozzo-validation.
-- Nothing secret is written to disk or printed: credentials by their source, sensitive values as `*******`.
+- The packages of the documents call neither Docker nor Kubernetes, and `internal/planner` makes a plan without any access to a target.
+- The command line only calls `pkg/engine`. An orchestrator, a driver or a source is known by its name, in `pkg/builtins`.
+- The code that works emits events and never prints. The command line shows them.
+- gill keeps nothing, and knows neither the stack's other installations nor the records.
+- Nothing secret is written to disk or printed: a credential is recorded by its source.
 
 ## Building and testing
 
@@ -45,7 +45,8 @@ You need Go (the version in `go.mod`), Docker for gill's image, and [golangci-li
 
 ```bash
 make lint          # golangci-lint
-make test          # go test -race ./...
+make test          # the tests that need no Docker
+make integration   # those that start their own Dockers, on the Docker of this machine
 make build         # bin/nemo
 make gill          # gill's image in the local Docker, as gill:dev
 make gill-oci      # gill as an OCI layout, bin/gill.oci
@@ -64,7 +65,7 @@ To try a change end to end, build and deploy the [examples](examples/README.md) 
 `main` takes changes through pull requests only. CI runs on every pull request, on `main` and once a week, in three stages, each once the previous one passed:
 
 1. the static checks, side by side: Lint, Reference (`docs/reference/cli` up to date), Vulnerabilities (`govulncheck`) and Workflows (`zizmor`);
-2. the tests, side by side: Unit tests, and Integration tests, the bench on a swarm;
+2. the tests, side by side: Unit tests, on Linux, macOS and Windows, and Integration tests, on real Dockers;
 3. what a release publishes, side by side: Binaries, a GoReleaser snapshot of every platform and package; and Image, gill's, built by Docker's reusable workflow, [docker/github-builder](https://github.com/docker/github-builder), one platform per runner, then assembled.
 
 The `CI` check sums them up, and a pull request can't be merged until it passes. The label `ci/validate-only` keeps a pull request to the static checks, for a change to the docs or the workflows alone. CodeQL analyses every pull request too. The workflows pin each action by its commit, and Dependabot proposes their updates.

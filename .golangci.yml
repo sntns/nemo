@@ -1,0 +1,294 @@
+version: "2"
+
+run:
+  build-tags:
+    - integration
+
+linters:
+  default: standard
+  enable:
+    - depguard
+    - exhaustive
+    - exhaustruct_v5
+    - nolintlint
+  exclusions:
+    rules:
+      # A test, or a suite of tests, ignores a result with a blank.
+      - path: (_test\.go$|orchestratortest/|drivertest/|enginetest/|kubesim/|testutil/)
+        source: '_ :?= '
+        linters: [errcheck]
+      # A test sets only the fields that it is about.
+      - path: _test\.go$
+        linters: [exhaustruct_v5]
+      # A switch names every value of the enums of plan and errdefs, so that a value
+      # that is added later is not forgotten. The other enums are left out here.
+      - text: 'missing cases in [a-z ]+: ([^ep]|p[^l]|pl[^a]|pla[^n]|e[^r]|er[^r])'
+        linters: [exhaustive]
+  settings:
+    # An error is returned, or emitted as a warning. An error that is ignored says
+    # why on its line.
+    errcheck:
+      check-blank: true
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+        - (*text/tabwriter.Writer).Flush
+        - (io.Closer).Close
+        - (io.ReadCloser).Close
+        - (*os.File).Close
+    # These structs are what a phase works with. Every field is set, because a field
+    # that is forgotten compiles.
+    exhaustruct_v5:
+      explicit-mode: true
+      enforce-patterns:
+        - '.+/internal/(load\.BundleLoader|recovery\.Recoverer|planinput\.Builder|statuses\.Reader|apply\.Applier|operation\.Builder|images\.Loader|inputs\.Resolver|planner\.Input)$'
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    depguard:
+      rules:
+        data-packages:
+          files:
+            - "**/pkg/contract/**"
+            - "**/pkg/errdefs/**"
+            - "**/pkg/event/**"
+            - "**/pkg/labels/**"
+            - "**/pkg/manifest/**"
+            - "**/pkg/plan/**"
+            - "**/pkg/status/**"
+            - "**/pkg/target/**"
+          deny:
+            - pkg: github.com/moby/moby
+              desc: a data package does not call Docker
+            - pkg: k8s.io
+              desc: a data package does not call Kubernetes
+        plugin-interfaces:
+          files:
+            - "**/pkg/bundle/*.go"
+            - "**/pkg/driver/*.go"
+            - "**/pkg/orchestrator/*.go"
+            - "**/pkg/plugin/*.go"
+            - "**/pkg/records/*.go"
+            - "!$test"
+          deny:
+            - pkg: github.com/sntns/nemo/internal
+              desc: a plugin can be written outside nemo
+            - pkg: github.com/sntns/nemo/pkg/manifest
+              desc: a plugin knows nothing of the manifest
+            - pkg: github.com/sntns/nemo/pkg/plan
+              desc: a plugin knows nothing of plans
+        manifest-and-plan:
+          files:
+            - "**/pkg/manifest/**"
+            - "**/pkg/plan/**"
+          deny:
+            - pkg: github.com/sntns/nemo/pkg/records
+              desc: the manifest and the plan know nothing of the records
+        gill:
+          list-mode: lax
+          files:
+            - "**/pkg/installer/**"
+            - "**/cmd/gill/**"
+            - "!**/cmd/gill/*_test.go"
+          allow:
+            - github.com/sntns/nemo/internal/decode
+            - github.com/sntns/nemo/internal/testutil
+          deny:
+            - pkg: github.com/sntns/nemo/internal
+              desc: gill runs without nemo
+            - pkg: github.com/sntns/nemo/pkg/manifest
+              desc: gill is given parameters, not the manifest
+            - pkg: github.com/sntns/nemo/pkg/records
+              desc: gill deploys one bundle; the records are those of nemo
+            - pkg: github.com/sntns/nemo/pkg/plan
+              desc: gill deploys one bundle; the plan is that of nemo
+            - pkg: github.com/sntns/nemo/pkg/driver
+              desc: a driver is the side of nemo; it runs gill
+            - pkg: github.com/sntns/nemo/pkg/orchestrator$
+              desc: an orchestrator is the side of nemo; gill uses dockerimage alone
+            - pkg: github.com/sntns/nemo/pkg/orchestrator/compose
+              desc: an orchestrator is the side of nemo; gill uses dockerimage alone
+            - pkg: github.com/sntns/nemo/pkg/orchestrator/kubernetes
+              desc: an orchestrator is the side of nemo; gill uses dockerimage alone
+            - pkg: github.com/sntns/nemo/pkg/orchestrator/swarm
+              desc: an orchestrator is the side of nemo; gill uses dockerimage alone
+        orchestrators:
+          files:
+            - "**/pkg/orchestrator/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/sntns/nemo/pkg/manifest
+              desc: an orchestrator works on a target, and knows nothing of the manifest
+            - pkg: github.com/sntns/nemo/pkg/plan
+              desc: an orchestrator works on a target, and knows nothing of plans
+            - pkg: github.com/sntns/nemo/pkg/records
+              desc: an orchestrator works on a target, and knows nothing of the records
+        drivers:
+          files:
+            - "**/pkg/driver/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/sntns/nemo/pkg/manifest
+              desc: a driver runs an installer, and knows nothing of the manifest
+            - pkg: github.com/sntns/nemo/pkg/plan
+              desc: a driver runs an installer, and knows nothing of plans
+            - pkg: github.com/sntns/nemo/pkg/records
+              desc: a driver runs an installer, and knows nothing of the records
+            - pkg: github.com/sntns/nemo/pkg/orchestrator
+              desc: a driver is given what reaches the target, and does not know the orchestrator
+        cli:
+          files:
+            - "**/cli/**"
+            - "**/cmd/nemo/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/sntns/nemo/internal
+              desc: the CLI calls the engine, and nothing below it
+            - pkg: github.com/sntns/nemo/pkg/bundle/
+              desc: the CLI takes its plugins from builtins
+            - pkg: github.com/sntns/nemo/pkg/driver/
+              desc: the CLI takes its plugins from builtins
+            - pkg: github.com/sntns/nemo/pkg/orchestrator/
+              desc: the CLI takes its plugins from builtins
+            - pkg: github.com/sntns/nemo/pkg/records/
+              desc: the CLI takes its plugins from builtins
+            - pkg: github.com/sntns/nemo/pkg/source/
+              desc: the CLI takes its plugins from builtins
+            - pkg: github.com/moby/moby
+              desc: the CLI does not call Docker
+            - pkg: k8s.io
+              desc: the CLI does not call Kubernetes
+        engine:
+          files:
+            - "**/pkg/engine/**"
+            - "!**/pkg/engine/enginetest/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/sntns/nemo/pkg/builtins
+              desc: a front end gives the engine its plugins
+            - pkg: github.com/sntns/nemo/pkg/bundle/
+              desc: the engine knows where the bundles are by an interface
+            - pkg: github.com/sntns/nemo/pkg/driver/
+              desc: the engine knows a driver by its interface
+            - pkg: github.com/sntns/nemo/pkg/orchestrator/
+              desc: the engine knows an orchestrator by its interface
+            - pkg: github.com/sntns/nemo/pkg/records/
+              desc: the engine knows where the records are by an interface
+            - pkg: github.com/sntns/nemo/pkg/source/
+              desc: the engine knows the sources of values by an interface
+            - pkg: github.com/moby/moby
+              desc: Docker is behind the interfaces of a driver and of an orchestrator
+            - pkg: k8s.io
+              desc: Kubernetes is behind the interfaces of a driver and of an orchestrator
+        below-the-engine:
+          files:
+            - "**/internal/**"
+            - "**/pkg/bundle/**"
+            - "**/pkg/driver/**"
+            - "**/pkg/installer/**"
+            - "**/pkg/orchestrator/**"
+            - "**/pkg/records/**"
+            - "**/pkg/source/**"
+          deny:
+            - pkg: github.com/sntns/nemo/pkg/engine
+              desc: the engine calls it, never the reverse
+            - pkg: github.com/sntns/nemo/pkg/builtins
+              desc: a front end gives the engine its plugins
+        library:
+          files:
+            - "**/internal/**"
+            - "**/pkg/**"
+          deny:
+            - pkg: github.com/sntns/nemo/cli
+              desc: the library serves the CLI, the Terraform provider and any other program
+            - pkg: github.com/spf13/cobra
+              desc: the library serves the CLI, the Terraform provider and any other program
+            - pkg: github.com/charmbracelet
+              desc: the library does not write on a terminal
+        phases:
+          files:
+            - "**/internal/**"
+            - "!**/internal/dockerhost/**"
+            - "!**/internal/kubeconfig/**"
+            - "!**/internal/kubesim/**"
+            - "!**/internal/testutil/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/sntns/nemo/internal/apply
+              desc: the engine calls the phases one after the other, and none calls another
+            - pkg: github.com/sntns/nemo/internal/build
+              desc: a build is not part of a command on a stack
+            - pkg: github.com/sntns/nemo/internal/planinput
+              desc: the engine calls the phases one after the other, and none calls another
+            - pkg: github.com/sntns/nemo/internal/recovery
+              desc: the engine calls the phases one after the other, and none calls another
+            - pkg: github.com/sntns/nemo/internal/statuses
+              desc: the engine calls the phases one after the other, and none calls another
+            - pkg: github.com/sntns/nemo/pkg/bundle/
+              desc: a phase knows where the bundles are by an interface
+            - pkg: github.com/sntns/nemo/pkg/driver/
+              desc: a phase knows a driver by its interface
+            - pkg: github.com/sntns/nemo/pkg/orchestrator/
+              desc: a phase knows an orchestrator by its interface
+            - pkg: github.com/sntns/nemo/pkg/records/
+              desc: a phase knows where the records are by an interface
+            - pkg: github.com/sntns/nemo/pkg/source/
+              desc: a phase knows the sources of values by an interface
+            - pkg: github.com/moby/moby
+              desc: Docker is behind the interfaces of a driver and of an orchestrator
+            - pkg: k8s.io
+              desc: Kubernetes is behind the interfaces of a driver and of an orchestrator
+        planner:
+          list-mode: strict
+          files:
+            - "**/internal/graph/**"
+            - "**/internal/planner/**"
+            - "!$test"
+          allow:
+            - bytes
+            - cmp
+            - context
+            - crypto/sha256
+            - encoding/hex
+            - errors
+            - fmt
+            - iter
+            - maps
+            - slices
+            - sort
+            - strconv
+            - strings
+            - unicode/utf8
+            - github.com/sntns/nemo/internal/graph$
+            - github.com/sntns/nemo/pkg/contract$
+            - github.com/sntns/nemo/pkg/errdefs$
+            - github.com/sntns/nemo/pkg/plan$
+            - github.com/sntns/nemo/pkg/records$
+            - github.com/sntns/nemo/pkg/status$
+            - github.com/sntns/nemo/pkg/target$
+        dockerimage:
+          files:
+            - "**/pkg/orchestrator/dockerimage/**"
+          deny:
+            - pkg: github.com/sntns/nemo/pkg/orchestrator/compose
+              desc: compose and swarm use dockerimage, which uses neither
+            - pkg: github.com/sntns/nemo/pkg/orchestrator/swarm
+              desc: compose and swarm use dockerimage, which uses neither
+        testutil:
+          files:
+            - "!**/internal/testutil/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/sntns/nemo/internal/testutil
+              desc: only tests start containers on the Docker of this machine
+        contract:
+          files:
+            - "**/pkg/contract/**"
+          deny:
+            - pkg: github.com/sntns/nemo/internal
+              desc: nemo and gill both import the contract, and it imports neither
+
+formatters:
+  enable:
+    - gofmt

@@ -3,37 +3,37 @@
 VERSION ?=
 GILL ?= gill:dev
 
-LDFLAGS := -s -w $(if $(VERSION),-X github.com/sntns/nemo/next/cli/version.stamped=$(VERSION))
+LDFLAGS := -s -w $(if $(VERSION),-X github.com/sntns/nemo/cli/version.stamped=$(VERSION))
 
 .PHONY: all build install test integration lint gill gill-oci reference clean help
 
 all: lint test build ## Lint, test and build
 
 build: ## Build nemo into bin/
-	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/nemo ./next/cmd/nemo
+	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/nemo ./cmd/nemo
 
 install: ## Install nemo into GOBIN
-	go install -trimpath -ldflags "$(LDFLAGS)" ./next/cmd/nemo
+	go install -trimpath -ldflags "$(LDFLAGS)" ./cmd/nemo
 
 test: ## Run the tests that need no Docker, on any system
-	go test $(if $(filter Windows_NT,$(OS)),,-race) -count=1 ./next/...
+	go test $(if $(filter Windows_NT,$(OS)),,-race) -count=1 ./...
 
 integration: ## Run the integration tests, which start their own Dockers on the Docker of this machine
-	go test -tags integration -count=1 -timeout 20m ./next/...
+	go test -tags integration -count=1 -timeout 20m ./...
 
 lint: ## Run golangci-lint
-	golangci-lint run -c next/.golangci.yml ./next/...
+	golangci-lint run ./...
 
 gill: ## Build gill's image into the local Docker, as $(GILL)
-	docker build -f next/build/gill/Dockerfile -t $(GILL) .
+	docker build -f build/gill/Dockerfile -t $(GILL) .
 
 gill-oci: ## Build gill as an OCI layout, for NEMO_INSTALLER=oci:$(CURDIR)/bin/gill.oci
 	rm -rf bin/gill.oci
-	docker buildx build -f next/build/gill/Dockerfile --provenance=false --output type=oci,dest=bin/gill.oci,tar=false .
+	docker buildx build -f build/gill/Dockerfile --provenance=false --output type=oci,dest=bin/gill.oci,tar=false .
 
 reference: ## Write the reference of the commands into docs/reference/cli
 	rm -rf docs/reference/cli && mkdir -p docs/reference/cli
-	NEMO_INSTALLER= go run ./next/cmd/nemo reference docs/reference/cli
+	NEMO_INSTALLER= go run ./cmd/nemo reference docs/reference/cli
 
 clean: ## Remove what the build wrote
 	rm -rf bin dist

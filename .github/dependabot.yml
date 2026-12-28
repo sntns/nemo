@@ -19,7 +19,7 @@ updates:
       actions:
         patterns: ["*"]
   - package-ecosystem: docker
-    directory: /next/build/gill
+    directory: /build/gill
     schedule:
       interval: weekly
     cooldown:
