@@ -2,6 +2,7 @@ package convert_test
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/compose-spec/compose-go/v2/types"
@@ -280,5 +281,49 @@ func TestServiceError(t *testing.T) {
 				t.Errorf("expected the error %q, got %v", tc.expectedError, err)
 			}
 		})
+	}
+}
+
+// testdata/converted.json does not have these fields.
+func TestServiceContainerFields(t *testing.T) {
+	web := types.ServiceConfig{Name: "web"}
+	web.Image = "nginx"
+	web.ReadOnly = true
+	web.Tty = true
+	web.StdinOpen = true
+	web.CapDrop = []string{"MKNOD"}
+	web.Sysctls = types.Mapping{"net.core.somaxconn": "1024"}
+	web.GroupAdd = []string{"100"}
+	web.DNSOpts = []string{"ndots:2"}
+	mode := types.FileMode(0o440)
+	web.Secrets = []types.ServiceSecretConfig{{Source: "token", Target: "/etc/web/token", UID: "1000", GID: "1001", Mode: &mode}}
+
+	serviceSpec, err := convertService(&types.Project{Name: "shop"}, web)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	containerSpec := serviceSpec.TaskTemplate.ContainerSpec
+	if !containerSpec.ReadOnly || !containerSpec.TTY || !containerSpec.OpenStdin {
+		t.Errorf("expected read_only, tty and stdin_open, got %+v", containerSpec)
+	}
+	if !slices.Contains(containerSpec.CapabilityDrop, "CAP_MKNOD") && !slices.Contains(containerSpec.CapabilityDrop, "MKNOD") {
+		t.Errorf("expected cap_drop MKNOD, got %v", containerSpec.CapabilityDrop)
+	}
+	if containerSpec.Sysctls["net.core.somaxconn"] != "1024" {
+		t.Errorf("expected the sysctl, got %v", containerSpec.Sysctls)
+	}
+	if !slices.Equal(containerSpec.Groups, []string{"100"}) {
+		t.Errorf("expected group_add 100, got %v", containerSpec.Groups)
+	}
+	if containerSpec.DNSConfig == nil || !slices.Equal(containerSpec.DNSConfig.Options, []string{"ndots:2"}) {
+		t.Errorf("expected dns_opt ndots:2, got %+v", containerSpec.DNSConfig)
+	}
+	if len(containerSpec.Secrets) != 1 {
+		t.Fatalf("expected one secret, got %+v", containerSpec.Secrets)
+	}
+	expectedFile := swarm.SecretReferenceFileTarget{Name: "/etc/web/token", UID: "1000", GID: "1001", Mode: 0o440}
+	if file := containerSpec.Secrets[0].File; file == nil || *file != expectedFile {
+		t.Errorf("expected the file %+v, got %+v", expectedFile, file)
 	}
 }

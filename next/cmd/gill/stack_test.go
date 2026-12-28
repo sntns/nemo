@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	cerrdefs "github.com/containerd/errdefs"
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/api/types/container"
@@ -184,6 +185,9 @@ func (stack *testStack) listServiceContainers(serviceName string, all bool) []co
 	var serviceContainers []container.InspectResponse
 	for _, containerSummary := range containers.Items {
 		result, err := stack.dockerClient.ContainerInspect(stack.t.Context(), containerSummary.ID, client.ContainerInspectOptions{})
+		if cerrdefs.IsNotFound(err) {
+			continue // it was removed since the list
+		}
 		if err != nil {
 			stack.t.Fatal(err)
 		}

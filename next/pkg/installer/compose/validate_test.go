@@ -1,6 +1,7 @@
 package compose
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,6 +16,7 @@ func TestValidateWarnings(t *testing.T) {
 		web.Deploy = &types.DeployConfig{
 			Placement:    types.Placement{Constraints: []string{"node.role==manager"}},
 			UpdateConfig: &types.UpdateConfig{},
+			Labels:       types.Labels{"tier": "back"},
 		}
 	})
 	var events event.Recorder
@@ -26,17 +28,25 @@ func TestValidateWarnings(t *testing.T) {
 		t.Errorf("expected no error, got %v", err)
 	}
 	warnings := events.Events()
-	if len(warnings) != 2 {
-		t.Fatalf("expected 2 warnings, got %+v", warnings)
+	var warningResources []string
+	for _, warning := range warnings {
+		if warning.Kind != event.Warning {
+			t.Errorf("expected only warnings, got %+v", warning)
+		}
+		warningResources = append(warningResources, warning.Resource)
 	}
-	if warnings[0].Kind != event.Warning || warnings[0].Resource != "services.web.deploy.placement" {
-		t.Errorf("expected a warning on the placement, got %+v", warnings[0])
+	slices.Sort(warningResources)
+	expectedResources := []string{"services.web.deploy.labels", "services.web.deploy.placement", "services.web.deploy.update_config"}
+	if !slices.Equal(warningResources, expectedResources) {
+		t.Errorf("expected warnings on %q, got %q", expectedResources, warningResources)
 	}
 }
 
 func TestValidateErrors(t *testing.T) {
 	project := newWebProject(func(web *types.ServiceConfig, composeProject *types.Project) {
 		web.ContainerName = "web"
+		web.Links = []string{"database"}
+		web.Gpus = []types.DeviceRequest{{Count: 1}}
 		web.Deploy = &types.DeployConfig{Mode: "global"}
 		web.Volumes = []types.ServiceVolumeConfig{
 			{Type: types.VolumeTypeBind, Source: "/cnab/app/data", Target: "/data"},
@@ -52,6 +62,8 @@ func TestValidateErrors(t *testing.T) {
 
 	expectedProblems := []string{
 		"services.web.container_name",
+		"services.web.links: not supported: legacy links, use networks",
+		"services.web.gpus: not supported by Compose",
 		"services.web.deploy.mode",
 		"services.web.volumes[0].source: a bind mount needs an absolute path",
 		"configs.page.external: not supported: configs are files copied into the containers",

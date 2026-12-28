@@ -280,7 +280,7 @@ func TestInstallServiceThatKeepsEnding(t *testing.T) {
 services:
   web:
     image: busybox:1.37
-    command: ["sh", "-c", "sleep 3; echo no database; exit 5"]
+    command: ["sh", "-c", "sleep 1; echo no database; exit 5"]
     deploy: {restart_policy: {condition: any, delay: 100ms}}
 `)
 		web.parameters["nemo-timeout"] = "12s"
