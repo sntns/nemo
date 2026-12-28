@@ -34,7 +34,6 @@ jobs:
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: v2.15
-          args: --config next/.golangci.yml ./next/...
 
   reference:
     name: Reference
@@ -140,7 +139,7 @@ jobs:
       output: image
       push: false
       context: .
-      file: next/build/gill/Dockerfile
+      file: build/gill/Dockerfile
       platforms: linux/amd64,linux/arm64
       cache: true
       cache-scope: gill
