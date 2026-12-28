@@ -144,8 +144,8 @@ func quoteForShell(argument string) string {
 		return argument
 	}
 	if runtime.GOOS == "windows" {
-		// cmd.exe does not know the single quote, and no path has a double quote.
-		return `"` + argument + `"`
+		// cmd.exe does not know the single quote. It reads two double quotes as one.
+		return `"` + strings.ReplaceAll(argument, `"`, `""`) + `"`
 	}
 	return "'" + strings.ReplaceAll(argument, "'", `'\''`) + "'"
 }
