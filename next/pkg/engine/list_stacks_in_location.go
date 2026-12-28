@@ -25,5 +25,9 @@ func (e *Engine) ListStacksInLocation(ctx context.Context, recordsLocation strin
 	if !ok {
 		return nil, errdefs.Errorf(errdefs.ErrUnsupported, "%s: listing the stacks is not supported for %s records", openedStore.Describe(), location.Scheme)
 	}
-	return stackLister.ListStacks(ctx)
+	stackNames, err := stackLister.ListStacks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return sanitizeValue(stackNames), nil
 }

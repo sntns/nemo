@@ -1,6 +1,13 @@
 package s3
 
-import "context"
+import (
+	"context"
+	"errors"
+)
+
+// ErrRefused is the error of a call that S3 refused. The SDK sends a request again when its
+// answer is lost: S3 may have done the first one and refused the second one.
+var ErrRefused = errors.New("refused")
 
 // Client is what this store needs from S3, on one bucket.
 type Client interface {
@@ -16,4 +23,6 @@ type Client interface {
 	// DeleteObject removes an object. It does nothing if the object does not
 	// exist.
 	DeleteObject(ctx context.Context, key string) error
+	// ListKeys returns the keys of all the objects that start with a prefix.
+	ListKeys(ctx context.Context, prefix string) ([]string, error)
 }

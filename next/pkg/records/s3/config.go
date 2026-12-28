@@ -1,6 +1,7 @@
 package s3
 
 import (
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -28,12 +29,19 @@ func ParseConfig(location records.Location) (Config, error) {
 		Bucket: location.URL.Host,
 		Prefix: strings.Trim(location.URL.Path, "/"),
 	}
-	for name, values := range location.URL.Query() {
+	settings, err := url.ParseQuery(location.URL.RawQuery)
+	if err != nil {
+		return Config{}, errdefs.Errorf(errdefs.ErrInvalid, "the settings after ? cannot be read: write them as name=value, with & between them")
+	}
+	for name, values := range settings {
 		value := values[len(values)-1]
 		switch name {
 		case "region":
 			config.Region = value
 		case "endpoint":
+			if err := validateEndpoint(value); err != nil {
+				return Config{}, err
+			}
 			config.Endpoint = value
 		case "profile":
 			config.Profile = value
@@ -50,4 +58,17 @@ func ParseConfig(location records.Location) (Config, error) {
 		}
 	}
 	return config, nil
+}
+
+// validateEndpoint returns an error that never shows the endpoint, because it may contain a
+// password.
+func validateEndpoint(endpoint string) error {
+	endpointURL, err := url.Parse(endpoint)
+	if err != nil || endpointURL.Host == "" || (endpointURL.Scheme != "https" && endpointURL.Scheme != "http") {
+		return errdefs.Errorf(errdefs.ErrInvalid, "endpoint: expected a URL such as https://s3.example.com")
+	}
+	if endpointURL.User != nil {
+		return errdefs.Errorf(errdefs.ErrInvalid, "endpoint: credentials are not allowed in the location, give them in the environment")
+	}
+	return nil
 }
