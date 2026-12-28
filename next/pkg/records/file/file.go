@@ -1,8 +1,10 @@
-// Package file saves the records in a folder. The folder has the document,
-// which only its owner can read, and a lock file, which nemo locks with flock.
-// The lock ends when its process ends. On some network file systems, the other
-// machines do not see a flock. A folder on such a file system must be used by
-// one machine at a time.
+// Package file saves the records in a folder. The folder has the document and a lock
+// file, which nemo locks with flock, or with LockFileEx on Windows. The lock ends when
+// its process ends. On some network file systems, the other machines do not see this
+// lock. A folder on such a file system must be used by one machine at a time.
+//
+// Only the owner of the document can read it. On Windows, it has the permissions of the
+// folder where it is.
 package file
 
 import (
@@ -12,8 +14,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-
-	"github.com/moby/sys/atomicwriter"
 
 	"github.com/sntns/nemo/next/pkg/errdefs"
 	"github.com/sntns/nemo/next/pkg/records"
@@ -69,7 +69,7 @@ func (s *Store) Put(_ context.Context, document []byte) error {
 	if err := os.MkdirAll(s.folder, 0o700); err != nil {
 		return err
 	}
-	return atomicwriter.WriteFile(filepath.Join(s.folder, documentFileName), document, 0o600)
+	return replaceFile(filepath.Join(s.folder, documentFileName), document)
 }
 
 func (s *Store) Delete(context.Context) error {
@@ -135,8 +135,9 @@ func (s *Store) Unlock(_ context.Context, lockID string) error {
 	lockFile := s.lockFile
 	s.lockFile = nil
 	truncateError := lockFile.Truncate(0)
+	unlockError := funlock(lockFile)
 	closeError := lockFile.Close()
-	return errors.Join(truncateError, closeError)
+	return errors.Join(truncateError, unlockError, closeError)
 }
 
 // ListStacks returns the subfolders that have a document. An error to read one

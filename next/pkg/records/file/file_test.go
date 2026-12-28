@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/sntns/nemo/next/pkg/errdefs"
 	"github.com/sntns/nemo/next/pkg/records"
@@ -218,4 +219,23 @@ func TestUnlockOfAnotherProcess(t *testing.T) {
 	if err := holder.Unlock(t.Context(), "1"); err != nil {
 		t.Error(err)
 	}
+}
+
+// Windows refuses to replace a file that another program reads.
+func TestPutWhileAnotherReads(t *testing.T) {
+	folder := t.TempDir()
+	recordsStore := file.New(folder)
+	if err := recordsStore.Put(t.Context(), []byte("one")); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := os.Open(filepath.Join(folder, "stack.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(200*time.Millisecond, func() { reader.Close() })
+
+	if err := recordsStore.Put(t.Context(), []byte("two")); err != nil {
+		t.Fatal(err)
+	}
+	assertOnlyDocument(t, folder, "two")
 }
