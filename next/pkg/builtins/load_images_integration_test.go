@@ -323,6 +323,44 @@ func TestLoadImages(t *testing.T) {
 	}
 }
 
+// The bundles come from two versions of nemo, each with its own installer image, and both
+// images have the same repository. The upgrade of one bundle leaves the image of the other.
+func TestLoadTwoInstallerImages(t *testing.T) {
+	for _, orchestratorName := range []string{"compose", "swarm"} {
+		t.Run(orchestratorName, func(t *testing.T) {
+			env := newSiteEnv(t, orchestratorName)
+			newerGillIndex := buildImageIndex(t, "../../cmd/gill", "-s -w", "cnab/app/run", "gill")
+			if err := os.RemoveAll(filepath.Join(env.folder, "nemo-test-gill.oci")); err != nil {
+				t.Fatal(err)
+			}
+			writeImageLayout(t, env.folder, "nemo-test-gill", newerGillIndex)
+			env.buildSiteBundle("web")
+
+			loadedImages := env.mustUp()
+			if !slices.Equal(loadedImages, []string{"gill", "gill", "server"}) {
+				t.Errorf("expected the two installer images and server to be loaded, got %v", loadedImages)
+			}
+			loadedImages = env.mustUp()
+			if len(loadedImages) > 0 {
+				t.Errorf("expected the images to stay after an up, got %v loaded again", loadedImages)
+			}
+
+			_, err := env.engine.Down(t.Context(), env.stack, engine.DownOptions{Installations: []string{"api"}, RemoveImages: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			loadedImages = env.mustUp()
+			if !slices.Equal(loadedImages, []string{"gill"}) {
+				t.Errorf("expected only the installer image of api to be loaded again, got %v", loadedImages)
+			}
+			env.mustDown()
+			if imageTags := env.listImageTags(); len(imageTags) > 0 {
+				t.Errorf("expected a down to remove the images, got %v", imageTags)
+			}
+		})
+	}
+}
+
 // nestImageIndex puts an index in another, which leaves the platforms to the configs
 // of the images.
 func nestImageIndex(t *testing.T, imageIndex v1.ImageIndex) v1.ImageIndex {
