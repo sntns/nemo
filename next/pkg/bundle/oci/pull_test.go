@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -428,5 +429,17 @@ func TestPullErrors(t *testing.T) {
 				t.Errorf("expected the error %q, got %v", test.expectedError, err)
 			}
 		})
+	}
+}
+
+// Reading a device or a pipe may never end.
+func TestPullRefusesAFileThatIsNotRegular(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the devices of Windows have no path")
+	}
+	bench := newTestBench(t)
+	_, err := bench.Pull(t.Context(), "/dev/zero", "")
+	if !errors.Is(err, errdefs.ErrInvalid) || !strings.Contains(err.Error(), "this is not a regular file") {
+		t.Errorf("expected the device refused, got %v", err)
 	}
 }

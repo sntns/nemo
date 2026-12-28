@@ -3,6 +3,7 @@ package store
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -28,11 +29,23 @@ func New(home string) *Store {
 
 // Load returns the manifest of a stack, or errdefs.ErrNotFound.
 func (s *Store) Load(name string) (*manifest.Manifest, error) {
+	stackManifest, err := s.LoadWithoutValidation(name)
+	if err != nil {
+		return nil, err
+	}
+	if err := stackManifest.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: %w", s.manifestPath(name), err)
+	}
+	return stackManifest, nil
+}
+
+// LoadWithoutValidation is Load for a caller that corrects the manifest.
+func (s *Store) LoadWithoutValidation(name string) (*manifest.Manifest, error) {
 	if err := manifest.ValidateStackName(name); err != nil {
 		return nil, err
 	}
 	path := s.manifestPath(name)
-	stackManifest, err := manifest.Load(path)
+	stackManifest, err := manifest.LoadWithoutValidation(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, errdefs.Errorf(errdefs.ErrNotFound, "no saved manifest for stack %s", name)
 	}

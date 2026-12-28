@@ -19,6 +19,7 @@ import (
 // NemoCli holds the streams, the home and the engine settings that every command
 // runs with.
 type NemoCli struct {
+	in            io.Reader
 	out           io.Writer
 	err           io.Writer
 	home          string
@@ -30,8 +31,9 @@ type NemoCli struct {
 // and the version of this build, unless an option says otherwise.
 func NewNemoCli(opts ...CLIOption) (*NemoCli, error) {
 	// On Windows, this makes the console understand the escape sequences.
-	_, stdout, stderr := term.StdStreams()
+	stdin, stdout, stderr := term.StdStreams()
 	cli := &NemoCli{
+		in:      stdin,
 		out:     stdout,
 		err:     stderr,
 		version: version.Version(),
@@ -59,6 +61,9 @@ func (cli *NemoCli) AddFlags(flags *pflag.FlagSet) {
 		return nil
 	})
 }
+
+// In returns the reader of what the person types.
+func (cli *NemoCli) In() io.Reader { return cli.in }
 
 // Out returns the writer for the result of a command.
 func (cli *NemoCli) Out() io.Writer { return cli.out }

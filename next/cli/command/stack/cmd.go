@@ -10,6 +10,8 @@ import (
 // NewStackCommand returns the "nemo stack" command.
 func NewStackCommand(nemoCli *command.NemoCli) *cobra.Command {
 	return command.NewGroupCommand("stack", "Manage the saved stacks, their records and their locks",
+		newCreateCommand(nemoCli),
+		newEditCommand(nemoCli),
 		newImportCommand(nemoCli),
 		newUseCommand(nemoCli),
 		newInspectCommand(nemoCli),

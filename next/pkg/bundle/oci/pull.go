@@ -47,6 +47,9 @@ func (s *Source) Pull(ctx context.Context, address, digest string) (bundle.Pulle
 	if info.IsDir() {
 		return bundle.PulledBundle{}, errdefs.Errorf(errdefs.ErrInvalid, "%s: this is a folder, not a bundle.json: for an OCI layout, write oci:%s", address, address)
 	}
+	if !info.Mode().IsRegular() {
+		return bundle.PulledBundle{}, errdefs.Errorf(errdefs.ErrInvalid, "%s: this is not a regular file", address)
+	}
 	bundleJSON, err := os.ReadFile(parsedAddress.Path)
 	if err != nil {
 		return bundle.PulledBundle{}, describeError(err, parsedAddress)
