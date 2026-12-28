@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/docker/cli/cli/config"
+
 	"github.com/sntns/nemo/next/internal/dockerhost"
 )
 
@@ -46,6 +48,10 @@ func TestReadRegistryLogins(t *testing.T) {
 			podmanFile := filepath.Join(home, "podman.json")
 			t.Setenv("HOME", home)
 			t.Setenv("DOCKER_CONFIG", dockerConfigFolder)
+			// The library of docker reads DOCKER_CONFIG once.
+			previousFolder := config.Dir()
+			config.SetDir(dockerConfigFolder)
+			t.Cleanup(func() { config.SetDir(previousFolder) })
 			t.Setenv("REGISTRY_AUTH_FILE", podmanFile)
 			t.Setenv("DOCKER_AUTH_CONFIG", "")
 			if test.environmentUser != "" {

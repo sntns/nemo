@@ -18,7 +18,7 @@ func TestInstallationVersionOfBundleFile(t *testing.T) {
 			env := newTestEnv(t)
 			// The remote has an addon too: --version alone must not take it.
 			env.pushBundle("docker://registry.example.com/shop/addon", "2.0.0", map[string]any{})
-			addon := "  - {name: addon, bundle: {file: \"" + env.addonAddress() + "\"}}\n"
+			addon := "  - {name: addon, bundle: {file: '" + env.addonAddress() + "'}}\n"
 			env.mustRun("stack", "import", env.writeFile("shop.yaml", shopYAML+addon))
 			env.mustRun("up")
 			manifestBefore := env.mustRun("stack", "inspect").stdout

@@ -103,6 +103,7 @@ func (fake *FakeTarget) LoadImage(ctx context.Context, image target.Image, repor
 				return err
 			}
 			blobSize, err := io.Copy(io.Discard, content)
+			content.Close()
 			if err != nil {
 				return err
 			}
@@ -121,6 +122,7 @@ func (fake *FakeTarget) LoadImage(ctx context.Context, image target.Image, repor
 		if err != nil {
 			return err
 		}
+		defer configFile.Close()
 		var config ocispec.Image
 		if err := json.NewDecoder(configFile).Decode(&config); err != nil {
 			return fmt.Errorf("reading the config of image %s: %w", image.Name, err)

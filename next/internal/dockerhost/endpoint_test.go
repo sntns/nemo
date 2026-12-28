@@ -2,6 +2,7 @@ package dockerhost_test
 
 import (
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -196,6 +197,10 @@ func TestResolveEndpoint(t *testing.T) {
 				t.Errorf("expected the description %s, got %s", test.expectedDescription, description)
 			}
 
+			if runtime.GOOS == "windows" {
+				// Docker's default there: localhost may be ::1.
+				test.expectedHost = strings.Replace(test.expectedHost, "//localhost:", "//127.0.0.1:", 1)
+			}
 			resolvedEndpoint, err := dockerhost.ResolveEndpoint(test.endpoint)
 			if test.expectedError == "" && err != nil {
 				t.Fatal(err)

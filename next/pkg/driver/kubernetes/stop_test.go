@@ -323,7 +323,9 @@ func TestStopTimeout(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				cluster := kubesim.New(t)
 				cluster.SetGracePeriod(time.Hour)
+				started := make(chan struct{})
 				cluster.RegisterProgram("legacy-installer", func(context.Context, *kubesim.Process) int {
+					close(started)
 					time.Sleep(10 * time.Minute)
 					return 0
 				})
@@ -332,7 +334,7 @@ func TestStopTimeout(t *testing.T) {
 				if err := kubernetesDriver.Start(t.Context(), operation); err != nil {
 					t.Fatal(err)
 				}
-				synctest.Wait()
+				<-started
 				var isAway atomic.Bool
 				isAway.Store(testCase.clusterError != nil)
 				cluster.Client.PrependReactor("get", "jobs", func(k8stesting.Action) (bool, runtime.Object, error) {
@@ -362,7 +364,9 @@ func TestRemoveTimeout(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		cluster := kubesim.New(t)
 		cluster.SetGracePeriod(time.Hour)
+		started := make(chan struct{})
 		cluster.RegisterProgram("legacy-installer", func(context.Context, *kubesim.Process) int {
+			close(started)
 			time.Sleep(time.Minute)
 			return 0
 		})
@@ -371,7 +375,7 @@ func TestRemoveTimeout(t *testing.T) {
 		if err := kubernetesDriver.Start(t.Context(), operation); err != nil {
 			t.Fatal(err)
 		}
-		synctest.Wait()
+		<-started
 
 		err := kubernetesDriver.Remove(t.Context(), operation.RunReference)
 

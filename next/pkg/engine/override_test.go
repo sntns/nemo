@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -248,6 +249,9 @@ func TestUpInvalidOverride(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			if runtime.GOOS == "windows" && strings.Contains(tc.overrideYAML, "KEYSTORE") {
+				t.Skip("a variable of Windows is always a text")
+			}
 			world := newWorldWithProxy(t)
 			shop := Stack{
 				Manifest: decodeManifest(t, manifestWithProxy+tc.overrideYAML),
