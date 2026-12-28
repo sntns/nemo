@@ -1,70 +1,90 @@
 # Offline sites
 
-Some sites have no internet access and no registry: a secure facility, a ship, a remote plant, a customer network that only lets people in. nemo deploys there with the same bundles and the same commands as anywhere else: the bundles travel as directories, and their images are loaded straight into the target's Docker.
+Some sites have no internet and no registry. nemo deploys there with the same bundles and the same commands. The bundles travel as folders, and nemo loads their images into the Docker of the site.
 
-```mermaid
-flowchart LR
-    registry[("registry")] -- "nemo bundle copy" --> disk[("disk<br/>api.oci · database.oci · ...")]
-    disk -- "carried on site" --> site["site<br/>nemo up, images: load"]
-```
+## 1. Prepare the disk
 
-## 1. Prepare the delivery
-
-On a connected machine, copy each bundle of the release, with all its images and gill, to an OCI layout directory on the disk you will carry:
+On a machine that reaches the registry, copy each bundle. A copy has all the images of the bundle, and its installer.
 
 ```bash
-for component in database api frontend; do
-  nemo bundle copy "docker://registry.example.com/shop/$component:1.4.0" "oci:/media/delivery/$component.oci"
-done
+nemo bundle copy docker://registry.example.com/shop/database:2.1.0 oci:/media/delivery/database.oci
+nemo bundle copy docker://registry.example.com/shop/api:1.4.0 oci:/media/delivery/api.oci
 ```
 
-A bundle built by your pipeline into OCI layouts (`nemo bundle build -o oci:...`) can be copied as is: it already holds everything.
+If your pipeline already builds bundles into folders, with `nemo bundle build -o oci:...`, take these folders as they are.
 
-Add the stack's manifest, without a `remote`: it is given on site. Set `images: load`, since there is no registry to pull from:
+Copy the bundles that the others depend on too. On site, nemo cannot fetch what is missing.
+
+Add the manifest to the disk. `images: load` tells nemo to load the images, and `remote` says where the bundles are, from the folder of the manifest:
 
 ```yaml
-# /media/delivery/stack.yaml
+# /media/delivery/shop.yaml
+schemaVersion: 1
 name: shop
 target:
   orchestrator: compose
-  configuration:
-    images: load
-    volumes:
-      data:
-        driver: local
+  images: load
+remote: oci:{{ .Component }}.oci
 installations:
   - name: database
-    bundle: { version: 2.1.0 }
+    bundle:
+      version: 2.1.0
   - name: api
-    bundle: { version: 1.4.0 }
-  - name: frontend
-    bundle: { version: 1.4.0 }
+    bundle:
+      version: 1.4.0
 ```
 
-Add the `nemo` binary for the site's platform, from the [release](https://github.com/sntns/nemo/releases/latest) archives. Nothing else is needed: gill is inside each bundle.
+Add the `nemo` program for the machine of the site. Nothing else is needed.
 
 ## 2. Deploy on site
 
 ```bash
-nemo stack import /media/delivery/stack.yaml --remote "oci:/media/delivery/{{ .Component }}.oci"
+nemo up -f /media/delivery/shop.yaml
+```
+
+To give the settings of the site, save the stack first:
+
+```bash
+nemo stack import /media/delivery/shop.yaml --yes
+nemo stack set --param domain=shop.example.com --credential tls-key=path:/etc/shop/tls.key
 nemo up
 ```
 
-For each installation, nemo reads the bundle from the disk, loads its images and gill's into the target's Docker, and runs gill. Images are tagged after their digest, so the next delivery never overwrites a running image by mistake.
+Without `--yes`, `nemo stack import` opens an editor. It shows which parameters and credentials are missing, and asks for them.
 
-If the site needs its own settings, a customer's domain, its certificates, give them before `nemo up`:
-
-```bash
-nemo stack set --param domain=shop.customer.example --credential tls-key=path:/etc/shop/tls.key
-```
-
-Or let the operator on site answer the editor: `nemo stack create` lists the bundles of the directory, asks for the target and for everything they declare, and writes the manifest.
+The saved manifest has the full path of the disk. Mount the disk at the same place next time, or give the new one: `nemo stack set --remote "oci:/mnt/usb/{{ .Component }}.oci"`.
 
 ## 3. The next delivery
 
-Copy the new versions to a disk, update the versions in the manifest, and run `nemo up` again: nemo upgrades what changed, and keeps the history of both deliveries.
+Copy the new bundles to a disk, change the versions in the manifest, and run `nemo up` again. nemo only loads the images that the site does not have.
 
-## Limits
+nemo does not remove the images of the former version. `docker image prune -a` removes those that no container uses.
 
-- `images: load` sends the images to one Docker: Compose, or a swarm of a single node. A swarm of several nodes needs a registry its nodes can pull from; run one on site and `nemo bundle copy` the bundles into it, then use `images: registry`.
-- A dependency that the delivery does not include can't be pulled on site: deliver every bundle the stack needs, dependencies included. nemo looks for dependencies at the stack's `remote` first.
+To uninstall the stack, `nemo down` does not need the disk if the images are still in the Docker of the site.
+
+## Several machines
+
+`images: load` works with one Docker: Compose, or a Swarm of one node. A Swarm of several nodes needs a registry on site. Copy the bundles from the disk into it:
+
+```bash
+nemo bundle copy oci:/media/delivery/api.oci docker://registry.site.example.com/shop/api
+```
+
+Then remove `images: load` from the manifest, and change `remote`:
+
+```yaml
+schemaVersion: 1
+name: shop
+target:
+  orchestrator: swarm
+remote: docker://registry.site.example.com/shop/{{ .Component }}:{{ .Version }}
+installations:
+  - name: database
+    bundle:
+      version: 2.1.0
+  - name: api
+    bundle:
+      version: 1.4.0
+```
+
+The copy does not change the bundle: its digest stays the same.

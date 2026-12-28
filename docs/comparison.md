@@ -1,47 +1,62 @@
 # Comparison
 
-nemo sits between the tools that run containers on Docker and the tools that orchestrate deployments. This page says where it overlaps with tools you may already use, and where it differs.
+This page says where nemo overlaps with other tools, and when to choose the other one.
 
 ## Docker Compose
 
-`docker compose up` runs one project on one Docker, from files on the machine that runs it.
+`docker compose up` runs one project, from its files, on one Docker.
 
-nemo keeps the compose format and adds what a deployment needs around it: each project becomes a versioned bundle with its images pinned by digest; several bundles deploy together in dependency order; the target can be remote, a swarm, or offline; settings and secrets are declared and given per environment; and every action is recorded. Containers created by nemo on a Compose target are labeled as Compose labels them, so `docker compose ps` and `docker compose logs` keep working.
+nemo starts from the same compose files. It adds a version and the digests of the images to each project, deploys several projects in the order of their dependencies, and records what it did. The same project also runs on a Swarm.
 
-Use Docker Compose alone for one project you run by hand. Use nemo when the same projects must be deployed, versioned and tracked across several environments.
+**Choose Docker Compose** for one project on one machine, or while you write the compose file.
 
 ## Docker Swarm stacks
 
-`docker stack deploy` applies one compose file to a swarm, and returns as soon as the services are created.
+`docker stack deploy` deploys one compose file on a Swarm. It does not follow dependencies between stacks.
 
-nemo deploys the same files to a swarm, and also orders several stacks by their dependencies, waits until each service's tasks run and stay up before going on, versions configs and secrets by their content so that changes roll the services, pins images by digest so that every node runs the same one, and records each deployment. The same bundles also run on Compose targets, without Swarm.
+nemo deploys several compose files as one stack, in order. It waits until the tasks run and stay up, and gives new names to the configs and the secrets that change. The same bundles also run without Swarm.
+
+**Choose `docker stack deploy`** if one file describes everything and you need no history.
 
 ## Porter
 
-[Porter](https://porter.sh) is a general CNAB tool: bundles describe their installation with `porter.yaml` and mixins (Helm, Terraform, cloud CLIs, scripts), for any kind of target.
+[Porter](https://porter.sh) builds and runs CNAB bundles of any kind. You describe the installation in `porter.yaml`, with Helm, Terraform, scripts or the command line of a cloud.
 
-nemo is specialised for applications made of containers on Docker. Its bundles are made from the compose files you already have, with no installer to write: gill deploys them with Compose or Swarm. On top of CNAB, it adds stacks of bundles on one target, image loading without a registry, volume types per target, live progress, status and logs. Both follow CNAB. Porter installs nemo's bundles, with `--allow-docker-host-access` for gill. nemo refuses Porter's: every bundle Porter builds requires `sh.porter.file-parameters`, an extension of Porter's own, outside the CNAB spec, and a CNAB runtime refuses a bundle that requires an extension it does not honour.
+nemo builds one kind of bundle: a compose file, for Compose or Swarm. You do not write how to install it. nemo also deploys a stack of several bundles from one manifest, which can be on Kubernetes if the bundles have their own installer.
+
+The two work together, because both follow CNAB:
+
+- nemo can deploy the bundles that Porter builds, next to its own.
+- Porter can install one bundle that nemo built. It must give the installer access to Docker (`--allow-docker-host-access`). There is then no stack: no dependencies and no loading of images. See [Standards](reference/standards.md).
+
+**Choose Porter** to build a bundle that installs something else than containers on Docker.
 
 ## Helm
 
-[Helm](https://helm.sh) packages and deploys applications on Kubernetes: charts, values, releases and their history.
+[Helm](https://helm.sh) packages and deploys applications on Kubernetes.
 
-nemo brings the same ideas to Docker: bundles are versioned packages like charts, parameters and credentials are values, installations and their runs are releases and their history. It targets Docker Engine, on one machine or a swarm, where running Kubernetes would be too much: edge devices, customer servers, small clusters, developer machines.
+The ideas are close: a bundle is like a chart, an installation is like a release. But nemo does not write Kubernetes objects. The bundles that it builds are for Docker, where a Kubernetes cluster would be too much: a laptop, one server, a small Swarm.
+
+One difference matters: nemo has no rollback command. To go back, put the former version in the manifest and run `nemo up`.
+
+**Choose Helm** if your application runs on Kubernetes.
 
 ## Kamal
 
-[Kamal](https://kamal-deploy.org) deploys web applications to servers over SSH with Docker, with zero-downtime switches through its proxy.
+[Kamal](https://kamal-deploy.org) deploys a web application on servers over SSH. It has a proxy that moves the traffic to the new version without interruption.
 
-nemo deploys platforms made of many services, described by compose files, with their dependencies, volumes, configs and secrets, on Compose or Swarm, and works without network on site. Kamal focuses on one web application and its accessories, with a convention-driven configuration.
+nemo has no proxy. With Compose, it replaces a container by stopping the former one, so a service with one container is down for a moment. nemo is for an application of many parts, with their dependencies, volumes and secrets, and also works without a network.
 
-## Scripts and configuration management
+**Choose Kamal** for one web application on a few servers.
 
-Shell scripts, Makefiles or Ansible playbooks that run `docker compose` or `docker stack deploy` on each server can do anything, and must do everything: ordering, waiting, passing secrets, cleaning up removed services, remembering versions.
+## Scripts and Ansible
 
-nemo replaces that glue with a declarative manifest and a single command that brings each target to it. Configuration management tools remain useful to prepare the hosts: install Docker, users, firewalls, storage.
+A script or a playbook can run `docker compose` on each server. It must then also handle the order, the wait, the secrets, the services that you remove, and the versions.
+
+nemo does this part from a manifest. It does not prepare the machines: Ansible is still a good tool to install Docker, users and firewalls.
 
 ## Terraform
 
-[Terraform](https://www.terraform.io) provisions infrastructure: machines, networks, DNS, managed services.
+[Terraform](https://www.terraform.io) creates machines, networks and cloud services.
 
-nemo deploys what runs on that infrastructure's Docker. The two work together: Terraform creates the hosts, nemo deploys the application onto them.
+nemo deploys what runs on them. You can use the two one after the other. There is also a [nemo provider](https://github.com/sntns/terraform-provider-nemo), which deploys a stack from Terraform.

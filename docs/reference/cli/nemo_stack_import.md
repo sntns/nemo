@@ -9,7 +9,7 @@ one. The other commands then use this stack without -f, or by its name with --st
 manifest was saved for this stack, the new one replaces it. Nothing is deployed: nemo up does it.
 
 On a terminal, an editor first reads the bundles, shows the stack and what it lacks, and can change
-it. With --yes, and in a script, the manifest is saved as it is and nothing is read.
+it. With --yes, and in a script, the manifest is saved as it is and the bundles are not read.
 
 ```
 nemo stack import FILE [flags]

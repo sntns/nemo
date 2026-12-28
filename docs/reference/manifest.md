@@ -1,145 +1,391 @@
 # Stack manifest
 
-A stack's manifest is a YAML or JSON document. nemo keeps it in its home as `<stack>/manifest.yaml` or `<stack>/manifest.json`; `nemo stack inspect` prints it. Relative paths in a manifest are relative to the manifest's directory, and made absolute when nemo keeps it.
+A manifest describes one stack: its target, and the bundles to deploy there. It is a YAML or JSON file. [Managing stacks](../guides/stacks.md) shows how to use it.
 
 ```yaml
-name: shop                                    # required
+schemaVersion: 1
+name: shop
 
-target:                                       # required
-  orchestrator: swarm                         # required: compose | swarm
-  configuration:
-    host: ssh://deploy@prod-1.example.com     # or context; neither: the environment's Docker
-    # tls: { ca: { path: certs/ca.pem }, cert: { path: certs/cert.pem }, key: { env: DOCKER_KEY } }   # a tcp:// host
-    images: registry                          # registry (default) | load
-    volumes:
-      data:
-        driver: local
-        options: { type: none, o: bind, device: "/srv/{{.Stack}}/{{.Name}}" }
-        provision:
-          directory: "{{.Stack}}/{{.Name}}"
-          volume: { driver: local, options: { type: none, o: bind, device: /srv } }
+target:
+  orchestrator: compose
+  host: ssh://deploy@server.example.com
 
-installer:
-  driver: docker                              # docker (default) | kubernetes
-  kubernetes:
-    namespace: deployments
-    kubeconfig: ~/.kube/config
-
-remote: "docker://registry.example.com/shop/{{ .Component }}:{{ .Version }}"
-
-records: home                                 # home (default) | target
+remote: docker://registry.example.com/shop/{{ .Component }}:{{ .Version }}
 
 parameters:
-  domain: shop.example.com
+  log-level: info
 
 credentials:
-  - name: tls-key
-    source: { path: /etc/shop/tls.key }
+  - name: database-password
+    source:
+      env: DATABASE_PASSWORD
 
-installations:                                # required
-  - name: api                                 # required
-    bundle: { version: 1.4.0 }                # required
+installations:
+  - name: database
+    bundle:
+      version: 2.1.0
+  - name: api
+    bundle:
+      version: 1.4.0
     parameters:
-      log-level: debug
-    credentials:
-      - name: database-password
-        source: { env: SHOP_DATABASE_PASSWORD }
+      replicas: 2
 ```
 
-## `name`
+Rules for the whole file:
 
-The stack's name: letters, digits and dashes. It names the stack in nemo's home, and prefixes everything gill creates on the target, so two stacks on the same Docker never collide.
+- A key that nemo does not know is an error. So is a key written twice.
+- nemo reports all the mistakes of the file together.
+- A relative path starts from the folder of the manifest.
+- nemo never changes a file given with `-f`.
 
-## `target`
+## Top level
 
-Where the bundles are deployed. See the [targets guide](../guides/targets.md).
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `schemaVersion` | number | required | The version of this format. The only value is `1`. |
+| `name` | text | required | The name of the stack. Lowercase letters, digits, `-` and `_`. It starts with a letter or a digit. |
+| `target` | [target](#target) | | Where the stack runs. |
+| `remote` | text | | The address of the bundles that only have a version. See [remote](#remote). |
+| `installations` | list of [installations](#installations) | | The bundles to deploy. |
+| `parameters` | map | | Parameters for every bundle that declares them. See [parameters](#parameters). |
+| `credentials` | list | | Credentials for every bundle that declares them. See [credentials](#credentials). |
+| `networks` | map of [networks](#networks) | | Changes to the networks of the bundles. |
+| `volumes` | map of [volumes](#volumes) | | Changes to the volumes of the bundles. |
+| `records` | text | `<home>/<stack>/records` | Where nemo keeps the records. See [records](#records). |
+| `history` | number | `10` | How many runs the records keep for each installation. |
+| `installer` | [installer](#installer) | | Where the installers run, and for how long. |
 
-| Field | Type | |
+## target
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `orchestrator` | text | | `compose`, `swarm` or `kubernetes`. Required, unless no bundle needs a Docker. |
+| `host` | text | the Docker of your environment | The address of the Docker engine: `unix://`, `tcp://` or `ssh://`. |
+| `context` | text | | A docker context to use instead of `host`. |
+| `tls.ca` | [source](#sources) | the authorities of the system | The certificate authority of a `tcp://` host, in PEM. |
+| `tls.cert`, `tls.key` | [source](#sources) | | The client certificate and its key, in PEM. |
+| `socket` | text | `/var/run/docker.sock` | The path of the Docker socket on the target. Change it for a rootless Docker. |
+| `images` | text | `registry` | `registry`: the target pulls the images. `load`: nemo loads them into the target. |
+| `volumes` | map | | The types of volumes that the target offers. See [volume types](#volume-types). |
+| `kubernetes.kubeconfig` | [source](#sources) | `KUBECONFIG`, then `~/.kube/config` | The kubeconfig, with `orchestrator: kubernetes` only. |
+| `kubernetes.context` | text | the current context | The context of the kubeconfig, with `orchestrator: kubernetes` only. |
+
+`host` and `context` cannot be used with `orchestrator: kubernetes`. See [Targets](../guides/targets.md).
+
+### Volume types
+
+A bundle can ask for a volume by type, such as `data`. The target says what this type is.
+
+```yaml
+schemaVersion: 1
+name: shop
+target:
+  orchestrator: swarm
+  volumes:
+    data:
+      driver: local
+      options:
+        type: none
+        o: bind
+        device: /mnt/shared/{{ .Stack }}/{{ .Name }}
+      provision:
+        directory: "{{ .Stack }}/{{ .Name }}"
+        volume:
+          driver: local
+          options:
+            type: none
+            o: bind
+            device: /mnt/shared
+installations:
+  - name: database
+    bundle:
+      repository: registry.example.com/shop/database
+      version: 2.1.0
+```
+
+| Key | Type | Meaning |
 |---|---|---|
-| `orchestrator` | `compose` \| `swarm` | **Required.** How the bundles are deployed. |
-| `configuration.host` | string | The target's Docker: `unix://PATH`, `tcp://HOST:PORT`, `ssh://USER@HOST`. Not with `context`. |
-| `configuration.context` | string | A docker context to reach the target with. Not with `host`. |
-| `configuration.tls.ca` | source | The CA of a `tcp://` host's certificate, in PEM. Default: the system's. |
-| `configuration.tls.cert`, `configuration.tls.key` | source | The client's certificate and key, in PEM, given together. |
-| `configuration.images` | `registry` \| `load` | How the images reach the target. Default: `registry`. |
-| `configuration.volumes` | map | The target's volume types, by name. |
-| `configuration.volumes.<type>.driver` | string | The volume driver. A template. |
-| `configuration.volumes.<type>.options` | map of strings | The driver's options. Templates. |
-| `configuration.volumes.<type>.provision.directory` | string | A directory to create in the storage before the volume. A template. |
-| `configuration.volumes.<type>.provision.volume` | `{driver, options}` | The storage the directory is created in. |
+| `driver` | text | The volume driver. Default: the default driver of Docker. |
+| `options` | map | The options of the driver. |
+| `provision.directory` | text | A folder to create before the volume. Required in `provision`. |
+| `provision.volume.driver`, `provision.volume.options` | text, map | The volume in which this folder is created. |
 
-Templates know `{{.Stack}}`, `{{.Name}}` (the volume's name in its bundle), `{{.Options}}` (its `x-nemo-volume` options) and `{{AppendJoin .Options ","}}`.
+`driver`, `options` and `provision.directory` are templates. They can use:
 
-## `installer`
+| Template | Value |
+|---|---|
+| `{{ .Stack }}` | The name of the stack. |
+| `{{ .Name }}` | The key of the volume in the bundle. |
+| `{{ .Options }}` | The options that the bundle gives to the volume. |
+| `{{ AppendJoin .Options "," }}` | These options, each after a comma. |
 
-Where gill runs. See [where gill runs](../guides/targets.md#where-gill-runs).
+`provision.volume` is not a template: nemo uses it as it is written.
 
-| Field | Type | |
+## remote
+
+`remote` is the address of every bundle that only has a version. It is a template:
+
+| Template | Value |
+|---|---|
+| `{{ .Component }}` | The name of the installation. |
+| `{{ .Version }}` | The version of the installation. |
+
+| Form | Where the bundles are |
+|---|---|
+| `docker://registry.example.com/shop/{{ .Component }}:{{ .Version }}` | In a registry. |
+| `oci:build/{{ .Component }}.oci` | In OCI layouts, which are folders. |
+| `build/{{ .Component }}/bundle.json` | In `bundle.json` files. |
+
+## installations
+
+| Key | Type | Meaning |
 |---|---|---|
-| `driver` | `docker` \| `kubernetes` | Default: `docker`, on the target. |
-| `kubernetes.namespace` | string | The namespace of the Job. |
-| `kubernetes.kubeconfig` | string | The kubeconfig of the cluster. Default: `KUBECONFIG`, `~/.kube/config`, else the cluster nemo runs in. |
+| `name` | text | Required. The name of the installation, unique in the stack. Lowercase letters, digits, `.`, `-` and `_`. |
+| `bundle.version` | text | The version of the bundle. Alone, the bundle is at the address of `remote`. |
+| `bundle.repository` | text | The repository of the bundle, with `version`: `registry.example.com/shop/api`. |
+| `bundle.file` | text | The path of a `bundle.json`, or `oci:PATH[:TAG]`. Without `version` or `repository`. |
+| `bundle.digest` | text | The digest of the bundle. nemo refuses a bundle with another digest. |
+| `parameters` | map | Parameters of this installation. They win over those of the stack. |
+| `credentials` | list | Credentials of this installation. They win over those of the stack. |
+| `sensitive` | list of text | Parameters to treat as secrets, even if the bundle does not. |
+| `override` | text, or `file: PATH` | A compose document merged into that of the bundle. See [overrides](../guides/stacks.md#overrides). |
+| `dependencies` | map | For each dependency of the bundle, the installation that provides it. |
+| `external.repository` | text | The repository of the bundle that this service replaces. |
+| `external.outputs` | map of [sources](#sources) | The outputs of this service. |
 
-## `remote`
+An installation with `external` is a service that nemo does not deploy. It has no other key than `name`. See [external installations](../guides/stacks.md#external-installations).
 
-The location of the bundles whose installation gives a version alone, as a template of `{{ .Component }}`, the installation's name, and `{{ .Version }}`, its version:
+### dependencies
 
-- `docker://REGISTRY/PATH/{{ .Component }}:{{ .Version }}`: bundles in a registry.
-- `oci:PATH/{{ .Component }}.oci`: bundles in OCI layout directories. A relative path is relative to the manifest.
+Every dependency of a bundle must be an installation of the stack. nemo finds it by itself when it can. It uses, in this order:
 
-`nemo stack import --remote` and `nemo stack set --remote` set it.
+1. what `dependencies` says;
+2. the only installation that has the repository that the bundle asks for;
+3. the installation named as the last part of this repository: `database` for `registry.example.com/shop/database`.
 
-## `records`
+Give `dependencies` when this is not enough:
 
-Where nemo keeps the records of the stack's installations: their state, and every action run on them.
+```yaml
+schemaVersion: 1
+name: shop
+target:
+  orchestrator: compose
+remote: docker://registry.example.com/shop/{{ .Component }}:{{ .Version }}
+installations:
+  - name: orders-db
+    bundle:
+      repository: registry.example.com/shop/database
+      version: 2.1.0
+  - name: users-db
+    bundle:
+      repository: registry.example.com/shop/database
+      version: 2.1.0
+  - name: api
+    bundle:
+      version: 1.4.0
+    dependencies:
+      database: orders-db
+```
 
-- `home`, the default: in nemo's home, next to the manifest.
-- `target`: on the target, in a volume `nemo-records-<stack>`, where every home that imported the manifest finds them; of the target's volume type `records` when it has one, a storage every manager of a swarm mounts. See [records on the target](../guides/stacks.md#records-on-the-target).
+`database` is the name of the dependency in the bundle. `nemo bundle inspect` shows it.
 
-## `parameters`
+## parameters
 
-A map of parameter names to values, given to every installation whose bundle declares a parameter of that name. Values are strings; nemo converts them to the type the bundle declares.
+A parameter is a text, a number, a boolean, or a [source](#sources).
 
-## `credentials`
+```yaml
+schemaVersion: 1
+name: shop
+target:
+  orchestrator: compose
+remote: docker://registry.example.com/shop/{{ .Component }}:{{ .Version }}
+parameters:
+  log-level: info
+  region:
+    env: SHOP_REGION
+installations:
+  - name: api
+    bundle:
+      version: 1.4.0
+    parameters:
+      nemo-timeout: 10m
+```
 
-A CNAB credential set: a list of credentials, each given to every installation whose bundle declares it.
+- The value is, in this order: `--param`, the installation, the stack, the default of the bundle.
+- A parameter that no bundle declares is an error.
+- nemo does not change how a value is written: `1.40` stays `1.40`.
+- `nemo-timeout` is in every bundle that nemo builds. It is the time that an action may take, by default `5m`. The other names that start with `nemo-` are reserved.
 
-| Field | |
+## credentials
+
+Each credential has a `name` and a `source`.
+
+```yaml
+schemaVersion: 1
+name: shop
+target:
+  orchestrator: compose
+credentials:
+  - name: database-password
+    source:
+      env: DATABASE_PASSWORD
+  - name: tls-key
+    source:
+      path: secrets/tls.key
+installations:
+  - name: api
+    bundle:
+      repository: registry.example.com/shop/api
+      version: 1.4.0
+```
+
+A credential that no bundle declares is an error.
+
+## Sources
+
+A source says where to read a value. It has exactly one of these keys:
+
+| Key | Value read |
 |---|---|
-| `name` | The credential's name, as the bundle declares it. |
-| `source.path` | Read the value from this file. `$VARIABLES` are expanded. |
-| `source.env` | Read the value from this environment variable of nemo's. |
-| `source.command` | Read the value from the output of this command, run without a shell. |
-| `source.value` | This value, as written. The records keep the source without it. |
+| `env` | The variable of this name. |
+| `path` | The content of this file. `$VARIABLES` in the path are replaced. |
+| `command` | What this command prints. |
+| `value` | This text itself. Do not use it for a secret. |
 
-Exactly one source per credential.
+`command` is split on spaces and runs without a shell: quotes, pipes and variables do not work. nemo keeps the final newline.
 
-## `installations`
+## networks
 
-The bundles to install. Their order does not matter: nemo orders them by their dependencies.
+Each key is the key of a network in the bundles. What you write is merged over what the bundle declares. The names of the fields are those of a compose file. `default` is the network of the services that name no network.
 
-| Field | |
+```yaml
+schemaVersion: 1
+name: shop
+target:
+  orchestrator: swarm
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.20.0.0/20
+  proxy:
+    external: true
+    name: shared-proxy
+installations:
+  - name: api
+    bundle:
+      repository: registry.example.com/shop/api
+      version: 1.4.0
+```
+
+| Key | Type | Meaning |
+|---|---|---|
+| `name` | text | The name on the target. Default: `<stack>_<key>`. |
+| `external` | boolean | `true`: the network exists already, and nemo never creates or removes it. Only `name` can be given with it. The default name is then the key. |
+| `driver` | text | The network driver. It also replaces the options of the bundle. |
+| `driver_opts` | map | The options of the driver. |
+| `internal` | boolean | `true`: no access to the outside. |
+| `attachable` | boolean | `true`: containers that are not services can join it (Swarm). |
+| `enable_ipv4`, `enable_ipv6` | boolean | Turn IPv4 or IPv6 on or off. |
+| `ipam.driver`, `ipam.options` | text, map | What gives the addresses, and its options. |
+| `ipam.config[].subnet` | text | A subnet, such as `10.20.0.0/20`. |
+| `ipam.config[].ip_range` | text | The part of the subnet for the containers. |
+| `ipam.config[].gateway` | text | The address of the gateway. |
+| `ipam.config[].aux_addresses` | map | Addresses that Docker must not give, by name. |
+| `labels` | map | Labels to add. |
+
+A key that no bundle declares gives a warning. See [the size of a Swarm network](../guides/targets.md#the-size-of-a-swarm-network).
+
+## volumes
+
+Each key is the key of a volume in the bundles, as for the networks.
+
+```yaml
+schemaVersion: 1
+name: shop
+target:
+  orchestrator: compose
+volumes:
+  data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /srv/shop/data
+installations:
+  - name: database
+    bundle:
+      repository: registry.example.com/shop/database
+      version: 2.1.0
+```
+
+| Key | Type | Meaning |
+|---|---|---|
+| `name` | text | The name on the target. |
+| `external` | boolean | `true`: the volume exists already, and nemo never creates or removes it. Only `name` can be given with it. |
+| `driver` | text | The volume driver. It replaces the type that the bundle asks for. |
+| `driver_opts` | map | The options of the driver. |
+| `labels` | map | Labels to add. |
+
+## records
+
+| Value | Where the records are |
 |---|---|
-| `name` | **Required.** The installation's name, which is its bundle's name. |
-| `bundle.version` | The bundle's version. Alone, the stack's `remote` locates the bundle. Required, unless the installation is external. |
-| `bundle.repository` | The bundle's repository in a registry, with `version`. |
-| `bundle.file` | A `bundle.json` file, instead of `repository` and `version`. |
-| `parameters` | Parameters for this installation, over the stack's. |
-| `credentials` | Credentials for this installation, over the stack's. Same shape as the stack's. |
-| `override` | A compose document that gill fuses into the bundle's, last: what this stack changes of the bundle. As YAML text, or `{ file: PATH }`, a file relative to the manifest. See [overrides](../guides/stacks.md#overrides). |
-| `external.outputs` | The installation is provided outside the stack, such as a managed database: nemo deploys nothing for it, and gives the bundles that require it these outputs, by name, read as credentials are: `{ env: VAR }`, `{ path: FILE }`, `{ command: CMD }`, `{ value: TEXT }`. It has no `bundle`, `parameters`, `credentials` or `override`. See [external installations](../guides/stacks.md#external-installations). |
+| nothing | In the home of nemo, on this machine. |
+| `./records`, `../records`, `/srv/records` | In this folder. The path must start with `./`, `../` or `/`. |
+| `s3://BUCKET/PREFIX` | In a bucket. |
 
-## JSON
+nemo adds the name of the stack: `s3://shop-deployments/records` gives `s3://shop-deployments/records/shop/stack.json`.
 
-The same manifest in JSON:
+The address of a bucket can have settings:
 
-```json
-{
-  "name": "shop",
-  "target": { "orchestrator": "compose" },
-  "remote": "oci:build/{{ .Component }}.oci",
-  "installations": [
-    { "name": "api", "bundle": { "version": "1.4.0" } }
-  ]
-}
+| Setting | Meaning |
+|---|---|
+| `region` | The region. Default: that of your AWS configuration. |
+| `endpoint` | The address of a store that is not AWS: `https://minio.example.com`. |
+| `profile` | A profile of your AWS configuration. |
+| `use_path_style` | `true` for a store that has the bucket in the path. |
+
+Example: `s3://shop-deployments/records?region=eu-west-1`. See [records](../guides/stacks.md#records).
+
+## installer
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `driver` | text | `docker` | `docker`: a container on the target. `kubernetes`: a job in a cluster. |
+| `deadline` | duration | `1h` | How long one installer may run. |
+| `kubernetes.namespace` | text | required | The namespace of the jobs. |
+| `kubernetes.kubeconfig` | [source](#sources) | `KUBECONFIG`, then `~/.kube/config` | The kubeconfig of the cluster. |
+| `kubernetes.context` | text | the current context | The context of the kubeconfig. |
+| `kubernetes.ttl` | duration | the deadline | How long the cluster keeps a job after its end. |
+| `kubernetes.gracePeriod` | duration | `30s` | How long an installer has to stop. |
+| `kubernetes.gillImage` | text | the gill of this nemo | The image of gill, for bundles that nemo did not build. |
+
+The keys under `kubernetes` are only for `driver: kubernetes`. See [where the installer runs](../guides/targets.md#where-the-installer-runs).
+
+```yaml
+schemaVersion: 1
+name: shop
+target:
+  orchestrator: compose
+  host: tcp://server.example.com:2376
+  tls:
+    ca:
+      path: certs/ca.pem
+    cert:
+      path: certs/cert.pem
+    key:
+      path: certs/key.pem
+installer:
+  driver: kubernetes
+  deadline: 30m
+  kubernetes:
+    namespace: deployments
+    kubeconfig:
+      path: ./kubeconfig
+installations:
+  - name: api
+    bundle:
+      repository: registry.example.com/shop/api
+      version: 1.4.0
 ```
