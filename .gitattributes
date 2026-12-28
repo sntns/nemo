@@ -1,0 +1,2 @@
+# The golden files are compared byte by byte, on Windows too.
+* text=auto eol=lf
