@@ -30,6 +30,9 @@ type fakeDocker struct {
 	// networkUses is how many removals of the network it refuses, for the network is
 	// in use.
 	networkUses int
+	// serviceWrites is how many updates of the service it refuses, for Swarm has
+	// changed the service since it was looked at.
+	serviceWrites int
 	// networks are what a list of the networks returns.
 	networks []network.Summary
 	// logs are what a task printed, or nothing if its machine keeps no logs.
@@ -68,6 +71,10 @@ func (f *fakeDocker) ServiceUpdate(_ context.Context, serviceID string, options 
 		call += " with a login"
 	}
 	f.calls = append(f.calls, call)
+	if f.serviceWrites > 0 {
+		f.serviceWrites--
+		return client.ServiceUpdateResult{}, errors.New("rpc error: code = Unknown desc = update out of sequence")
+	}
 	return client.ServiceUpdateResult{}, nil
 }
 

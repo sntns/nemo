@@ -194,18 +194,24 @@ func getServiceReport(t *testing.T, deployer *Deployer, project *installer.Proje
 // changeService changes the service that has every field, as a person does.
 func changeService(t *testing.T, deployer *Deployer, project *installer.Project, change func(serviceSpec *swarm.ServiceSpec)) {
 	t.Helper()
-	existingServices, err := deployer.listServicesByName(t.Context(), project)
-	if err != nil {
-		t.Fatal(err)
+	var updateError error
+	for range serviceUpdateAttempts {
+		existingServices, err := deployer.listServicesByName(t.Context(), project)
+		if err != nil {
+			t.Fatal(err)
+		}
+		service := existingServices["whole"]
+		change(&service.Spec)
+		_, updateError = deployer.dockerClient.API().ServiceUpdate(t.Context(), service.ID, client.ServiceUpdateOptions{
+			Version: service.Version,
+			Spec:    service.Spec,
+		})
+		if updateError == nil || !strings.Contains(updateError.Error(), outdatedVersionMessage) {
+			break
+		}
 	}
-	service := existingServices["whole"]
-	change(&service.Spec)
-	_, err = deployer.dockerClient.API().ServiceUpdate(t.Context(), service.ID, client.ServiceUpdateOptions{
-		Version: service.Version,
-		Spec:    service.Spec,
-	})
-	if err != nil {
-		t.Fatal(err)
+	if updateError != nil {
+		t.Fatal(updateError)
 	}
 }
 
