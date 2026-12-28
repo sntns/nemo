@@ -2,6 +2,7 @@ package records_test
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -48,12 +49,13 @@ func TestParseLocationFileURL(t *testing.T) {
 }
 
 func TestLocationWithStackName(t *testing.T) {
+	folder := t.TempDir()
 	tests := []struct {
 		name        string
 		rawLocation string
 		expected    string
 	}{
-		{name: "folder", rawLocation: "/var/nemo", expected: "/var/nemo/shop"},
+		{name: "folder", rawLocation: folder, expected: filepath.Join(folder, "shop")},
 		{name: "bucket", rawLocation: "s3://bucket/prefix?region=gra", expected: "s3://bucket/prefix/shop?region=gra"},
 	}
 	for _, tc := range tests {

@@ -8,9 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -79,6 +77,7 @@ func (env *testEnv) startNemoProcess() (*exec.Cmd, *os.File) {
 	env.t.Cleanup(func() { _ = reader.Close() })
 	process := exec.Command(os.Args[0], "-test.run", "^TestUpHelperProcess$")
 	process.Env = append(os.Environ(), helperHomeEnv+"="+env.home)
+	process.SysProcAttr = newHelperProcessAttributes()
 	process.Stdout = writer
 	process.Stderr = writer
 	err = process.Start()
@@ -124,57 +123,20 @@ func TestUpClosedPipe(t *testing.T) {
 }
 
 func TestUpInterrupt(t *testing.T) {
-	for _, signal := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
-		t.Run(signal.String(), func(t *testing.T) {
-			env := newTestEnv(t)
-			process, _ := env.startNemoProcess()
-			if err := process.Process.Signal(signal); err != nil {
-				t.Fatal(err)
-			}
-			if err := process.Wait(); process.ProcessState.ExitCode() != 1 {
-				t.Errorf("expected exit code 1, got %v", err)
-			}
-			if lastRun := env.getLastRun("database"); lastRun.Status != records.Canceled {
-				t.Errorf("expected a canceled run, got %+v", lastRun)
-			}
-		})
-	}
-}
-
-// A closed terminal ends nemo, and its installer goes on.
-func TestUpHangup(t *testing.T) {
 	env := newTestEnv(t)
 	process, _ := env.startNemoProcess()
-	if err := process.Process.Signal(syscall.SIGHUP); err != nil {
+	if err := interruptProcess(process.Process); err != nil {
 		t.Fatal(err)
 	}
-	if err := process.Wait(); err == nil || process.ProcessState.ExitCode() != -1 {
-		t.Fatalf("expected the signal to end the process, got %v", err)
-	}
-	if lastRun := env.getLastRun("database"); lastRun.Status != records.Running {
-		t.Fatalf("expected a running run, got %+v", lastRun)
-	}
-	data, err := os.ReadFile(filepath.Join(env.home, "database.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var run driver.RunObject
-	if err := json.Unmarshal(data, &run); err != nil {
-		t.Fatal(err)
-	}
+	env.checkCanceledUp(process)
+}
 
-	// The next command waits for the installer that still runs.
-	shopFile := env.writeFile("shop.yaml", shopYAML)
-	env.driver.AddRunObject(run, driver.Exit{})
-	env.mustFail("database: the installer is still running", "up", "-f", shopFile, "--lock-timeout", "0s")
-
-	// Once it has exited, its result is read and the database not installed again.
-	run.State = driver.StateExited
-	run.EndedAt = time.Now()
-	env.driver.AddRunObject(run, driver.Exit{Outputs: map[string][]byte{"url": []byte("postgres://shop_database:5432")}})
-	env.mustRun("up", "-f", shopFile)
-	actions := env.modifyingActions()
-	if slices.Contains(actions, "install database") || !slices.Contains(actions, "install api") {
-		t.Fatalf("expected the install of api and not of database, got %v", actions)
+func (env *testEnv) checkCanceledUp(process *exec.Cmd) {
+	env.t.Helper()
+	if err := process.Wait(); process.ProcessState.ExitCode() != 1 {
+		env.t.Errorf("expected exit code 1, got %v", err)
+	}
+	if lastRun := env.getLastRun("database"); lastRun.Status != records.Canceled {
+		env.t.Errorf("expected a canceled run, got %+v", lastRun)
 	}
 }

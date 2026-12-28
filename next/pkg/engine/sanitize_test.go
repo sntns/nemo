@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -422,7 +423,12 @@ func TestEveryMethodSanitizesItsError(t *testing.T) {
 			return nil, errors.New(textWithEscape + " place")
 		},
 	}
-	world.engine.home = filepath.Join(t.TempDir(), textWithEscape)
+	homeName := textWithEscape
+	if runtime.GOOS == "windows" {
+		// Windows refuses this name.
+		homeName = "home"
+	}
+	world.engine.home = filepath.Join(t.TempDir(), homeName)
 	if err := os.WriteFile(world.engine.home, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}

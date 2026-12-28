@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/sntns/nemo/next/pkg/errdefs"
@@ -105,7 +106,7 @@ func TestGetAccessReadsFiles(t *testing.T) {
 	if err := os.WriteFile(authorityFile, []byte("the staging CA"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	kubeconfig := strings.Replace(kubeconfigYAML, `server: "https://staging`, `certificate-authority: "`+authorityFile+`", server: "https://staging`, 1)
+	kubeconfig := strings.Replace(kubeconfigYAML, `server: "https://staging`, `certificate-authority: '`+authorityFile+`', server: "https://staging`, 1)
 
 	access, err := openWithKubeconfig(t, kubeconfig).GetAccess(t.Context())
 	if err != nil {
@@ -145,7 +146,7 @@ func TestGetAccessWithTokenFile(t *testing.T) {
 		{
 			name:          "a file that does not exist",
 			user:          "{tokenFile: " + tokenFile + "}",
-			expectedError: "target.kubernetes: cannot read the tokenFile of user ci in the kubeconfig: open " + tokenFile + ": no such file or directory",
+			expectedError: "target.kubernetes: cannot read the tokenFile of user ci in the kubeconfig: open " + tokenFile + ": " + syscall.ENOENT.Error(),
 		},
 		{
 			name:          "an empty file",

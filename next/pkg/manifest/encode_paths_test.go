@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -56,7 +57,7 @@ installations:
 	if storedManifest.RecordsLocation() != expectedRecords {
 		t.Errorf("expected records in %s, got %s", expectedRecords, storedManifest.RecordsLocation())
 	}
-	expectedSettings := `{"kubeconfig":{"path":"` + filepath.Join(folder, "kube", "config") + `"}}`
+	expectedSettings := `{"kubeconfig":{"path":` + strconv.Quote(filepath.Join(folder, "kube", "config")) + `}}`
 	settings := string(storedManifest.Target.Settings["kubernetes"])
 	if settings != expectedSettings {
 		t.Errorf("expected kubernetes settings %s, got %s", expectedSettings, settings)
@@ -107,6 +108,7 @@ installations:
 		t.Fatal(err)
 	}
 
+	document := formatUnixPaths(t, string(encodedManifest))
 	for _, fileName := range []string{
 		"tls/ca",
 		"tls/cert",
@@ -119,7 +121,7 @@ installations:
 		"own-credential",
 		"cache-url",
 	} {
-		if !strings.Contains(string(encodedManifest), ": /srv/shop/"+fileName+"\n") {
+		if !strings.Contains(document, ": /srv/shop/"+fileName+"\n") {
 			t.Errorf("expected %s in the folder of the manifest", fileName)
 		}
 	}
@@ -159,7 +161,7 @@ func TestEncodeManifestRemotePath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if address != "/srv/shop/bundles/api/bundle.json" {
+	if address != formatSystemPath(t, "/srv/shop/bundles/api/bundle.json") {
 		t.Errorf("expected the path of the first folder, got %s", address)
 	}
 }

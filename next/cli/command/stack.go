@@ -31,7 +31,7 @@ func (o *StackOptions) AddFlags(flags *pflag.FlagSet) {
 func (o StackOptions) FormatFlags() string {
 	switch {
 	case o.File != "":
-		return " -f " + o.File
+		return " -f " + quoteForShell(o.File)
 	case o.Name != "":
 		return " --stack " + o.Name
 	default:

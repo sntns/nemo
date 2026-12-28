@@ -21,28 +21,31 @@ func TestOutputWriteError(t *testing.T) {
 // The case of "nemo status | head -1": no error is printed.
 func TestOutputBrokenPipe(t *testing.T) {
 	env := newTestEnv(t)
+	env.serveShopServices()
 	shopFile := env.writeFile("shop.yaml", shopYAML)
 	env.mustRun("up", "-f", shopFile)
 	for _, verb := range [][]string{
 		{"status"},
 		{"up", "--dry-run"},
-		{"logs", "web"},
+		{"logs", "nginx"},
 	} {
 		t.Run(strings.Join(verb, " "), func(t *testing.T) {
+			reader, writer, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = writer.Close() }()
+			if err := reader.Close(); err != nil {
+				t.Fatal(err)
+			}
 			var stderr bytes.Buffer
 			args := append(verb, "-f", shopFile)
-			exitCode := env.executeNemo(t.Context(), brokenPipeWriter{}, &stderr, args, env.engineOptions())
-			if exitCode == 0 || strings.Contains(stderr.String(), "broken pipe") {
+			exitCode := env.executeNemo(t.Context(), writer, &stderr, args, env.engineOptions())
+			if exitCode == 0 || strings.Contains(stderr.String(), "error:") {
 				t.Errorf("expected a silent failure, got exit code %d and %s", exitCode, stderr.String())
 			}
 		})
 	}
-}
-
-type brokenPipeWriter struct{}
-
-func (brokenPipeWriter) Write([]byte) (int, error) {
-	return 0, &os.PathError{Op: "write", Path: "/dev/stdout", Err: syscall.EPIPE}
 }
 
 type fullDiskWriter struct{}

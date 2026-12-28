@@ -2,6 +2,8 @@ package manifest_test
 
 import (
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/sntns/nemo/next/pkg/manifest"
@@ -41,6 +43,28 @@ installations:
     external:
       repository: vendor.example.com/legacy
 `
+
+// formatSystemPath returns the absolute path of this system for a path of Unix: on Windows,
+// D:\srv\shop for /srv/shop, if D: is the current drive.
+func formatSystemPath(t *testing.T, unixPath string) string {
+	t.Helper()
+	systemPath, err := filepath.Abs(unixPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return systemPath
+}
+
+// formatUnixPaths writes the paths of a document as on Unix.
+func formatUnixPaths(t *testing.T, document string) string {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		return document
+	}
+	drive := filepath.VolumeName(formatSystemPath(t, "/"))
+	document = strings.ReplaceAll(document, drive+`\`, `\`)
+	return strings.ReplaceAll(document, `\`, "/")
+}
 
 // decodeAndValidate does what Load does, for a manifest in /stacks/shop.
 func decodeAndValidate(text string) (*manifest.Manifest, error) {

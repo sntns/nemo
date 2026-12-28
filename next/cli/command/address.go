@@ -2,7 +2,6 @@ package command
 
 import (
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/sntns/nemo/next/pkg/manifest"
@@ -36,7 +35,7 @@ func ResolveBundleAddress(bundle string) string {
 	if IsRegistryReference(bundle) || IsOCILayout(bundle) {
 		return manifest.MakeAddressAbsolute(bundle, "")
 	}
-	if filepath.IsAbs(bundle) || strings.HasPrefix(bundle, ".") || strings.HasSuffix(bundle, ".json") {
+	if manifest.IsAbsolutePath(bundle) || strings.HasPrefix(bundle, ".") || strings.HasSuffix(bundle, ".json") {
 		return manifest.MakeAddressAbsolute(bundle, "")
 	}
 	if _, err := os.Stat(bundle); err != nil {

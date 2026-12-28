@@ -231,7 +231,7 @@ func TestValidateRecords(t *testing.T) {
 		"../records",
 		".",
 		"..",
-		"/var/lib/records",
+		formatSystemPath(t, "/var/lib/records"),
 		"s3://bucket/prefix",
 	}
 	for _, records := range tests {

@@ -3,7 +3,6 @@ package editor
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 
 	"github.com/sntns/nemo/next/pkg/manifest"
@@ -35,7 +34,7 @@ func (s *remoteScreen) Save() error {
 	if s.text() == "" {
 		return errors.New("the address is required")
 	}
-	hasKnownStart := strings.HasPrefix(s.text(), registryPrefix) || strings.HasPrefix(s.text(), folderPrefix) || filepath.IsAbs(s.text())
+	hasKnownStart := strings.HasPrefix(s.text(), registryPrefix) || strings.HasPrefix(s.text(), folderPrefix) || manifest.IsAbsolutePath(s.text())
 	if !hasKnownStart {
 		return errors.New("expected docker:// or oci: at the start of the address")
 	}

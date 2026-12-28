@@ -68,6 +68,9 @@ func TestLockHeldByAnother(t *testing.T) {
 				}
 				if tc.releasedAfter > 0 {
 					time.AfterFunc(tc.releasedAfter, unlockUp)
+				} else {
+					// Windows does not remove a file that is open.
+					defer unlockUp()
 				}
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()

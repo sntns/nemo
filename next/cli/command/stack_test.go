@@ -94,3 +94,10 @@ func newTestCli(t *testing.T, out io.Writer, cliOpts ...CLIOption) *NemoCli {
 	}
 	return nemoCli
 }
+
+func TestFormatFlagsOfFileWithSpaces(t *testing.T) {
+	expected := " -f " + quoteForShell("my stacks/shop.yaml")
+	if flags := (StackOptions{File: "my stacks/shop.yaml"}).FormatFlags(); flags != expected || flags == " -f my stacks/shop.yaml" {
+		t.Errorf("expected %q, got %q", expected, flags)
+	}
+}

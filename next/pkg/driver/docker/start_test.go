@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -431,12 +432,17 @@ func configureRegistryLogins(t *testing.T) {
 	}`
 	credentialHelper := `#!/bin/sh
 echo '{"ServerURL": "private.example.com", "Username": "helped", "Secret": "k3pt"}'`
+	credentialHelperName := "docker-credential-nemo-test"
+	if runtime.GOOS == "windows" {
+		credentialHelper = `@echo {"ServerURL": "private.example.com", "Username": "helped", "Secret": "k3pt"}`
+		credentialHelperName += ".bat"
+	}
 
 	directory := t.TempDir()
 	if err := os.WriteFile(filepath.Join(directory, "config.json"), []byte(dockerConfig), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(directory, "docker-credential-nemo-test"), []byte(credentialHelper), 0o700); err != nil {
+	if err := os.WriteFile(filepath.Join(directory, credentialHelperName), []byte(credentialHelper), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("DOCKER_CONFIG", directory)

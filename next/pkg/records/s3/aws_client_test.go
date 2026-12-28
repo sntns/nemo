@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -439,6 +440,10 @@ func TestCallsWithoutLogin(t *testing.T) {
 }
 
 func TestServerThatDoesNotAnswer(t *testing.T) {
+	connectionRefused := syscall.ECONNREFUSED
+	if runtime.GOOS == "windows" {
+		connectionRefused = 10061 // WSAECONNREFUSED
+	}
 	setAWSEnvironment(t)
 	t.Setenv("AWS_MAX_ATTEMPTS", "1")
 	server := httptest.NewServer(http.NotFoundHandler())
@@ -450,7 +455,7 @@ func TestServerThatDoesNotAnswer(t *testing.T) {
 
 	_, err = recordsStore.Get(t.Context())
 
-	if !errors.Is(err, syscall.ECONNREFUSED) || strings.Contains(err.Error(), "RequestID") {
+	if !errors.Is(err, connectionRefused) || strings.Contains(err.Error(), "RequestID") {
 		t.Errorf("expected only that the connection is refused, got %v", err)
 	}
 }
