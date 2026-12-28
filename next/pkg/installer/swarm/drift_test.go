@@ -3,6 +3,7 @@ package swarm
 import (
 	"testing"
 
+	"github.com/compose-spec/compose-go/v2/types"
 	"github.com/moby/moby/api/types/swarm"
 	"github.com/stretchr/testify/assert"
 
@@ -61,6 +62,64 @@ func TestFindChangedField(t *testing.T) {
 }
 
 // io.cnab.status is not given the content of the secrets.
+func TestFindChangedFieldOnDockerDesktop(t *testing.T) {
+	addBindMounts := func(web *types.ServiceConfig, _ *types.Project) {
+		web.Volumes = []types.ServiceVolumeConfig{
+			{Type: "bind", Source: "/var/lib/docker/containers", Target: "/containers"},
+			{Type: "bind", Source: "/var/run/docker.sock", Target: "/docker.sock"},
+		}
+	}
+	testCases := map[string]struct {
+		change   func(*swarm.ContainerSpec)
+		expected string
+	}{
+		"nothing else": {
+			change:   func(*swarm.ContainerSpec) {},
+			expected: "",
+		},
+		"another target": {
+			change: func(containerSpec *swarm.ContainerSpec) {
+				containerSpec.Mounts[1].Target = "/other.sock"
+			},
+			expected: "mounts",
+		},
+		"another source, that Docker Desktop does not replace": {
+			change: func(containerSpec *swarm.ContainerSpec) {
+				containerSpec.Mounts[0].Source = "/srv"
+			},
+			expected: "mounts",
+		},
+		"another source, that Docker Desktop replaces": {
+			change: func(containerSpec *swarm.ContainerSpec) {
+				containerSpec.Mounts[1].Source = "/host_mnt/private/tmp"
+				containerSpec.Labels["desktop.docker.io/mounts/1/Source"] = "/tmp"
+			},
+			expected: "mounts",
+		},
+		"another label": {
+			change: func(containerSpec *swarm.ContainerSpec) {
+				containerSpec.Labels["team"] = "site"
+			},
+			expected: "labels",
+		},
+	}
+	for name, testCase := range testCases {
+		t.Run(name, func(t *testing.T) {
+			specs := newSpecs(t, newWebProject("site", addBindMounts))
+			existingSpec := *newSpecs(t, newWebProject("site", addBindMounts)).services["web"]
+			existingContainer := existingSpec.TaskTemplate.ContainerSpec
+			existingContainer.Mounts[1].Source = "/run/host-services/docker.proxy.sock"
+			existingContainer.Labels["desktop.docker.io/mounts/1/Source"] = "/var/run/docker.sock"
+			existingContainer.Labels["desktop.docker.io/mounts/1/SourceKind"] = "dockerSocketProxied"
+			existingContainer.Labels["desktop.docker.io/mounts/1/Target"] = "/docker.sock"
+			testCase.change(existingContainer)
+			applySwarmChanges(&existingSpec)
+
+			assert.Equal(t, testCase.expected, findChangedField(specs, "web", existingSpec, nil))
+		})
+	}
+}
+
 func TestFindChangedFieldWithSecrets(t *testing.T) {
 	existingSpec := *newSpecs(t, newWebProject("site", addSecret("one"))).services["web"]
 	applySwarmChanges(&existingSpec)

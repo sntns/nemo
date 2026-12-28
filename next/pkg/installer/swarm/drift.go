@@ -3,6 +3,7 @@ package swarm
 import (
 	"cmp"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -73,6 +74,7 @@ func findChangedField(specs installationSpecs, serviceName string, existingSpec 
 		}
 	}
 
+	revertDockerDesktopChanges(existingContainer)
 	applySwarmChanges(&expectedSpec)
 	return findChangedValue("", convertToFields(expectedSpec), convertToFields(existingSpec))
 }
@@ -145,6 +147,21 @@ func applySwarmChanges(serviceSpec *swarm.ServiceSpec) {
 			serviceMount.BindOptions.Propagation = mount.Propagation(strings.ToLower(string(serviceMount.BindOptions.Propagation)))
 		}
 	}
+}
+
+// revertDockerDesktopChanges removes what Docker Desktop writes in a service. It
+// replaces the path of a bind mount with the one of its virtual machine, and
+// keeps the path that it received in a label.
+func revertDockerDesktopChanges(containerSpec *swarm.ContainerSpec) {
+	for i := range containerSpec.Mounts {
+		source, isReplaced := containerSpec.Labels[fmt.Sprintf("desktop.docker.io/mounts/%d/Source", i)]
+		if isReplaced {
+			containerSpec.Mounts[i].Source = source
+		}
+	}
+	maps.DeleteFunc(containerSpec.Labels, func(name, _ string) bool {
+		return strings.HasPrefix(name, "desktop.docker.io/")
+	})
 }
 
 // convertToFields returns the JSON fields of a spec, without the empty ones.
