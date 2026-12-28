@@ -208,7 +208,7 @@ func testImages(t *testing.T, newHarness func(t *testing.T) Harness) {
 		image.Layers = slices.Clone(image.Layers)
 		image.Layers[0].Open = func() (io.ReadCloser, error) {
 			content, err := openLayer()
-			return io.NopCloser(io.MultiReader(io.LimitReader(content, 1000), damagedReader{})), err
+			return layerContent{io.MultiReader(io.LimitReader(content, 1000), damagedReader{}), content}, err
 		}
 
 		err := imageLoader.LoadImage(t.Context(), image, ignoreSentBytes)
@@ -227,7 +227,7 @@ func testImages(t *testing.T, newHarness func(t *testing.T) Harness) {
 		image.Layers = slices.Clone(image.Layers)
 		image.Layers[0].Open = func() (io.ReadCloser, error) {
 			content, err := openLayer()
-			return io.NopCloser(io.MultiReader(io.LimitReader(content, 1000), cancelingReader{cancel}, content)), err
+			return layerContent{io.MultiReader(io.LimitReader(content, 1000), cancelingReader{cancel}, content), content}, err
 		}
 
 		err := imageLoader.LoadImage(ctx, image, ignoreSentBytes)
@@ -299,6 +299,12 @@ type damagedReader struct{}
 
 func (damagedReader) Read([]byte) (int, error) {
 	return 0, errdefs.Errorf(errdefs.ErrIntegrity, "the layer is damaged")
+}
+
+// layerContent reads something else than the file of a layer, and closes this file.
+type layerContent struct {
+	io.Reader
+	io.Closer
 }
 
 // cancelingReader is an empty file that cancels a context when it is read.

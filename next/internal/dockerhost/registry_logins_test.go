@@ -47,6 +47,7 @@ func TestReadRegistryLogins(t *testing.T) {
 			dockerConfigFolder := filepath.Join(home, ".docker")
 			podmanFile := filepath.Join(home, "podman.json")
 			t.Setenv("HOME", home)
+			t.Setenv("USERPROFILE", home) // the home on Windows
 			t.Setenv("DOCKER_CONFIG", dockerConfigFolder)
 			// The library of docker reads DOCKER_CONFIG once.
 			previousFolder := config.Dir()
