@@ -1,10 +1,12 @@
 // Package s3 saves the records in a bucket, like the s3 backend of Terraform with
-// use_lockfile: one object for the document and one for the lock. nemo has no
-// implementation of Client yet, so Open always returns an error. Only the tests
-// use the store, with New.
+// use_lockfile: one object for the document and one for the lock.
 //
 // The location is s3://bucket/prefix, with the optional settings of ParseConfig:
-// s3://bucket/prefix?region=eu-west-3. It never has the credentials.
+// s3://bucket/prefix?region=eu-west-3. It never has the credentials: they come from the
+// environment or from ~/.aws, as for the other tools of AWS.
+//
+// The lock needs a server that refuses to write an object that exists when it is asked to
+// (If-None-Match: *), as AWS does. A server that ignores this gives no lock at all.
 package s3
 
 import (
@@ -13,6 +15,9 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
+	"strings"
+	"time"
 
 	"github.com/sntns/nemo/next/pkg/errdefs"
 	"github.com/sntns/nemo/next/pkg/records"
@@ -24,9 +29,15 @@ const Scheme = "s3"
 const (
 	documentName = "stack.json"
 	lockName     = "stack.json.lock"
+	// readLockTimeout is for a server that does not answer: the person may have stopped the
+	// command already.
+	readLockTimeout = 15 * time.Second
 )
 
-var _ records.Store = (*Store)(nil)
+var (
+	_ records.Store       = (*Store)(nil)
+	_ records.StackLister = (*Store)(nil)
+)
 
 // Store is the records.Store of a bucket.
 type Store struct {
@@ -35,13 +46,18 @@ type Store struct {
 	prefix string
 }
 
-// Open checks the location, then returns an error, because nemo has no Client
-// yet.
+// Open returns the store of a location. It reads the login of AWS on this machine, and
+// does not connect to the bucket.
 func Open(location records.Location) (records.Store, error) {
-	if _, err := ParseConfig(location); err != nil {
+	config, err := ParseConfig(location)
+	if err != nil {
 		return nil, err
 	}
-	return nil, errdefs.Errorf(errdefs.ErrNotImplemented, "not supported yet")
+	client, err := newAWSClient(context.Background(), config)
+	if err != nil {
+		return nil, err
+	}
+	return New(client, config.Bucket, config.Prefix), nil
 }
 
 // New returns the store that uses this client.
@@ -78,15 +94,27 @@ func (s *Store) Lock(ctx context.Context, info records.LockInfo) (string, error)
 	if createError == nil {
 		return info.ID, nil
 	}
+	var loginFailure *loginError
+	if errors.As(createError, &loginFailure) {
+		return "", fmt.Errorf("locking %s: %w", s.Describe(), createError)
+	}
 
 	// The bucket may have created the object although its answer was lost. So read
 	// the lock, even if the command was interrupted.
-	currentLockInfo, readError := s.readLockInfo(context.WithoutCancel(ctx))
+	readContext, cancel := context.WithTimeout(context.WithoutCancel(ctx), readLockTimeout)
+	defer cancel()
+	currentLockInfo, readError := s.readLockInfo(readContext)
 	if readError == nil && currentLockInfo.ID == info.ID {
 		return info.ID, nil
 	}
+	if errors.Is(createError, ErrRefused) {
+		return "", fmt.Errorf("locking %s: %w", s.Describe(), createError)
+	}
 	if readError == nil {
 		return "", &records.LockError{Info: currentLockInfo, OutlivesProcess: true}
+	}
+	if errors.Is(readError, errdefs.ErrIntegrity) {
+		return "", fmt.Errorf("locking %s: %w", s.Describe(), readError)
 	}
 	if !errdefs.IsNotFound(readError) {
 		return "", fmt.Errorf("locking %s: %w. The lock cannot be read either: %w. If the stack stays locked, remove the lock with: nemo stack unlock STACK %s", s.Describe(), createError, readError, info.ID)
@@ -113,6 +141,28 @@ func (s *Store) Unlock(ctx context.Context, lockID string) error {
 	return s.client.DeleteObject(ctx, path.Join(s.prefix, lockName))
 }
 
+// ListStacks returns the names of the stacks that have a document right under the
+// prefix of the store.
+func (s *Store) ListStacks(ctx context.Context) ([]string, error) {
+	folder := s.prefix
+	if folder != "" {
+		folder += "/"
+	}
+	keys, err := s.client.ListKeys(ctx, folder)
+	if err != nil {
+		return nil, fmt.Errorf("listing the stacks of %s: %w", s.Describe(), err)
+	}
+	var stackNames []string
+	for _, key := range keys {
+		stackName, isDocument := strings.CutSuffix(strings.TrimPrefix(key, folder), "/"+documentName)
+		if isDocument && !strings.Contains(stackName, "/") {
+			stackNames = append(stackNames, stackName)
+		}
+	}
+	slices.Sort(stackNames)
+	return stackNames, nil
+}
+
 // readLockInfo reads the lock. The error is errdefs.ErrNotFound if there is no
 // lock.
 func (s *Store) readLockInfo(ctx context.Context) (records.LockInfo, error) {
@@ -122,7 +172,7 @@ func (s *Store) readLockInfo(ctx context.Context) (records.LockInfo, error) {
 	}
 	var lockInfo records.LockInfo
 	if err := json.Unmarshal(lockContent, &lockInfo); err != nil {
-		return records.LockInfo{}, errdefs.Errorf(errdefs.ErrIntegrity, "%s in %s: %w", lockName, s.Describe(), err)
+		return records.LockInfo{}, errdefs.Errorf(errdefs.ErrIntegrity, "the lock is damaged: %w. If no other nemo runs on this stack, remove the object %s/%s", err, s.Describe(), lockName)
 	}
 	return lockInfo, nil
 }

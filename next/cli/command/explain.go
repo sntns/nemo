@@ -3,6 +3,7 @@ package command
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/sntns/nemo/next/pkg/engine"
@@ -44,6 +45,10 @@ func ExplainError(err error) error {
 	return err
 }
 
+// lockIDPattern is what the ID of a lock may be in a command to copy: anybody who can write
+// in the place of the records can write a lock.
+var lockIDPattern = regexp.MustCompile(`^[0-9A-Za-z]+$`)
+
 // AddUnlockHint adds to the error of a locked stack the command that removes the
 // lock. It does so only for a lock that remains when the nemo that holds it is
 // killed. The file is the manifest given with -f, if any.
@@ -56,12 +61,12 @@ func AddUnlockHint(err error, file string) error {
 	if err.Error() != lockError.Error() {
 		return err
 	}
-	if !lockError.OutlivesProcess || lockError.Info.ID == "" {
+	if !lockError.OutlivesProcess || !lockIDPattern.MatchString(lockError.Info.ID) {
 		return err
 	}
 	stack := lockError.Stack
 	if file != "" {
-		stack = "-f " + file
+		stack = "-f " + quoteForShell(file)
 	}
 	return errdefs.Errorf(errdefs.ErrLocked, "stack %s is locked by %s\n  If that command is no longer running, remove the lock with: nemo stack unlock %s %s", lockError.Stack, lockError.DescribeHolder(), stack, lockError.Info.ID)
 }
@@ -77,10 +82,10 @@ func AddUnlockHintWithRecords(err error, recordsLocation string) error {
 	if err.Error() != lockError.Error() {
 		return err
 	}
-	if !lockError.OutlivesProcess || lockError.Info.ID == "" {
+	if !lockError.OutlivesProcess || !lockIDPattern.MatchString(lockError.Info.ID) {
 		return err
 	}
-	return errdefs.Errorf(errdefs.ErrLocked, "stack %s is locked by %s\n  If that command is no longer running, remove the lock with: nemo stack unlock %s %s --records %s", lockError.Stack, lockError.DescribeHolder(), lockError.Stack, lockError.Info.ID, recordsLocation)
+	return errdefs.Errorf(errdefs.ErrLocked, "stack %s is locked by %s\n  If that command is no longer running, remove the lock with: nemo stack unlock %s %s --records %s", lockError.Stack, lockError.DescribeHolder(), lockError.Stack, lockError.Info.ID, quoteForShell(recordsLocation))
 }
 
 // formatRemedy returns the flags to pass, or what to write in the manifest, to fix a problem.
@@ -129,4 +134,12 @@ func formatRemedy(remedy errdefs.Remedy) string {
 	default:
 		return ""
 	}
+}
+
+// quoteForShell quotes an argument of a command to copy, if a shell would read it otherwise.
+func quoteForShell(argument string) string {
+	if !strings.ContainsAny(argument, " \t\n?&*;|<>()$`\"'#~=[]{}!") {
+		return argument
+	}
+	return "'" + strings.ReplaceAll(argument, "'", `'\''`) + "'"
 }
