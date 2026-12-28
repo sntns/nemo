@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sntns/nemo/next/pkg/errdefs"
 	"github.com/sntns/nemo/next/pkg/orchestrator"
 	"github.com/sntns/nemo/next/pkg/target"
 )
@@ -76,6 +77,23 @@ func testServices(t *testing.T, newHarness func(t *testing.T) Harness) {
 		}
 		if !strings.Contains(string(lines), "of the web\n") || !strings.Contains(string(lines), "of the admin\n") {
 			t.Errorf("expected a line of each service, got %q", lines)
+		}
+
+		adminLogs, err := serviceReader.GetServiceLogs(t.Context(), "nginx", orchestrator.LogOptions{Installation: "admin"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer adminLogs.Close()
+		adminLines, err := io.ReadAll(adminLogs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(adminLines) != "of the admin\n" {
+			t.Errorf("expected only the logs of the admin, got %q", adminLines)
+		}
+		_, err = serviceReader.GetServiceLogs(t.Context(), "nginx", orchestrator.LogOptions{Installation: "api"})
+		if !errdefs.IsNotFound(err) {
+			t.Errorf("expected an ErrNotFound for an installation without this service, got %v", err)
 		}
 	})
 

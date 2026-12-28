@@ -48,12 +48,18 @@ func (e *Engine) Logs(ctx context.Context, stack Stack, serviceNames []string, o
 			return err
 		}
 		for _, service := range services {
+			if options.Installation != "" && service.Installation != options.Installation {
+				continue
+			}
 			// Two installations may have a service of the same name. GetServiceLogs
 			// reads both.
 			if !slices.Contains(serviceNames, service.Name) {
 				serviceNames = append(serviceNames, service.Name)
 			}
 		}
+	}
+	if len(serviceNames) == 0 && options.Installation != "" {
+		return errdefs.Errorf(errdefs.ErrNotFound, "installation %s has no service on this target", options.Installation)
 	}
 	if len(serviceNames) == 0 {
 		return errdefs.Errorf(errdefs.ErrNotFound, "stack %s has no service on this target", stackName)
@@ -71,7 +77,9 @@ func (e *Engine) Logs(ctx context.Context, stack Stack, serviceNames []string, o
 		group.Go(func() error {
 			serviceLogs, err := connection.serviceReader.GetServiceLogs(groupCtx, serviceName, options.LogOptions)
 			if err != nil {
-				if errdefs.IsNotFound(err) {
+				if errdefs.IsNotFound(err) && options.Installation != "" {
+					err = errdefs.Errorf(errdefs.ErrNotFound, "installation %s has no service %s", options.Installation, serviceName)
+				} else if errdefs.IsNotFound(err) {
 					err = errdefs.Errorf(errdefs.ErrNotFound, "stack %s has no service %s", stackName, serviceName)
 				}
 				return errors.Join(err, writers[i].Close())

@@ -26,12 +26,12 @@ func TestUnknownCommandsAndFlags(t *testing.T) {
 			expectedError: "unknown flag: --push",
 		},
 		{
-			args:          []string{"installation", "list"},
-			expectedError: `unknown command "list" for "nemo installation"`,
+			args:          []string{"installation", "show"},
+			expectedError: `unknown command "show" for "nemo installation"`,
 		},
 		{
-			args:          []string{"stack", "set", "shop"},
-			expectedError: "unknown command \"set\" for \"nemo stack\"\n",
+			args:          []string{"stack", "put", "shop"},
+			expectedError: "unknown command \"put\" for \"nemo stack\"\n",
 		},
 		{
 			args:          []string{"stack", "lst"},
@@ -214,4 +214,73 @@ func TestInstallInNewKubernetesStack(t *testing.T) {
 	env := newTestEnv(t)
 	env.mustRun("installation", "install", "addon", "--bundle", env.addonAddress(), "--stack", "tools", "--orchestrator", "kubernetes")
 	assertContains(t, env.mustRun("stack", "inspect", "tools").stdout, "orchestrator: kubernetes")
+}
+
+func TestInstallInNewStackOptions(t *testing.T) {
+	env := newTestEnv(t)
+	t.Chdir(env.dir)
+	kubeconfigFile := env.writeFile("kubeconfig", "apiVersion: v1\nkind: Config\n")
+	install := []string{
+		"installation", "install", "addon", "--bundle", env.addonAddress(), "--stack", "tools", "--orchestrator", "kubernetes",
+		"--driver", "kubernetes", "--kubeconfig", "kubeconfig", "--kube-context", "prod", "--namespace", "installers",
+	}
+	env.mustRun(install...)
+	savedManifest := env.mustRun("stack", "inspect", "tools").stdout
+	assertContains(t, savedManifest, "driver: kubernetes", "namespace: installers")
+	// The cluster of the services and the one of the installers are the same.
+	if strings.Count(savedManifest, "context: prod") != 2 || strings.Count(savedManifest, kubeconfigFile) != 2 {
+		t.Errorf("expected the kubeconfig and the context twice, got:\n%s", savedManifest)
+	}
+	// The same command can run again, for example after a failure, and with fewer flags.
+	env.mustRun(install...)
+	installAgain := []string{"installation", "install", "addon", "--stack", "tools"}
+	env.mustRun(append(installAgain, "--namespace", "installers", "--images", "registry")...)
+	env.mustFail("stack tools already exists with other Kubernetes settings", append(installAgain, "--namespace", "other")...)
+	env.mustFail("stack tools already exists with other Kubernetes settings", append(installAgain, "--kube-context", "staging")...)
+
+	env.mustRun("installation", "install", "addon", "--bundle", env.addonAddress(), "--stack", "local", "--orchestrator", "compose", "--images", "registry")
+	assertContains(t, env.mustRun("stack", "inspect", "local").stdout, "images: registry")
+
+	installLocal := []string{"installation", "install", "addon", "--stack", "local"}
+	env.mustFail("stack local already exists with another target.images: --images is only for a new stack", append(installLocal, "--images", "load")...)
+	env.mustFail("stack local already exists with another installer.driver: --driver is only for a new stack", append(installLocal, "--driver", "kubernetes")...)
+
+	remote := []string{"installation", "install", "addon", "--bundle", env.addonAddress(), "--stack", "remote", "--orchestrator", "kubernetes", "--kube-context", "prod", "--host", "ssh://ana@server"}
+	env.mustRun(remote...)
+	assertContains(t, env.mustRun("stack", "inspect", "remote").stdout, "host: ssh://ana@server")
+	installRemote := []string{"installation", "install", "addon", "--stack", "remote"}
+	env.mustFail("stack remote already exists with another host", append(installRemote, "--host", "ssh://ana@other")...)
+	env.mustFail("stack remote already exists with another docker context", append(installRemote, "--context", "other")...)
+	env.mustFail("stack remote already exists with other Kubernetes settings", append(installRemote, "--kube-context", "staging")...)
+	env.mustRun("installation", "install", "addon", "--bundle", env.addonAddress(), "--stack", "context", "--orchestrator", "compose", "--context", "server")
+	assertContains(t, env.mustRun("stack", "inspect", "context").stdout, "context: server")
+
+	installOther := []string{"installation", "install", "addon", "--bundle", env.addonAddress(), "--stack", "other", "--orchestrator", "compose"}
+	env.mustFail("--kubeconfig is only for --orchestrator kubernetes or --driver kubernetes", append(installOther, "--kubeconfig", kubeconfigFile)...)
+	env.mustFail("--kube-context is only for --orchestrator kubernetes or --driver kubernetes", append(installOther, "--kube-context", "prod")...)
+	env.mustFail("--namespace is only for --driver kubernetes", append(installOther, "--namespace", "installers")...)
+}
+
+func TestHomeFlag(t *testing.T) {
+	env := newTestEnv(t)
+	otherHome := filepath.Join(env.dir, "other")
+	env.mustRun("stack", "import", env.writeFile("shop.yaml", shopYAML), "--home", otherHome)
+	assertContains(t, env.mustRun("stack", "ls", "--home", otherHome).stdout, "shop")
+	assertNotContains(t, env.mustRun("stack", "ls").stdout, "shop")
+	if _, err := os.Stat(filepath.Join(otherHome, "shop", "manifest.yaml")); err != nil {
+		t.Error(err)
+	}
+	env.mustFail("must not be empty", "stack", "ls", "--home", "")
+	// The help does not have the folder of the person who reads it.
+	assertNotContains(t, env.mustRun("--help").stdout, env.home)
+}
+
+func TestHelpGroups(t *testing.T) {
+	env := newTestEnv(t)
+	help := env.mustRun("--help").stdout
+	assertContains(t, help,
+		"\nCommon Commands:\n  up ",
+		"\nManagement Commands:\n  stack ",
+		"\nAdditional Commands:\n  help ",
+	)
 }

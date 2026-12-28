@@ -3,9 +3,12 @@
 package command
 
 import (
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
+
+	"github.com/spf13/pflag"
 
 	"github.com/sntns/nemo/next/cli/stack/store"
 	"github.com/sntns/nemo/next/cli/version"
@@ -41,6 +44,17 @@ func NewNemoCli(opts ...CLIOption) (*NemoCli, error) {
 		cli.home = home
 	}
 	return cli, nil
+}
+
+// AddFlags adds the flags that every command has.
+func (cli *NemoCli) AddFlags(flags *pflag.FlagSet) {
+	flags.Func("home", "the `FOLDER` of the records and of the saved manifests (default: NEMO_HOME, or ~/.nemo)", func(home string) error {
+		if home == "" {
+			return errors.New("must not be empty")
+		}
+		cli.home = home
+		return nil
+	})
 }
 
 // Out returns the writer for the result of a command.

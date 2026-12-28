@@ -54,6 +54,27 @@ func TestLogs(t *testing.T) {
 	env.mustFail("stack shop has no service ngnix", "logs", "ngnix", "-f", shopFile)
 }
 
+func TestLogsOfInstallation(t *testing.T) {
+	env := newTestEnv(t)
+	env.serveShopServices()
+	env.target.AddService("shop", newRunningService("database", "nginx"), "from database\n")
+	shopFile := env.writeFile("shop.yaml", shopYAML)
+
+	// Both installations have a service nginx.
+	allLogs := env.mustRun("logs", "nginx", "-f", shopFile, "--no-log-prefix").stdout
+	assertContains(t, allLogs, "from database\n", "50%")
+	databaseLogs := env.mustRun("logs", "--installation", "database", "-f", shopFile, "--no-log-prefix").stdout
+	assertContains(t, databaseLogs, "from database\n", "ready to accept connections\n")
+	assertNotContains(t, databaseLogs, "50%")
+	oneService := env.mustRun("logs", "nginx", "--installation", "database", "-f", shopFile, "--no-log-prefix").stdout
+	if oneService != "from database\n" {
+		t.Errorf("expected the logs of one service, got %q", oneService)
+	}
+
+	env.mustFail("installation web has no service postgres", "logs", "postgres", "--installation", "web", "-f", shopFile)
+	env.mustFail("installation cache has no service on this target", "logs", "--installation", "cache", "-f", shopFile)
+}
+
 func TestLogsLastLineWithoutNewline(t *testing.T) {
 	env := newTestEnv(t)
 	env.serveShopServices()

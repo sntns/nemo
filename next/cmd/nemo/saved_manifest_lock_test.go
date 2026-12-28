@@ -139,6 +139,7 @@ func TestSavedManifestLocked(t *testing.T) {
 		{"installation", "upgrade", "api"},
 		{"installation", "uninstall", "web"},
 		{"stack", "import", shopFile},
+		{"stack", "set", "--param", "region=eu6"},
 		{"stack", "rm", "shop", "--force"},
 	}
 	for _, args := range lockedCommands {

@@ -6,6 +6,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sntns/nemo/next/cli/command"
+	"github.com/sntns/nemo/next/cli/command/completion"
 	"github.com/sntns/nemo/next/pkg/engine"
 	"github.com/sntns/nemo/next/pkg/errdefs"
 	"github.com/sntns/nemo/next/pkg/plan"
@@ -29,8 +30,9 @@ func newUpgradeCommand(nemoCli *command.NemoCli) *cobra.Command {
 		Long: `Upgrade one installation of a stack, with another version of its bundle or with other parameters. They
 are saved in the manifest of the stack once the upgrade has succeeded, unless the manifest is a
 file given with -f: nemo never modifies this file.`,
-		Example: `  nemo installation upgrade api --version 1.5.0 --param log-level=debug`,
-		Args:    command.ExactArgs(1),
+		Example:           `  nemo installation upgrade api --version 1.5.0 --param log-level=debug`,
+		Args:              command.ExactArgs(1),
+		ValidArgsFunction: completion.OneInstallationName(nemoCli),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.name = args[0]
 			err := runUpgrade(cmd.Context(), nemoCli, opts)

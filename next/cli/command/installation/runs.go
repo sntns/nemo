@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sntns/nemo/next/cli/command"
+	"github.com/sntns/nemo/next/cli/command/completion"
 	"github.com/sntns/nemo/next/pkg/errdefs"
 	"github.com/sntns/nemo/next/pkg/records"
 )
@@ -26,7 +27,8 @@ func newRunsCommand(nemoCli *command.NemoCli) *cobra.Command {
 		Short: "List the last runs of an installation, oldest first",
 		Long: `List the last runs of an installation, oldest first. A run is one execution of the installer of its
 bundle: an install, an upgrade, an uninstall, or a custom action that modifies the installation.`,
-		Args: command.ExactArgs(1),
+		Args:              command.ExactArgs(1),
+		ValidArgsFunction: completion.OneInstallationName(nemoCli),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.name = args[0]
 			err := runRuns(cmd.Context(), nemoCli, opts)
@@ -56,6 +58,9 @@ func runRuns(ctx context.Context, nemoCli *command.NemoCli, opts runsOptions) er
 	stackRecords, _, err := nemoEngine.GetRecords(ctx, stack)
 	if err != nil {
 		return err
+	}
+	if stackRecords == nil && stack.Manifest == nil {
+		return errdefs.Errorf(errdefs.ErrNotFound, "stack %s not found: to list the stacks, run nemo stack ls", stack.Name)
 	}
 	if stackRecords == nil {
 		return errdefs.Errorf(errdefs.ErrNotFound, "no records found for this stack: nothing ran yet, or the records are in another location")

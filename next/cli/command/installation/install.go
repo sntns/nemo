@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sntns/nemo/next/cli/command"
+	"github.com/sntns/nemo/next/cli/command/completion"
 	"github.com/sntns/nemo/next/pkg/engine"
 	"github.com/sntns/nemo/next/pkg/errdefs"
 	"github.com/sntns/nemo/next/pkg/manifest"
@@ -21,11 +22,8 @@ type installOptions struct {
 	inputs command.InputOptions
 	lock   command.LockOptions
 	output command.OutputOptions
-
-	// The target of a stack that the command creates.
-	orchestrator  string
-	host          string
-	dockerContext string
+	// newStack is for a stack that the command creates.
+	newStack newStackOptions
 }
 
 func newInstallCommand(nemoCli *command.NemoCli) *cobra.Command {
@@ -38,12 +36,12 @@ func newInstallCommand(nemoCli *command.NemoCli) *cobra.Command {
 of the credentials are saved in the manifest of the stack, unless the manifest is a file given
 with -f: nemo never modifies this file.
 
-With --orchestrator, the command creates the stack if it does not exist. A stack on Kubernetes
-uses the current context of the kubeconfig. For another context, write a manifest that has
-target.kubernetes.context.`,
+With --orchestrator, the command creates the stack if it does not exist. The flags on its target and
+on its installers are only for this. To change them later, change the manifest of the stack.`,
 		Example: `  nemo installation install cache --bundle docker://registry.example.com/shop/cache:1.0.0 --stack shop
   nemo installation install cache --bundle oci:build/cache.oci --stack tools --orchestrator compose`,
-		Args: command.ExactArgs(1),
+		Args:              command.ExactArgs(1),
+		ValidArgsFunction: completion.OneInstallationName(nemoCli),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.name = args[0]
 			err := runInstall(cmd.Context(), nemoCli, opts)
@@ -57,9 +55,7 @@ target.kubernetes.context.`,
 	opts.bundle.AddFlags(flags)
 	opts.lock.AddFlags(flags)
 	opts.output.AddFlags(flags)
-	flags.StringVar(&opts.orchestrator, "orchestrator", "", "create the stack if it does not exist, with this `ORCHESTRATOR`: compose, swarm or kubernetes")
-	flags.StringVar(&opts.host, "host", "", "the `ADDRESS` of the Docker engine of a stack to create, such as ssh://user@server (default: the one of the current docker context)")
-	flags.StringVar(&opts.dockerContext, "context", "", "the docker `CONTEXT` of a stack to create")
+	opts.newStack.AddFlags(flags)
 	return cmd
 }
 
@@ -196,16 +192,8 @@ func runInstall(ctx context.Context, nemoCli *command.NemoCli, opts installOptio
 func findStackToInstallIn(ctx context.Context, nemoCli *command.NemoCli, selectedStack command.StackOptions, opts installOptions) (_ engine.Stack, isNewStack bool, err error) {
 	stack, err := nemoCli.GetStackWithManifest(ctx, selectedStack)
 	if err == nil {
-		// These options create a stack. After a failure, the same command runs again, and
-		// finds the stack that it created.
-		if opts.orchestrator != "" && opts.orchestrator != stack.Manifest.Target.Orchestrator {
-			return engine.Stack{}, false, errdefs.Errorf(errdefs.ErrInvalid, "stack %s already exists with --orchestrator %s: --orchestrator %s is only for a new stack", stack.Manifest.Name, stack.Manifest.Target.Orchestrator, opts.orchestrator)
-		}
-		if opts.host != "" && opts.host != stack.Manifest.Target.Host {
-			return engine.Stack{}, false, errdefs.Errorf(errdefs.ErrInvalid, "stack %s already exists with another host: --host is only for a new stack", stack.Manifest.Name)
-		}
-		if opts.dockerContext != "" && opts.dockerContext != stack.Manifest.Target.Context {
-			return engine.Stack{}, false, errdefs.Errorf(errdefs.ErrInvalid, "stack %s already exists with another docker context: --context is only for a new stack", stack.Manifest.Name)
+		if err := opts.newStack.CheckExistingStack(stack.Manifest); err != nil {
+			return engine.Stack{}, false, err
 		}
 		return stack, false, nil
 	}
@@ -227,17 +215,12 @@ func findStackToInstallIn(ctx context.Context, nemoCli *command.NemoCli, selecte
 		return engine.Stack{}, false, err
 	}
 
-	if opts.orchestrator == "" {
+	if opts.newStack.orchestrator == "" {
 		return engine.Stack{}, false, errdefs.Errorf(errdefs.ErrNotFound, "stack %s not found: to create the stack, add --orchestrator with compose, swarm or kubernetes", selectedStack.Name)
 	}
-	newManifest := &manifest.Manifest{
-		SchemaVersion: manifest.SchemaVersion,
-		Name:          selectedStack.Name,
-		Target: manifest.Target{
-			Orchestrator: opts.orchestrator,
-			Host:         opts.host,
-			Context:      opts.dockerContext,
-		},
+	newManifest, err := opts.newStack.NewManifest(selectedStack.Name)
+	if err != nil {
+		return engine.Stack{}, false, err
 	}
 	return engine.Stack{Manifest: newManifest}, true, nil
 }

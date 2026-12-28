@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sntns/nemo/next/cli/command"
+	"github.com/sntns/nemo/next/cli/command/completion"
 	"github.com/sntns/nemo/next/pkg/engine"
 	"github.com/sntns/nemo/next/pkg/errdefs"
 	"github.com/sntns/nemo/next/pkg/manifest"
@@ -33,7 +34,8 @@ func newUninstallCommand(nemoCli *command.NemoCli) *cobra.Command {
 		Long: `Uninstall one installation of a stack, and remove it from the manifest of the stack, unless the
 manifest is a file given with -f: nemo never modifies this file. The next nemo up with this file
 installs it again.`,
-		Args: command.ExactArgs(1),
+		Args:              command.ExactArgs(1),
+		ValidArgsFunction: completion.OneInstallationName(nemoCli),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.name = args[0]
 			err := runUninstall(cmd.Context(), nemoCli, opts)

@@ -13,6 +13,7 @@ func NewStackCommand(nemoCli *command.NemoCli) *cobra.Command {
 		newImportCommand(nemoCli),
 		newUseCommand(nemoCli),
 		newInspectCommand(nemoCli),
+		newSetCommand(nemoCli),
 		newListCommand(nemoCli),
 		newRemoveCommand(nemoCli),
 		newUnlockCommand(nemoCli),

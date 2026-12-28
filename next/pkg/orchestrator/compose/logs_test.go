@@ -10,6 +10,7 @@ import (
 
 	"github.com/moby/moby/api/types/container"
 
+	"github.com/sntns/nemo/next/pkg/errdefs"
 	"github.com/sntns/nemo/next/pkg/labels"
 	"github.com/sntns/nemo/next/pkg/orchestrator"
 	"github.com/sntns/nemo/next/pkg/orchestrator/compose"
@@ -61,6 +62,38 @@ func newLogDocker(t *testing.T, containerIDs []string, writeLogs func(containerI
 		}
 	})
 	return openedOrchestrator.(*compose.Orchestrator)
+}
+
+func TestGetServiceLogsOfInstallation(t *testing.T) {
+	var filters string
+	docker := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		response.Header().Set("Api-Version", "1.57")
+		if strings.HasSuffix(request.URL.Path, "/containers/json") {
+			filters = request.URL.Query().Get("filters")
+			_, _ = io.WriteString(response, "[]")
+		}
+	}))
+	t.Cleanup(docker.Close)
+	openedOrchestrator, err := compose.Open(plugin.Config{
+		Stack:    "shop",
+		Endpoint: target.Endpoint{Host: "tcp://" + docker.Listener.Addr().String()},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := openedOrchestrator.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+
+	_, err = openedOrchestrator.(*compose.Orchestrator).GetServiceLogs(t.Context(), "nginx", orchestrator.LogOptions{Installation: "admin"})
+	if !errdefs.IsNotFound(err) {
+		t.Errorf("expected an ErrNotFound, got %v", err)
+	}
+	if expected := labels.Installation + "=admin"; !strings.Contains(filters, expected) {
+		t.Errorf("expected Docker to be asked for the label %s, got %s", expected, filters)
+	}
 }
 
 func TestGetServiceLogs(t *testing.T) {

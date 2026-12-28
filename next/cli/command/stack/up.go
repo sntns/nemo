@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sntns/nemo/next/cli/command"
+	"github.com/sntns/nemo/next/cli/command/completion"
 	"github.com/sntns/nemo/next/pkg/engine"
 	"github.com/sntns/nemo/next/pkg/plan"
 )
@@ -44,7 +45,8 @@ YAML file such as this one:
 		Example: `  nemo up -f shop.yaml
   nemo up api --param log-level=debug
   nemo up --stack shop --dry-run --format json`,
-		Args: cobra.ArbitraryArgs,
+		Args:              cobra.ArbitraryArgs,
+		ValidArgsFunction: completion.ManifestInstallationNames(nemoCli),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.installations = args
 			err := runUp(cmd.Context(), nemoCli, opts)

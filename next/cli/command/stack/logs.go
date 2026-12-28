@@ -12,17 +12,19 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/sntns/nemo/next/cli/command"
+	"github.com/sntns/nemo/next/cli/command/completion"
 	"github.com/sntns/nemo/next/pkg/engine"
 	"github.com/sntns/nemo/next/pkg/errdefs"
 	"github.com/sntns/nemo/next/pkg/orchestrator"
 )
 
 type logsOptions struct {
-	services []string
-	stack    command.StackOptions
-	follow   bool
-	tail     string
-	noPrefix bool
+	services     []string
+	installation string
+	stack        command.StackOptions
+	follow       bool
+	tail         string
+	noPrefix     bool
 }
 
 // NewLogsCommand returns the "nemo logs" command.
@@ -33,7 +35,9 @@ func NewLogsCommand(nemoCli *command.NemoCli) *cobra.Command {
 		Use:   "logs [SERVICE...]",
 		Short: "Print the logs of all the services of a stack, or of the given services",
 		Example: `  nemo logs --stack shop --follow
-  nemo logs -f shop.yaml postgres --tail 100`,
+  nemo logs -f shop.yaml postgres --tail 100
+  nemo logs --installation api`,
+		ValidArgsFunction: completion.ServiceNames(nemoCli),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.services = args
 			return runLogs(cmd.Context(), nemoCli, opts)
@@ -42,6 +46,7 @@ func NewLogsCommand(nemoCli *command.NemoCli) *cobra.Command {
 
 	flags := cmd.Flags()
 	opts.stack.AddFlags(flags)
+	flags.StringVar(&opts.installation, "installation", "", "print only the logs of the services of this `INSTALLATION`")
 	flags.BoolVar(&opts.follow, "follow", false, "follow the logs until interrupted with Ctrl-C")
 	flags.StringVarP(&opts.tail, "tail", "n", "all", "the `NUMBER` of lines to show from the end of the logs of each service, or all")
 	flags.BoolVar(&opts.noPrefix, "no-log-prefix", false, "do not print the name of the service before each line")
@@ -65,8 +70,9 @@ func runLogs(ctx context.Context, nemoCli *command.NemoCli, opts logsOptions) er
 
 	engineOptions := engine.LogsOptions{
 		LogOptions: orchestrator.LogOptions{
-			Follow: opts.follow,
-			Tail:   opts.tail,
+			Installation: opts.installation,
+			Follow:       opts.follow,
+			Tail:         opts.tail,
 		},
 	}
 	printer := &logPrinter{out: nemoCli.Out(), noPrefix: opts.noPrefix}
