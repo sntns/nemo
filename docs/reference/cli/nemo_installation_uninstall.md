@@ -1,46 +1,37 @@
 ## nemo installation uninstall
 
-Uninstall an installation
+Uninstall one installation of a stack
+
+### Synopsis
+
+Uninstall one installation of a stack, and remove it from the manifest of the stack, unless the
+manifest is a file given with -f: nemo never modifies this file. The next nemo up with this file
+installs it again.
 
 ```
-nemo installation uninstall [INSTALLATION] [flags]
-```
-
-### Examples
-
-```
-  nemo installation uninstall nginx
+nemo installation uninstall INSTALLATION [flags]
 ```
 
 ### Options
 
 ```
-      --context string                docker context to reach the target with, instead of --host
-      --credential stringArray        credential source, NAME=KEY:VALUE with KEY a CNAB source, path, env, command or value, over the stack manifest's and the installation's (repeatable)
-      --driver string                 where the invocation image runs: docker, on the target; or kubernetes, as a Job in a cluster that reaches the target over tcp:// (default: the stack manifest's, else the installation's, else docker)
-  -f, --file string                   the bundle: a bundle.json, or where it was pushed, docker://REFERENCE or oci:PATH (default: the installation's)
-      --force[=true|false]            write a stack another tool manages, Terraform: its next run undoes it
-  -h, --help[=true|false]             help for uninstall
-      --host string                   address of the target's Docker: unix://, tcp:// or ssh://user@host (default: the stack manifest's, else the installation's, else the environment's)
-      --images string                 how the images reach the target: registry, which the target pulls from, or load, into its daemon with no registry (default: the stack manifest's, else the installation's, else registry)
-      --json[=true|false]             print the record of the run as JSON on stdout
-      --kubeconfig string             kubeconfig of the cluster, with --driver kubernetes (default: KUBECONFIG, ~/.kube/config, else the cluster nemo runs in)
-      --kubernetes-namespace string   namespace of the Job, with --driver kubernetes
-      --orchestrator string           how the installer deploys the bundle on the target: compose or swarm (default: the stack manifest's, else the installation's)
-      --param stringArray             parameter value, NAME=VALUE, over the installation's (repeatable)
-      --volumes string                JSON file of the target's volume types, which make the volumes of a bundle with an x-nemo-volume type (default: the stack manifest's, else the installation's)
+      --credential NAME=SOURCE   a credential of the bundles, NAME=SOURCE, where SOURCE is env:VARIABLE, path:FILE or command:COMMAND; it overrides the manifest (repeatable)
+  -f, --file FILE                the manifest of the stack, a YAML FILE that nemo does not modify
+      --format json              print the result or the error as JSON on stdout
+  -h, --help[=true|false]        help for uninstall
+      --lock-timeout duration    how long to wait for another command on the same stack to end (default 1m0s)
+      --param NAME=VALUE         a parameter of the bundles, NAME=VALUE; it overrides the manifest (repeatable)
+      --progress plain|json      how to print the progress on stderr: plain, for lines that do not change, or json, for one event per line (default: a live view on a terminal, and plain elsewhere)
+      --stack NAME               the NAME of a saved stack (default: the current stack)
 ```
 
 ### Options inherited from parent commands
 
 ```
-  -D, --debug[=true|false]   enable debug mode
-      --home string          where nemo keeps its files (default: NEMO_HOME, else ~/.nemo)
-  -l, --log-level string     set the logging level ("debug", "info", "warn", "error", "fatal") (default "warn")
-      --stack string         name of the stack (default: the current one, set with "nemo stack use")
+      --home FOLDER   the FOLDER of the records and of the saved manifests (default: NEMO_HOME, or ~/.nemo)
 ```
 
 ### SEE ALSO
 
-* [nemo installation](nemo_installation.md)	 - What nemo remembers of an installation, and the CNAB actions on one, without a manifest
+* [nemo installation](nemo_installation.md)	 - Install, upgrade or uninstall one bundle of a stack, and see what the records have of it
 

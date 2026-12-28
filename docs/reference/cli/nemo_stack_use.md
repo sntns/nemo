@@ -1,6 +1,6 @@
 ## nemo stack use
 
-Make a stack the current one, which up and down act on
+Choose the current stack, which the commands use without -f and --stack
 
 ```
 nemo stack use NAME [flags]
@@ -15,13 +15,10 @@ nemo stack use NAME [flags]
 ### Options inherited from parent commands
 
 ```
-  -D, --debug[=true|false]   enable debug mode
-      --home string          where nemo keeps its files (default: NEMO_HOME, else ~/.nemo)
-  -l, --log-level string     set the logging level ("debug", "info", "warn", "error", "fatal") (default "warn")
-      --stack string         name of the stack (default: the current one, set with "nemo stack use")
+      --home FOLDER   the FOLDER of the records and of the saved manifests (default: NEMO_HOME, or ~/.nemo)
 ```
 
 ### SEE ALSO
 
-* [nemo stack](nemo_stack.md)	 - Keep stacks: their manifests, in nemo's home, and the current one
+* [nemo stack](nemo_stack.md)	 - Manage the saved stacks, their records and their locks
 

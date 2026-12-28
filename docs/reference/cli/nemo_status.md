@@ -1,36 +1,43 @@
 ## nemo status
 
-Show where a stack stands: its installations, and the services they run
+Show the status of a stack: its installations, and the services that are not ready
+
+### Synopsis
+
+Show the status of a stack: a line for each installation, then the services that are not ready.
+SERVICES is how many services of the installation are ready, and STATE is Ready or Not ready.
+
+nemo cannot see the services of a bundle that it did not build. It runs the action io.cnab.status,
+or status, of this bundle, and STATE is what the bundle answers.
 
 ```
-nemo status [flags]
+nemo status [INSTALLATION...] [flags]
 ```
 
 ### Examples
 
 ```
-  nemo status                   # the current stack
-  nemo status --stack demo --all
+  nemo status --stack shop
+  nemo status -f shop.yaml web --all
 ```
 
 ### Options
 
 ```
-  -a, --all[=true|false]    show the services of every installation, not only of those not ready
+  -a, --all[=true|false]    show all the services, and the installations that are uninstalled
+  -f, --file FILE           the manifest of the stack, a YAML FILE that nemo does not modify
+      --format json         print the result or the error as JSON on stdout
   -h, --help[=true|false]   help for status
-      --json[=true|false]   print the status as JSON on stdout
+      --stack NAME          the NAME of a saved stack (default: the current stack)
 ```
 
 ### Options inherited from parent commands
 
 ```
-  -D, --debug[=true|false]   enable debug mode
-      --home string          where nemo keeps its files (default: NEMO_HOME, else ~/.nemo)
-  -l, --log-level string     set the logging level ("debug", "info", "warn", "error", "fatal") (default "warn")
-      --stack string         name of the stack (default: the current one, set with "nemo stack use")
+      --home FOLDER   the FOLDER of the records and of the saved manifests (default: NEMO_HOME, or ~/.nemo)
 ```
 
 ### SEE ALSO
 
-* [nemo](nemo.md)	 - Deploy CNAB bundles to Docker, with Compose or Swarm
+* [nemo](nemo.md)	 - Deploy stacks of CNAB bundles
 

@@ -1,6 +1,11 @@
 ## nemo installation runs
 
-List the actions run on an installation, oldest first
+List the last runs of an installation, oldest first
+
+### Synopsis
+
+List the last runs of an installation, oldest first. A run is one execution of the installer of its
+bundle: an install, an upgrade, an uninstall, or a custom action that modifies the installation.
 
 ```
 nemo installation runs INSTALLATION [flags]
@@ -9,20 +14,19 @@ nemo installation runs INSTALLATION [flags]
 ### Options
 
 ```
+  -f, --file FILE           the manifest of the stack, a YAML FILE that nemo does not modify
+      --format json         print the result or the error as JSON on stdout
   -h, --help[=true|false]   help for runs
-      --json[=true|false]   print it as JSON on stdout
+      --stack NAME          the NAME of a saved stack (default: the current stack)
 ```
 
 ### Options inherited from parent commands
 
 ```
-  -D, --debug[=true|false]   enable debug mode
-      --home string          where nemo keeps its files (default: NEMO_HOME, else ~/.nemo)
-  -l, --log-level string     set the logging level ("debug", "info", "warn", "error", "fatal") (default "warn")
-      --stack string         name of the stack (default: the current one, set with "nemo stack use")
+      --home FOLDER   the FOLDER of the records and of the saved manifests (default: NEMO_HOME, or ~/.nemo)
 ```
 
 ### SEE ALSO
 
-* [nemo installation](nemo_installation.md)	 - What nemo remembers of an installation, and the CNAB actions on one, without a manifest
+* [nemo installation](nemo_installation.md)	 - Install, upgrade or uninstall one bundle of a stack, and see what the records have of it
 

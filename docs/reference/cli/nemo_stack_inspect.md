@@ -1,6 +1,6 @@
 ## nemo stack inspect
 
-Print the manifest of a stack, the current one by default
+Print the saved manifest of a stack, by default the current one
 
 ```
 nemo stack inspect [NAME] [flags]
@@ -9,20 +9,17 @@ nemo stack inspect [NAME] [flags]
 ### Options
 
 ```
-      --format string       yaml or json (default: the manifest's)
+      --format json         print the result or the error as JSON on stdout
   -h, --help[=true|false]   help for inspect
 ```
 
 ### Options inherited from parent commands
 
 ```
-  -D, --debug[=true|false]   enable debug mode
-      --home string          where nemo keeps its files (default: NEMO_HOME, else ~/.nemo)
-  -l, --log-level string     set the logging level ("debug", "info", "warn", "error", "fatal") (default "warn")
-      --stack string         name of the stack (default: the current one, set with "nemo stack use")
+      --home FOLDER   the FOLDER of the records and of the saved manifests (default: NEMO_HOME, or ~/.nemo)
 ```
 
 ### SEE ALSO
 
-* [nemo stack](nemo_stack.md)	 - Keep stacks: their manifests, in nemo's home, and the current one
+* [nemo stack](nemo_stack.md)	 - Manage the saved stacks, their records and their locks
 

@@ -1,12 +1,15 @@
 ## nemo stack import
 
-Keep a stack from its manifest, YAML or JSON, and make it the current one
+Save a manifest, to use its stack by name, and make it the current stack
 
 ### Synopsis
 
-Keep a stack from its manifest, YAML or JSON, and make it the current one. In a
-terminal, the editor opens on its review first: what the manifest misses is
-marked, and can be completed before the stack is kept. --yes keeps it as it is.
+Save a copy of the manifest FILE in NEMO_HOME (by default ~/.nemo), and make its stack the current
+one. The other commands then use this stack without -f, or by its name with --stack NAME. If a
+manifest was saved for this stack, the new one replaces it. Nothing is deployed: nemo up does it.
+
+On a terminal, an editor first reads the bundles, shows the stack and what it lacks, and can change
+it. With --yes, and in a script, the manifest is saved as it is and nothing is read.
 
 ```
 nemo stack import FILE [flags]
@@ -15,30 +18,28 @@ nemo stack import FILE [flags]
 ### Examples
 
 ```
-  nemo stack import stack.yaml --name staging
-  nemo stack import stack.yaml --remote "oci:$PWD/build/bundles/{{ .Component }}.oci" --yes
+  nemo stack import shop.yaml
+  nemo stack import shop.yaml --yes
+  nemo up
 ```
 
 ### Options
 
 ```
-      --format string       format to keep it in, yaml or json (default: the file's)
-  -h, --help[=true|false]   help for import
-      --name string         name of the stack, over the manifest's
-      --remote string       where the bundles given by version are, over the manifest's: where they were built or pushed
-  -y, --yes[=true|false]    keep the manifest as it is, without the editor
+  -h, --help[=true|false]       help for import
+      --lock-timeout duration   how long to wait for another command on the same stack to end (default 1m0s)
+      --name NAME               the NAME of the stack; it overrides name in the manifest
+      --remote ADDRESS          the ADDRESS of the bundles that only have a version, such as docker://registry.example.com/shop/{{.Component}}:{{.Version}}; it overrides remote in the manifest
+  -y, --yes[=true|false]        save the manifest as it is, without the editor
 ```
 
 ### Options inherited from parent commands
 
 ```
-  -D, --debug[=true|false]   enable debug mode
-      --home string          where nemo keeps its files (default: NEMO_HOME, else ~/.nemo)
-  -l, --log-level string     set the logging level ("debug", "info", "warn", "error", "fatal") (default "warn")
-      --stack string         name of the stack (default: the current one, set with "nemo stack use")
+      --home FOLDER   the FOLDER of the records and of the saved manifests (default: NEMO_HOME, or ~/.nemo)
 ```
 
 ### SEE ALSO
 
-* [nemo stack](nemo_stack.md)	 - Keep stacks: their manifests, in nemo's home, and the current one
+* [nemo stack](nemo_stack.md)	 - Manage the saved stacks, their records and their locks
 

@@ -1,37 +1,38 @@
 ## nemo logs
 
-Print the logs of the services of a stack, of one installation, or of one service
+Print the logs of all the services of a stack, or of the given services
 
 ```
-nemo logs [INSTALLATION [SERVICE]] [flags]
+nemo logs [SERVICE...] [flags]
 ```
 
 ### Examples
 
 ```
-  nemo logs -f
-  nemo logs api --tail 100
-  nemo logs database postgres -f
+  nemo logs --stack shop --follow
+  nemo logs -f shop.yaml postgres --tail 100
+  nemo logs --installation api
 ```
 
 ### Options
 
 ```
-  -f, --follow[=true|false]   follow the logs, until interrupted
-  -h, --help[=true|false]     help for logs
-  -n, --tail string           how many lines of each service to start with: a number, or all (default "all")
+  -f, --file FILE                    the manifest of the stack, a YAML FILE that nemo does not modify
+      --follow[=true|false]          follow the logs until interrupted with Ctrl-C
+  -h, --help[=true|false]            help for logs
+      --installation INSTALLATION    print only the logs of the services of this INSTALLATION
+      --no-log-prefix[=true|false]   do not print the name of the service before each line
+      --stack NAME                   the NAME of a saved stack (default: the current stack)
+  -n, --tail NUMBER                  the NUMBER of lines to show from the end of the logs of each service, or all (default "all")
 ```
 
 ### Options inherited from parent commands
 
 ```
-  -D, --debug[=true|false]   enable debug mode
-      --home string          where nemo keeps its files (default: NEMO_HOME, else ~/.nemo)
-  -l, --log-level string     set the logging level ("debug", "info", "warn", "error", "fatal") (default "warn")
-      --stack string         name of the stack (default: the current one, set with "nemo stack use")
+      --home FOLDER   the FOLDER of the records and of the saved manifests (default: NEMO_HOME, or ~/.nemo)
 ```
 
 ### SEE ALSO
 
-* [nemo](nemo.md)	 - Deploy CNAB bundles to Docker, with Compose or Swarm
+* [nemo](nemo.md)	 - Deploy stacks of CNAB bundles
 

@@ -6,7 +6,7 @@ project_name: nemo
 
 builds:
   - id: nemo
-    main: ./cmd/nemo
+    main: ./next/cmd/nemo
     binary: nemo
     env:
       - CGO_ENABLED=0
@@ -14,7 +14,7 @@ builds:
     goarch: [amd64, arm64]
     flags: [-trimpath]
     ldflags:
-      - -s -w -X github.com/sntns/nemo/cli/version.stamped={{ .Version }}
+      - -s -w -X github.com/sntns/nemo/next/cli/version.stamped={{ .Version }}
 
 archives:
   - id: nemo

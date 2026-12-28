@@ -76,7 +76,7 @@ jobs:
       push: true
       sbom: true
       context: .
-      file: build/gill/Dockerfile
+      file: next/build/gill/Dockerfile
       platforms: linux/amd64,linux/arm64
       cache: true
       cache-scope: gill

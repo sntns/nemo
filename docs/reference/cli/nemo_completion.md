@@ -17,15 +17,12 @@ See each sub-command's help for details on how to use the generated script.
 ### Options inherited from parent commands
 
 ```
-  -D, --debug[=true|false]   enable debug mode
-      --home string          where nemo keeps its files (default: NEMO_HOME, else ~/.nemo)
-  -l, --log-level string     set the logging level ("debug", "info", "warn", "error", "fatal") (default "warn")
-      --stack string         name of the stack (default: the current one, set with "nemo stack use")
+      --home FOLDER   the FOLDER of the records and of the saved manifests (default: NEMO_HOME, or ~/.nemo)
 ```
 
 ### SEE ALSO
 
-* [nemo](nemo.md)	 - Deploy CNAB bundles to Docker, with Compose or Swarm
+* [nemo](nemo.md)	 - Deploy stacks of CNAB bundles
 * [nemo completion bash](nemo_completion_bash.md)	 - Generate the autocompletion script for bash
 * [nemo completion fish](nemo_completion_fish.md)	 - Generate the autocompletion script for fish
 * [nemo completion powershell](nemo_completion_powershell.md)	 - Generate the autocompletion script for powershell
