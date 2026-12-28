@@ -26,6 +26,11 @@ func (b *bundleBuilder) addServiceImages(ctx context.Context, project *types.Pro
 			b.problems = append(b.problems, errdefs.NewErrorDiagnostic(place, errdefs.ErrInvalid, "required: nemo deploys images, it does not build them"))
 			continue
 		}
+		if strings.Contains(bundleImageName, "$") {
+			b.problems = append(b.problems, errdefs.NewErrorDiagnostic(place, errdefs.ErrInvalid, "%s has a variable, but a bundle has the digest of one image: write its name without a variable", bundleImageName))
+			b.imageAddresses[bundleImageName] = ""
+			continue
+		}
 		// Several services may have one image. A refused image is added without an
 		// address, so that it is reported once.
 		if _, ok := b.imageAddresses[bundleImageName]; ok {

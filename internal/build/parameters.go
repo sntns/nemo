@@ -33,8 +33,18 @@ func (b *bundleBuilder) addParameters(documents []cnab.ComposeDocument, outputs 
 		}
 	}
 
+	secretNames := map[string]string{}
+	for _, secretName := range slices.Sorted(maps.Keys(project.Secrets)) {
+		secretNames[project.Secrets[secretName].Environment] = secretName
+	}
+
 	for _, variableName := range slices.Sorted(maps.Keys(variables)) {
 		place := "variable " + variableName
+		// gill never puts a credential in the compose project: the variable would be empty.
+		if secretName, ok := secretNames[variableName]; ok {
+			b.problems = append(b.problems, errdefs.NewErrorDiagnostic(place, errdefs.ErrInvalid, "secret %s reads it, so it is a credential, which only reaches the services as a file: read the file of the secret instead", secretName))
+			continue
+		}
 		parameterName := convertToParameterName(variableName)
 		if strings.HasPrefix(parameterName, reservedParameterPrefix) {
 			b.problems = append(b.problems, errdefs.NewErrorDiagnostic(place, errdefs.ErrInvalid, "names that start with NEMO_ are reserved for nemo"))
