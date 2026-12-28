@@ -115,7 +115,8 @@ func (r *fakeRegistry) Pull(_ context.Context, address, digest string) (bundle.P
 }
 
 // pushBundle pushes a bundle that nemo built, which deploys one service of its name.
-// The document has what is its own, and gets the rest here.
+// The document has what is its own, and gets the rest here, with a compose document if it has
+// none.
 func (r *fakeRegistry) pushBundle(t *testing.T, name, version string, document map[string]any) {
 	t.Helper()
 	repository := "registry.example.com/shop/" + name
@@ -136,7 +137,9 @@ func (r *fakeRegistry) pushBundle(t *testing.T, name, version string, document m
 		document["custom"] = custom
 	}
 	custom["io.nemo.contract"] = 2
-	custom["io.nemo.compose"] = newComposeExtension(name)
+	if custom["io.nemo.compose"] == nil {
+		custom["io.nemo.compose"] = newComposeExtension(name)
+	}
 
 	data, err := json.Marshal(document)
 	if err != nil {

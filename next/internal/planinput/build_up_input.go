@@ -53,7 +53,7 @@ func (b Builder) BuildUpInput(ctx context.Context, request plan.Request, stackRe
 			continue
 		}
 
-		desiredInstallation, err := b.resolveDesiredInstallation(stackRecords, boundInstallation)
+		desiredInstallation, err := b.resolveDesiredInstallation(ctx, stackRecords, boundInstallation)
 		if err != nil {
 			problems = append(problems, errdefs.AsDiagnostics(err)...)
 			desiredInstallation = planner.DesiredInstallation{
@@ -185,10 +185,14 @@ func (b Builder) BuildUpInput(ctx context.Context, request plan.Request, stackRe
 
 // resolveDesiredInstallation resolves the inputs of an installation of the manifest,
 // for the action that an up runs.
-func (b Builder) resolveDesiredInstallation(stackRecords *records.StackRecords, installation load.Installation) (planner.DesiredInstallation, error) {
+func (b Builder) resolveDesiredInstallation(ctx context.Context, stackRecords *records.StackRecords, installation load.Installation) (planner.DesiredInstallation, error) {
 	bundle := installation.Bundle
 	action := planner.SelectUpAction(stackRecords, installation.ManifestInstallation.Name)
 	resolvedInputs, err := b.InputResolver.ResolveInputs(stackRecords, installation, string(action))
+	if err != nil {
+		return planner.DesiredInstallation{}, err
+	}
+	projectErrors, err := b.listProjectErrors(ctx, resolvedInputs)
 	if err != nil {
 		return planner.DesiredInstallation{}, err
 	}
@@ -226,6 +230,7 @@ func (b Builder) resolveDesiredInstallation(stackRecords *records.StackRecords, 
 		UnnamedNetworks:       bundle.UnnamedNetworks,
 		UnnamedVolumes:        bundle.UnnamedVolumes,
 		MissingCredentials:    resolvedInputs.MissingCredentials,
+		ProjectErrors:         projectErrors,
 		SecretNames:           inputs.ListSecretInputs(installation),
 	}, nil
 }

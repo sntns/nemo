@@ -110,7 +110,12 @@ func (container InvocationContainer) readParameters(extendedBundle cnab.Extended
 			isGiven = false
 		}
 
-		if isGiven {
+		_, hasSingleType := definition.Type.(string)
+		if isGiven && !hasSingleType {
+			// It has several types, or none. Only its text is used, in the variables of the
+			// compose document.
+			parameters[parameterName] = text
+		} else if isGiven {
 			value, err := definition.ConvertValue(text)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("parameter %s: %w", parameterName, err))
@@ -210,7 +215,7 @@ func (container InvocationContainer) readLocation(location *bundle.Location) (va
 }
 
 func (container InvocationContainer) readFile(path string) ([]byte, error) {
-	content, err := fs.ReadFile(container.FS, strings.TrimPrefix(path, "/"))
+	content, err := container.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("reading %s: %w", path, err)
 	}

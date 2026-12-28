@@ -3,7 +3,7 @@ package compose
 import (
 	"fmt"
 	"maps"
-	"path/filepath"
+	"path"
 	"slices"
 	"strings"
 
@@ -16,6 +16,12 @@ const unsupported = "not supported by Compose"
 
 // Validate returns an error that lists what Compose cannot do in the project.
 func (d *Deployer) Validate(project *installer.Project) error {
+	return Validate(project)
+}
+
+// Validate returns an error that lists what Compose cannot do in the project. It needs no
+// connection, so nemo also calls it, before it runs an installer.
+func Validate(project *installer.Project) error {
 	if err := project.Validate(); err != nil {
 		return err
 	}
@@ -202,23 +208,25 @@ func validateSharedContainers(problems installer.Problems, project *types.Projec
 
 func validateVolumes(problems installer.Problems, project *types.Project, serviceConfig types.ServiceConfig) {
 	for i, volume := range serviceConfig.Volumes {
-		path := fmt.Sprintf("volumes[%d]", i)
+		volumeKey := fmt.Sprintf("volumes[%d]", i)
 
-		problems.WithPath(path, "type").AddErrorIf(
+		problems.WithPath(volumeKey, "type").AddErrorIf(
 			volume.Type == types.VolumeTypeImage ||
 				volume.Type == types.VolumeTypeCluster,
 			unsupported,
 		)
 
-		problems.WithPath(path, "source").AddErrorIf(
+		// It is a path of the host, and not of the system where the check runs: nemo may run on
+		// Windows.
+		problems.WithPath(volumeKey, "source").AddErrorIf(
 			volume.Type == types.VolumeTypeBind &&
-				(!filepath.IsAbs(volume.Source) ||
+				(!path.IsAbs(volume.Source) ||
 					strings.HasPrefix(volume.Source, project.WorkingDir+"/") ||
 					volume.Source == project.WorkingDir),
 			"a bind mount needs an absolute path on the host",
 		)
 
-		problems.WithPath(path, "bind").AddErrorIf(
+		problems.WithPath(volumeKey, "bind").AddErrorIf(
 			volume.Bind != nil &&
 				(volume.Bind.SELinux != "" || volume.Bind.Recursive != ""),
 			"selinux and recursive are not supported by Compose",

@@ -102,6 +102,9 @@ type DesiredInstallation struct {
 	UnnamedVolumes  []string
 	// MissingCredentials are the required credentials that nothing gives.
 	MissingCredentials []string
+	// ProjectErrors are why gill would refuse to deploy it. They matter only if the plan
+	// installs or changes it: see checkProjects.
+	ProjectErrors []string
 	// SecretNames are the names of the secrets that it is given, for any action.
 	SecretNames plan.InputNames
 	// MissingImages are the images that nemo loads for it and that the target does not

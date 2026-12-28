@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"maps"
 	"reflect"
 	"slices"
@@ -193,7 +194,9 @@ func (c *testContainer) run(t *testing.T) (hasChange bool, err error) {
 			value, ok := environment[key]
 			return value, ok
 		},
-		FS: files,
+		ReadFile: func(path string) ([]byte, error) {
+			return fs.ReadFile(files, strings.TrimPrefix(path, "/"))
+		},
 		WriteFile: func(path string, content []byte) error {
 			c.writtenFiles[path] = string(content)
 			return nil
@@ -338,6 +341,14 @@ func TestRunOperationErrors(t *testing.T) {
 		"a secret of an unknown variable": {
 			container:     &testContainer{compose: `{"services": {}, "secrets": {"token": {"environment": "TOKEN"}}}`},
 			expectedError: "secrets.token: variable TOKEN has no value",
+		},
+		"a config of a file that is not there": {
+			container:     &testContainer{compose: `{"services": {}, "configs": {"page": {"file": "/cnab/app/page.html"}}}`},
+			expectedError: "configs.page: reading /cnab/app/page.html",
+		},
+		"a secret of a file that is not there": {
+			container:     &testContainer{compose: `{"services": {}, "secrets": {"key": {"file": "/cnab/app/key.pem"}}}`},
+			expectedError: "secrets.key: reading /cnab/app/key.pem",
 		},
 		"an override of an image": {
 			container:     &testContainer{environment: map[string]string{"NEMO_OVERRIDE": "services: {web: {image: nginx:2}}"}},
@@ -695,4 +706,130 @@ func TestDocumentThatDoesNotLoad(t *testing.T) {
 			t.Errorf("expected no call, got %v", container.deployer.calls)
 		}
 	})
+}
+
+// nemo accepts a parameter that has several types, and gives gill its text.
+func TestParameterOfSeveralTypes(t *testing.T) {
+	bundleJSON := strings.Replace(string((&testContainer{
+		parameters: []string{"level"},
+		compose:    `{"services": {"web": {"image": "nginx:1.27", "environment": {"LEVEL": "${LEVEL}"}}}}`,
+	}).buildBundle(t)), `"text":{"type":"string"}`, `"text":{"type":["string","integer"]}`, 1)
+	if !strings.Contains(bundleJSON, `["string","integer"]`) {
+		t.Fatalf("expected a definition of two types in %s", bundleJSON)
+	}
+	environment := map[string]string{
+		"CNAB_ACTION":            "install",
+		"CNAB_INSTALLATION_NAME": "shop/site",
+		"NEMO_ORCHESTRATOR":      "fake",
+		"LEVEL":                  "3",
+	}
+	operation, err := installer.ReadOperation(installer.InvocationContainer{
+		LookupEnv: func(key string) (string, bool) {
+			value, ok := environment[key]
+			return value, ok
+		},
+		ReadFile: func(path string) ([]byte, error) {
+			if path == "/cnab/bundle.json" {
+				return []byte(bundleJSON), nil
+			}
+			return nil, fs.ErrNotExist
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if operation.Parameters["level"] != "3" {
+		t.Errorf("expected the text 3, got %#v", operation.Parameters["level"])
+	}
+}
+
+// nemo makes the checks of gill without its container.
+func TestValidateOperation(t *testing.T) {
+	tests := []struct {
+		name          string
+		container     *testContainer
+		expectedError string
+	}{
+		{name: "a project that gill deploys", container: &testContainer{}},
+		{
+			name:          "a service without an image",
+			container:     &testContainer{compose: `{"services": {"web": {"build": {"context": "."}}}}`},
+			expectedError: "services.web.image: required: nemo deploys images, it does not build them\nservices.web.build: not supported: nemo deploys images, it does not build them",
+		},
+		{
+			name: "a value that compose refuses",
+			container: &testContainer{
+				parameters:  []string{"replicas"},
+				environment: map[string]string{"REPLICAS": "many"},
+				compose:     `{"services": {"web": {"image": "nginx:1.27", "deploy": {"replicas": "${REPLICAS}"}}}}`,
+			},
+			expectedError: "many",
+		},
+		{
+			name:          "a timeout that is no duration",
+			container:     &testContainer{environment: map[string]string{"NEMO_TIMEOUT": "soon"}},
+			expectedError: "parameter nemo-timeout: soon is not a valid duration",
+		},
+		{
+			name:          "another orchestrator",
+			container:     &testContainer{environment: map[string]string{"NEMO_ORCHESTRATOR": "nomad"}},
+			expectedError: "unknown orchestrator nomad: this version of nemo has fake",
+		},
+		{
+			name: "a secret without a value",
+			container: &testContainer{
+				credentials: []string{"token"},
+				compose:     `{"services": {"web": {"image": "nginx:1.27", "secrets": ["token"]}}, "secrets": {"token": {"environment": "TOKEN"}}}`,
+			},
+			expectedError: "secrets.token: variable TOKEN has no value",
+		},
+		{
+			name: "files that are in the image of the installer",
+			container: &testContainer{compose: `{
+				"services": {"web": {"image": "nginx:1.27", "configs": ["site"], "secrets": ["key"]}},
+				"configs": {"site": {"file": "/cnab/app/site.conf"}},
+				"secrets": {"key": {"file": "/cnab/app/key.pem"}}}`},
+		},
+		{
+			name:      "variables that are in the image of the installer",
+			container: &testContainer{compose: `{"services": {"web": {"image": "nginx:1.27", "env_file": ["/cnab/app/web.env"]}}}`},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			bundleJSON := tc.container.buildBundle(t)
+			environment := map[string]string{
+				"CNAB_ACTION":            "install",
+				"CNAB_INSTALLATION_NAME": "shop/site",
+				"NEMO_ORCHESTRATOR":      "fake",
+			}
+			maps.Copy(environment, tc.container.environment)
+			operation, err := installer.ReadOperation(installer.InvocationContainer{
+				LookupEnv: func(key string) (string, bool) {
+					value, ok := environment[key]
+					return value, ok
+				},
+				ReadFile: func(path string) ([]byte, error) {
+					if path == "/cnab/bundle.json" {
+						return bundleJSON, nil
+					}
+					return nil, fs.ErrNotExist
+				},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			err = installer.ValidateOperation(t.Context(), operation, installer.ProjectValidators{
+				"fake": (*installer.Project).Validate,
+			})
+
+			if tc.expectedError == "" && err != nil {
+				t.Errorf("expected no error, got %v", err)
+			}
+			if tc.expectedError != "" && (err == nil || !strings.Contains(err.Error(), tc.expectedError)) {
+				t.Errorf("expected the error %q, got %v", tc.expectedError, err)
+			}
+		})
+	}
 }

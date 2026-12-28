@@ -5,6 +5,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/compose-spec/compose-go/v2/types"
@@ -342,5 +343,41 @@ func TestServiceDevices(t *testing.T) {
 	}
 	if !reflect.DeepEqual(serviceSpec.Host.DeviceRequests, expectedRequests) {
 		t.Errorf("expected the device requests %+v, got %+v", expectedRequests, serviceSpec.Host.DeviceRequests)
+	}
+}
+
+func TestServicePublishedPort(t *testing.T) {
+	tests := []struct {
+		published     string
+		expectedError string
+	}{
+		{published: "8080"},
+		{published: "8000-8010"},
+		{published: "many", expectedError: `published port "many": `},
+		{published: "70000", expectedError: `published port "70000": `},
+		{published: "8010-8000", expectedError: `published port "8010-8000": `},
+	}
+	for _, tc := range tests {
+		t.Run(tc.published, func(t *testing.T) {
+			serviceConfig := newService(func(serviceConfig *types.ServiceConfig) {
+				serviceConfig.Ports = []types.ServicePortConfig{{Target: 80, Published: tc.published}}
+			})
+
+			serviceSpec, err := convert.Service(&types.Project{Name: "shop"}, serviceConfig, nil)
+
+			if tc.expectedError != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.expectedError) {
+					t.Errorf("expected the error %q, got %v", tc.expectedError, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			expectedBindings := []network.PortBinding{{HostPort: tc.published}}
+			if bindings := serviceSpec.Host.PortBindings[network.MustParsePort("80/tcp")]; !slices.Equal(bindings, expectedBindings) {
+				t.Errorf("expected %+v, got %+v", expectedBindings, bindings)
+			}
+		})
 	}
 }

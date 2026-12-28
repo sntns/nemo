@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/compose-spec/compose-go/v2/loader"
+	"github.com/compose-spec/compose-go/v2/template"
 	"github.com/compose-spec/compose-go/v2/types"
 )
 
@@ -58,6 +59,11 @@ func (compose Compose) Load(ctx context.Context, projectName, workingDirectory s
 	return loader.LoadWithContext(ctx, configDetails, func(options *loader.Options) {
 		options.SetProjectName(projectName, true)
 		if !readsFiles {
+			// The loader prints a warning for a variable that has no value. The installer
+			// prints it when it runs.
+			options.Interpolate.Substitute = func(text string, mapping template.Mapping) (string, error) {
+				return template.SubstituteWithOptions(text, mapping, template.WithoutLogging)
+			}
 			options.SkipInclude = true
 			options.SkipResolveEnvironment = true
 			options.SkipResolveLabels = true

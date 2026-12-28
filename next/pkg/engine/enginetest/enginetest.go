@@ -8,6 +8,9 @@ import (
 	"github.com/sntns/nemo/next/pkg/driver"
 	"github.com/sntns/nemo/next/pkg/driver/drivertest"
 	"github.com/sntns/nemo/next/pkg/engine"
+	"github.com/sntns/nemo/next/pkg/installer"
+	"github.com/sntns/nemo/next/pkg/installer/compose"
+	"github.com/sntns/nemo/next/pkg/installer/swarm"
 	"github.com/sntns/nemo/next/pkg/orchestrator"
 	"github.com/sntns/nemo/next/pkg/orchestrator/orchestratortest"
 	"github.com/sntns/nemo/next/pkg/records"
@@ -46,5 +49,9 @@ func Plugins(bundleSource bundle.Source, fakeDriver *drivertest.FakeDriver, fake
 		Records:       records.StoreFactories{file.Scheme: file.Open},
 		Bundles:       bundle.NewStaticFactory(bundleSource),
 		ValueStore:    &source.HostStore{},
+		ProjectValidators: installer.ProjectValidators{
+			compose.Name: compose.Validate,
+			swarm.Name:   swarm.Validate,
+		},
 	}
 }

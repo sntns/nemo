@@ -1,13 +1,17 @@
 package cnab_test
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/compose-spec/compose-go/v2/types"
+	"github.com/sirupsen/logrus"
 
 	"github.com/sntns/nemo/next/pkg/cnab"
 )
@@ -274,4 +278,31 @@ func newProxyCompose() cnab.Compose {
 			"certificate": map[string]any{"environment": "CERTIFICATE"},
 		},
 	})
+}
+
+// Only the installer warns of a variable that has no value: nemo loads the same documents
+// to plan, and its output is not a log.
+func TestLoadComposeVariableWarning(t *testing.T) {
+	for _, readsFiles := range []bool{true, false} {
+		t.Run(fmt.Sprintf("reads files %t", readsFiles), func(t *testing.T) {
+			var printedText bytes.Buffer
+			previousOutput := logrus.StandardLogger().Out
+			logrus.SetOutput(&printedText)
+			t.Cleanup(func() { logrus.SetOutput(previousOutput) })
+			compose := cnab.Compose{
+				Documents: []cnab.ComposeDocument{
+					{Config: map[string]any{"services": map[string]any{"web": map[string]any{"image": "nginx:${TAG}"}}}},
+				},
+			}
+
+			_, err := compose.Load(t.Context(), "shop", "/cnab/app", nil, "", readsFiles)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if hasWarning := strings.Contains(printedText.String(), "TAG"); hasWarning != readsFiles {
+				t.Errorf("expected a warning: %t, got %q", readsFiles, printedText.String())
+			}
+		})
+	}
 }

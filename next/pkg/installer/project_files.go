@@ -2,7 +2,9 @@ package installer
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"slices"
 
@@ -42,6 +44,9 @@ func (operation Operation) readConfigContents(composeProject *types.Project) err
 			return fmt.Errorf("configs.%s: content, environment or file is required", configKey)
 		}
 		content, err := operation.container.readFile(config.File)
+		if operation.hasNoImage && errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
 		if err != nil {
 			return fmt.Errorf("configs.%s: %w", configKey, err)
 		}
@@ -82,6 +87,9 @@ func (operation Operation) readSecretContents(composeProject *types.Project) err
 			return fmt.Errorf("secrets.%s: content, environment or file is required", secretKey)
 		}
 		content, err := operation.container.readFile(secret.File)
+		if operation.hasNoImage && errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
 		if err != nil {
 			return fmt.Errorf("secrets.%s: %w", secretKey, err)
 		}

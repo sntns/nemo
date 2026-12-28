@@ -1,8 +1,6 @@
 package installer
 
 import (
-	"io/fs"
-
 	"github.com/sntns/nemo/next/pkg/cnab"
 	"github.com/sntns/nemo/next/pkg/contract"
 )
@@ -26,6 +24,9 @@ type Operation struct {
 	Settings contract.InstallerSettings
 
 	container InvocationContainer
+	// hasNoImage is true if nemo checks the operation before it runs: the files that the
+	// image of the installer has cannot be read.
+	hasNoImage bool
 }
 
 // Installation identifies the installation that the action is for. gill writes it
@@ -45,8 +46,9 @@ type Installation struct {
 // container that gill runs in.
 type InvocationContainer struct {
 	LookupEnv func(key string) (string, bool)
-	// FS is the filesystem of the container, rooted at "/".
-	FS fs.FS
+	// ReadFile reads a file by its absolute path. The error is fs.ErrNotExist if there
+	// is no such file.
+	ReadFile func(path string) ([]byte, error)
 	// WriteFile writes an output. It creates the directory of the file.
 	WriteFile func(path string, data []byte) error
 }

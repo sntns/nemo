@@ -31,6 +31,9 @@ func (operation Operation) readNemoParameters() (nemoParameters, error) {
 		override:         operation.getTextParameter(contract.ParameterOverride),
 		timeout:          DefaultTimeout,
 	}
+	if parameters.orchestratorName == "" {
+		return nemoParameters{}, fmt.Errorf("parameter %s is required: it gives the orchestrator of the target", contract.ParameterOrchestrator)
+	}
 
 	timeoutText := operation.getTextParameter(contract.ParameterTimeout)
 	if timeoutText != "" {

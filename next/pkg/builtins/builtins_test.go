@@ -5,9 +5,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/compose-spec/compose-go/v2/types"
+
 	"github.com/sntns/nemo/next/pkg/builtins"
 	"github.com/sntns/nemo/next/pkg/errdefs"
 	"github.com/sntns/nemo/next/pkg/event"
+	"github.com/sntns/nemo/next/pkg/installer"
 	"github.com/sntns/nemo/next/pkg/plugin"
 )
 
@@ -51,6 +54,44 @@ func TestPluginSettings(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), "block.nothing-of-it: unknown key") {
 				t.Errorf("expected the error to name the key, got %v", err)
+			}
+		})
+	}
+}
+
+// nemo makes the checks of gill for each orchestrator that gill deploys on.
+func TestProjectValidators(t *testing.T) {
+	tests := map[string]struct {
+		service       types.ServiceConfig
+		expectedError string
+	}{
+		"compose": {
+			service:       types.ServiceConfig{Name: "web", ContainerName: "mine", ContainerSpec: types.ContainerSpec{Image: "nginx"}},
+			expectedError: "services.web.container_name: not supported",
+		},
+		"swarm": {
+			service:       types.ServiceConfig{Name: "web", ContainerSpec: types.ContainerSpec{Image: "nginx", Privileged: true}},
+			expectedError: "services.web.privileged: not supported by Swarm",
+		},
+	}
+	validators := builtins.Plugins().ProjectValidators
+	if len(validators) != len(tests) {
+		t.Errorf("expected the checks of %d orchestrators, got %d", len(tests), len(validators))
+	}
+	for orchestratorName, tc := range tests {
+		t.Run(orchestratorName, func(t *testing.T) {
+			validateProject, ok := validators[orchestratorName]
+			if !ok {
+				t.Fatal("expected the checks of gill, got none")
+			}
+			err := validateProject(&installer.Project{
+				Compose: &types.Project{
+					Name:     "shop",
+					Services: types.Services{"web": tc.service},
+				},
+			})
+			if err == nil || !strings.Contains(err.Error(), tc.expectedError) {
+				t.Errorf("expected the error %q, got %v", tc.expectedError, err)
 			}
 		})
 	}
