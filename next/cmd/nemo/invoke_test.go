@@ -207,7 +207,7 @@ server  vendor.example.com/vault-server:2.3.0
 	if stdout != expected || result.stderr != "" {
 		t.Errorf("expected\n%s\nand an empty stderr, got\n%s\nand %q", expected, stdout, result.stderr)
 	}
-	assertContains(t, env.mustRun("bundle", "inspect", "registry.example.com/shop/api:1.4.0").stdout, "DEPENDENCY  BUNDLE", "db          registry.example.com/shop/database")
+	assertContains(t, env.mustRun("bundle", "inspect", "registry.example.com/shop/api:1.4.0").stdout, "DEPENDENCY  BUNDLE", "db          registry.example.com/shop/database", "output url of db")
 	assertContains(t, env.mustRun("bundle", "inspect", "docker://vendor.example.com/vault:2.3.0", "--format", "json").stdout, `"name": "vault"`, `"enum": [`)
 
 	// A bundle cannot forge lines of the output with its version or names.

@@ -9,6 +9,11 @@ import (
 // CLIOption changes a setting of a NemoCli. It is given to NewNemoCli.
 type CLIOption func(cli *NemoCli)
 
+// WithInputStream sets where what the person types is read.
+func WithInputStream(stdin io.Reader) CLIOption {
+	return func(cli *NemoCli) { cli.in = stdin }
+}
+
 // WithOutputStream sets where results are written.
 func WithOutputStream(stdout io.Writer) CLIOption {
 	return func(cli *NemoCli) { cli.out = stdout }

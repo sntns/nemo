@@ -43,6 +43,10 @@ func formatDescription(info *engine.BundleInfo) string {
 	if info.Installer != "" {
 		rows = append(rows, []string{"Installer:", info.Installer})
 	}
+	if len(info.VolumeTypes) > 0 {
+		volumeTypes := slices.Sorted(maps.Values(info.VolumeTypes))
+		rows = append(rows, []string{"Volume types:", strings.Join(slices.Compact(volumeTypes), ", ")})
+	}
 	return formatTable(rows)
 }
 
@@ -53,7 +57,7 @@ func formatParameters(parameters []engine.BundleValue) string {
 			parameter.Name,
 			formatType(parameter.Schema),
 			formatBool(parameter.Required),
-			formatDefault(parameter.Schema),
+			formatDefault(parameter),
 			formatConstraints(parameter.Schema),
 			formatApplyTo(parameter.ApplyTo),
 			parameter.Description,
@@ -171,11 +175,17 @@ func formatType(schema *definition.Schema) string {
 	return fmt.Sprint(schema.Type)
 }
 
-func formatDefault(schema *definition.Schema) string {
-	if schema == nil || schema.Default == nil {
+func formatDefault(parameter engine.BundleValue) string {
+	if parameter.DefaultOutput != nil && parameter.DefaultOutput.Dependency != "" {
+		return "output " + parameter.DefaultOutput.Output + " of " + parameter.DefaultOutput.Dependency
+	}
+	if parameter.DefaultOutput != nil {
+		return "output " + parameter.DefaultOutput.Output
+	}
+	if parameter.Schema == nil || parameter.Schema.Default == nil {
 		return ""
 	}
-	return formatValue(schema.Default)
+	return formatValue(parameter.Schema.Default)
 }
 
 // formatConstraints returns what a schema requires of a value beyond its type:

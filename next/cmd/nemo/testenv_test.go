@@ -9,6 +9,7 @@ import (
 	"io"
 	"maps"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -70,7 +71,11 @@ type testEnv struct {
 	// bundleFactory replaces the registry for the tests that need real bundles.
 	bundleFactory bundle.Factory
 	bucket        *s3fake.Bucket
-	clock         func() time.Time
+	// stdin is what the person types. It is empty, and no terminal, by default.
+	stdin io.Reader
+	// beforeLastAnswer runs before the last answer of a person, while the editor is open.
+	beforeLastAnswer func()
+	clock            func() time.Time
 
 	mu       sync.Mutex
 	statuses map[string]string
@@ -88,6 +93,12 @@ var transcripts struct {
 }
 
 func TestMain(m *testing.M) {
+	// The runtime starts to listen to the signals at the first Notify, which cannot be in a
+	// synctest bubble.
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, os.Interrupt)
+	signal.Stop(signals)
+
 	code := m.Run()
 	if path := os.Getenv("NEMO_TRANSCRIPTS"); path != "" {
 		if err := os.WriteFile(path, []byte(transcripts.String()), 0o600); err != nil {
@@ -108,6 +119,7 @@ func newTestEnv(t *testing.T) *testEnv {
 		driver: drivertest.NewFakeDriver(),
 		target: orchestratortest.NewFakeTarget(records.TargetID{Kind: "swarm", ID: "k2x9"}),
 		bucket: s3fake.New(),
+		stdin:  strings.NewReader(""),
 		clock:  func() time.Time { return time.Date(2026, 12, 22, 12, 3, 4, 0, time.UTC) },
 		statuses: map[string]string{
 			"database": "Ready",
@@ -429,6 +441,7 @@ func (env *testEnv) newEngine() *engine.Engine {
 
 func (env *testEnv) newCLIOptions(stdout, stderr io.Writer, engineOptions []engine.Option) []command.CLIOption {
 	return []command.CLIOption{
+		command.WithInputStream(env.stdin),
 		command.WithOutputStream(stdout),
 		command.WithErrorStream(stderr),
 		command.WithHome(env.home),

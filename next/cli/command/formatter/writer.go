@@ -18,18 +18,17 @@ func NewWriter(out io.Writer, environment []string) io.Writer {
 	return &colorprofile.Writer{Forward: out, Profile: profile}
 }
 
-// Terminal is a writer that knows if it is a terminal, such as the one of a test.
+// Terminal is a stream that knows if it is a terminal, such as the one of a test.
 type Terminal interface {
-	io.Writer
 	IsTerminal() bool
 }
 
-// IsTerminal is true if out is a terminal.
-func IsTerminal(out io.Writer) bool {
-	if terminal, ok := out.(Terminal); ok {
+// IsTerminal is true if a stream, a reader or a writer, is a terminal.
+func IsTerminal(stream any) bool {
+	if terminal, ok := stream.(Terminal); ok {
 		return terminal.IsTerminal()
 	}
-	_, isTerminal := term.GetFdInfo(out)
+	_, isTerminal := term.GetFdInfo(stream)
 	return isTerminal
 }
 

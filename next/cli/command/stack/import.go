@@ -9,6 +9,7 @@ import (
 
 	"github.com/sntns/nemo/next/cli/command"
 	"github.com/sntns/nemo/next/cli/command/progress"
+	"github.com/sntns/nemo/next/cli/command/stack/editor"
 	"github.com/sntns/nemo/next/pkg/engine"
 	"github.com/sntns/nemo/next/pkg/errdefs"
 	"github.com/sntns/nemo/next/pkg/manifest"
@@ -19,7 +20,9 @@ type importOptions struct {
 	file   string
 	name   string
 	remote string
-	lock   command.LockOptions
+	// skipsEditor is for --yes.
+	skipsEditor bool
+	lock        command.LockOptions
 }
 
 func newImportCommand(nemoCli *command.NemoCli) *cobra.Command {
@@ -30,8 +33,12 @@ func newImportCommand(nemoCli *command.NemoCli) *cobra.Command {
 		Short: "Save a manifest, to use its stack by name, and make it the current stack",
 		Long: `Save a copy of the manifest FILE in NEMO_HOME (by default ~/.nemo), and make its stack the current
 one. The other commands then use this stack without -f, or by its name with --stack NAME. If a
-manifest was saved for this stack, the new one replaces it. Nothing is deployed: nemo up does it.`,
+manifest was saved for this stack, the new one replaces it. Nothing is deployed: nemo up does it.
+
+On a terminal, an editor first reads the bundles, shows the stack and what it lacks, and can change
+it. With --yes, and in a script, the manifest is saved as it is and nothing is read.`,
 		Example: `  nemo stack import shop.yaml
+  nemo stack import shop.yaml --yes
   nemo up`,
 		Args: command.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -43,12 +50,13 @@ manifest was saved for this stack, the new one replaces it. Nothing is deployed:
 	flags := cmd.Flags()
 	flags.StringVar(&opts.name, "name", "", "the `NAME` of the stack; it overrides name in the manifest")
 	flags.StringVar(&opts.remote, "remote", "", "the `ADDRESS` of the bundles that only have a version, such as docker://registry.example.com/shop/{{.Component}}:{{.Version}}; it overrides remote in the manifest")
+	flags.BoolVarP(&opts.skipsEditor, "yes", "y", false, "save the manifest as it is, without the editor")
 	opts.lock.AddFlags(flags)
 	return cmd
 }
 
 func runImport(ctx context.Context, nemoCli *command.NemoCli, opts importOptions) error {
-	importedManifest, err := manifest.Load(opts.file)
+	importedManifest, err := manifest.LoadWithoutValidation(opts.file)
 	if err != nil {
 		return err
 	}
@@ -58,6 +66,17 @@ func runImport(ctx context.Context, nemoCli *command.NemoCli, opts importOptions
 	if opts.remote != "" {
 		// The manifest is saved, then read from another folder.
 		importedManifest.Remote = manifest.MakeAddressAbsolute(opts.remote, "")
+	}
+
+	opensEditor := !opts.skipsEditor && canOpenEditor(nemoCli)
+	if !opensEditor {
+		if err := importedManifest.Validate(); err != nil {
+			return fmt.Errorf("%s: %w", opts.file, err)
+		}
+	}
+	// The lock needs the name, so the editor cannot ask for it.
+	if err := manifest.ValidateStackName(importedManifest.Name); err != nil {
+		return fmt.Errorf("%s: %w: give another one with --name", opts.file, err)
 	}
 
 	progressPrinter := progress.NewTextPrinter(nemoCli.Err())
@@ -74,6 +93,13 @@ func runImport(ctx context.Context, nemoCli *command.NemoCli, opts importOptions
 	isSaved := err == nil
 	if err != nil && !errors.Is(err, errdefs.ErrNotFound) {
 		return fmt.Errorf("stack %s is already saved, but its manifest cannot be read: %w\n  This manifest may have the location of the records of the stack. Correct it, or remove the file, then import again", importedManifest.Name, err)
+	}
+
+	if opensEditor {
+		err := openEditor(ctx, nemoCli, importedManifest, editor.ModeImport)
+		if err != nil {
+			return fmt.Errorf("stack %s was not imported: %w", importedManifest.Name, err)
+		}
 	}
 
 	// If the imported manifest gives another place for the records, copy them there. The
