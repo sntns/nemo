@@ -1,114 +1,164 @@
 # Concepts
 
-nemo works with five ideas: **bundles** package the components of an application, **gill** installs them, a **target** is where they go, a **stack** says which bundles go to a target and with what, and an **installation** is a bundle installed in a stack.
+| Word | Meaning |
+|---|---|
+| **bundle** | A package in the CNAB format: the images of an application, and what installs them. |
+| **gill** | The installer inside the bundles that nemo builds. |
+| **target** | Where a stack is deployed: a Docker engine or a cluster. |
+| **stack** | The bundles that are deployed together on a target. |
+| **manifest** | The YAML file that describes a stack: its target, and its bundles with their parameters. |
+| **installation** | One bundle of a stack, under the name that the manifest gives it. |
+| **plan** | What a command will do, in which order and why. |
+| **records** | The file where nemo writes what it installed on each target, and how each run ended. |
 
 ```mermaid
-flowchart TB
-    subgraph stack["Stack: shop"]
-        direction LR
-        i1["installation<br/>database"] --- i2["installation<br/>api"] --- i3["installation<br/>frontend"]
+flowchart LR
+    b1[("bundle<br/>database 2.1.0")] --> i1
+    b2[("bundle<br/>api 1.4.0")] --> i2
+    subgraph stack["stack shop"]
+        i1["installation<br/>database"]
+        i2["installation<br/>api"]
     end
-    b1[("bundle database 2.1.0")] --> i1
-    b2[("bundle api 1.4.0")] --> i2
-    b3[("bundle frontend 1.4.0")] --> i3
-    stack -- "deployed on" --> target["Target<br/>swarm · ssh://deploy@prod-1"]
+    manifest["manifest<br/>shop.yaml"] -- describes --> stack
+    stack -- "deployed on" --> target["target<br/>a Docker engine or a cluster"]
+    stack -- "what was done" --> records[("records")]
 ```
 
 ## Bundle
 
-A bundle is one component of your application, packaged and versioned: a database with its backups, an API with its workers, a web frontend. It is made from a compose file with an `x-nemo-bundle` block that names it:
+A bundle is one part of your application, with a version: a database, an API with its worker, a web site. nemo builds it from a compose file that has an `x-nemo-bundle` block:
 
 ```yaml
 x-nemo-bundle:
   name: api
   version: 1.4.0
+
 services:
   http:
     image: shop-api:latest
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    secrets:
+      - database-password
   worker:
     image: shop-api:latest
     command: ["worker"]
+
+secrets:
+  database-password:
+    environment: DATABASE_PASSWORD
 ```
 
-`nemo bundle build` turns it into a [CNAB](https://cnab.io) bundle, which holds:
+The bundle contains:
 
-- **The compose project**, as you wrote it.
-- **The images**, each pinned by digest, so that the bundle deploys exactly what was built and tested, on every node.
-- **Parameters**: the settings the bundle accepts, from the `${VARIABLES}` of the compose file. `${REGION}` is the `region` parameter.
-- **Credentials**: the secrets the bundle needs, from the compose secrets read from a variable. A secret read from `TLS_KEY` is the `tls-key` credential.
-- **Dependencies**: the other bundles it needs installed first, with the versions it accepts.
-- **The installer**, gill, that knows how to deploy all of it.
+- **The compose files**, as you wrote them.
+- **The digest of each image**. The target runs exactly the images that you built the bundle with.
+- **Parameters**: one for each variable. Here, `LOG_LEVEL` becomes the parameter `log-level`.
+- **Credentials**: one for each secret that is read from a variable. Here, `database-password`.
+- **Dependencies**: the bundles that this one needs, and the versions that it accepts.
+- **The installer**, gill.
 
-A bundle lives in an OCI registry (`docker://registry.example.com/shop/api:1.4.0`), in an OCI layout directory on disk (`oci:build/api.oci`), or as a `bundle.json` file. Its images travel with it in a registry or a layout.
+A bundle is stored with its images in a registry, such as `docker://registry.example.com/shop/api:1.4.0`, or in a folder in the OCI format, such as `oci:build/api.oci`.
+
+The format is [CNAB](https://cnab.io), a standard. nemo can also deploy bundles that other tools built, such as [Porter](comparison.md#porter). These have their own installer.
 
 ## gill
 
-gill is nemo's installer: the image that every nemo bundle names as its CNAB invocation image, published as `ghcr.io/sntns/gill`. When nemo installs, upgrades or uninstalls a bundle, it starts gill on the target with the target's Docker socket. gill reads the bundle's compose project, fills in the parameters and credentials, and deploys it with the orchestrator the target uses. It keeps no state, and its container is removed when the action ends.
+gill is the installer in every bundle that nemo builds. It is a container image. To install, upgrade or uninstall a bundle, nemo runs gill, and gill creates, changes or removes the services. Then gill ends: nothing of nemo keeps running on the target.
 
-Because gill comes inside the bundle, the target needs nothing installed besides Docker: no agent, no compose plugin, no files.
+gill is in the bundle, so the target only needs Docker.
 
 ## Target
 
-A target is where bundles are deployed: one Docker Engine, and the orchestrator that deploys there.
+The target says where the stack goes and what runs its services.
 
-| Setting | What it says | Values |
+| `orchestrator` | The services run as | Bundles |
 |---|---|---|
-| `orchestrator` | How the bundles are deployed | `compose`: containers on one Docker, as `docker compose up` does. `swarm`: services on a swarm of one or more nodes, as `docker stack deploy` does. |
-| `host` or `context` | The Docker to reach | `unix:///var/run/docker.sock`, `ssh://deploy@prod-1`, `tcp://10.0.0.5:2376`, or a docker context. By default, the environment's: `DOCKER_HOST`, the current docker context, or the local socket. |
-| `images` | How the images reach the target | `registry`: the target pulls them. `load`: nemo loads them into the target's Docker, with no registry. |
-| `volumes` | What each type of volume is made of here | A driver and its options for each type a bundle names: a local volume on a laptop, an NFS share on a cluster. |
+| `compose` | Containers on one Docker engine, as with `docker compose up` | Those of nemo, and those of other tools |
+| `swarm` | Services of a Docker Swarm, as with `docker stack deploy` | Those of nemo, and those of other tools |
+| `kubernetes` | What the installer of the bundle creates in the cluster | Those of other tools only |
 
-The same bundle runs on every target unchanged: the bundle says *what* runs, the target says *where* and *how*.
+A target also says how to reach the Docker (`host` or `context`), how the images arrive (`images`), and what the volumes are made of (`volumes`). A bundle says none of this, so the same bundle runs on your laptop with Compose and in production with Swarm. See [Targets](guides/targets.md).
 
-## Stack
+## Stack and manifest
 
-A stack is a set of bundles deployed together on one target, described by a manifest:
+A manifest describes one stack:
 
 ```yaml
+schemaVersion: 1
 name: shop
+
 target:
   orchestrator: swarm
-  configuration:
-    host: ssh://deploy@prod-1
-remote: "docker://registry.example.com/shop/{{ .Component }}:{{ .Version }}"
+  host: ssh://deploy@server.example.com
+
+remote: docker://registry.example.com/shop/{{ .Component }}:{{ .Version }}
+
 parameters:
-  domain: shop.example.com
+  log-level: info
+
 credentials:
-  - name: tls-key
-    source: { path: /etc/shop/tls.key }
+  - name: database-password
+    source:
+      env: DATABASE_PASSWORD
+
 installations:
   - name: database
-    bundle: { version: 2.1.0 }
+    bundle:
+      version: 2.1.0
   - name: api
-    bundle: { version: 1.4.0 }
-  - name: frontend
-    bundle: { version: 1.4.0 }
+    bundle:
+      version: 1.4.0
 ```
 
-- **`remote`** says where the bundles are: a registry or a directory of OCI layouts, with the bundle's name and version filled in.
-- **`parameters`** and **`credentials`** go to every bundle that declares them. An installation can override them with its own.
-- **`installations`** lists the bundles to install. Their order does not matter: nemo orders them by their dependencies.
+- `remote` is the address of the bundles. `{{ .Component }}` is the name of the installation, and `{{ .Version }}` its version. Here, `api` comes from `registry.example.com/shop/api:1.4.0`.
+- `parameters` and `credentials` go to every bundle that declares them. An installation can have its own.
+- `credentials` gives the place of each secret, not the secret.
+- `installations` lists the bundles. Their order does not matter: nemo follows their dependencies.
 
-nemo keeps stacks by name in its home, and one of them is the current stack, which commands act on by default. `nemo up` brings the target to the manifest: it installs what is missing, upgrades what is there, and uninstalls what the manifest no longer lists. `nemo down` uninstalls the whole stack.
+You can use a manifest in two ways:
+
+- **From its file**, with `nemo up -f shop.yaml`. nemo never changes this file.
+- **By the name of the stack**. `nemo stack import shop.yaml` saves a copy, and `nemo stack create` writes a manifest with you. The stack then becomes the current one, and `nemo up` needs no flag.
+
+See [Managing stacks](guides/stacks.md).
 
 ## Installation
 
-An installation is a bundle installed in a stack, named after the bundle: `shop/api` is the `api` installation of the `shop` stack. Everything gill creates for it is named after the stack and labeled with both names, so nemo can find it again, show its status and logs, and remove exactly what it created. Two installations that declare a network or a volume of the same name, or a Swarm config or secret of the same name and content, share that one object. It is none of theirs: nemo creates it before the installations that use it, and removes it once they are gone, with an installation of its own, `network.shop_mesh` for instance, whose bundle declares it alone, with no service. That installation is nemo's way of doing it, not one of the stack's: `nemo status` lists every network, volume, config and secret the installations declare after them, each with those that use it, whether one does or several share it.
+An installation is one bundle of a stack, under a name. `api` in the stack `shop` is an installation.
 
-nemo keeps a record of each installation, as the CNAB specification describes it:
+Most commands accept names of installations: `nemo up api` installs or upgrades `api` alone.
 
-- its **spec**: the bundle, the parameters given, the sources of its credentials (never their values);
-- its **status**: the last action and its result, the version installed, the objects its project declares on the target;
-- its **runs**: each install, upgrade and uninstall, with the bundle it ran, its parameters, its result, and its outputs.
+## Plan
 
-`nemo installation list`, `show`, `runs` and `outputs` read these records. The `install`, `upgrade` and `uninstall` commands of `nemo installation` act on one bundle: they are the steps `nemo up` and `nemo down` are made of. On a stack nemo has the manifest of, they act on its target, with its installer and its credentials.
+Before it changes anything, nemo makes a plan: what to install, upgrade, uninstall, create and remove, in which order and why. If something is wrong, such as a missing credential, nemo reports all the problems at once and changes nothing.
 
-## Putting it together
+`nemo up --dry-run` and `nemo down --dry-run` print the plan and stop there.
 
-| You run | nemo |
-|---|---|
-| `nemo bundle build` | Makes a bundle from a compose file, and publishes it with its images |
-| `nemo stack create` or `nemo stack import` | Keeps a stack's manifest, and makes it the current stack |
-| `nemo up` | Installs and upgrades the stack's bundles on its target, dependencies first and in parallel, and uninstalls the ones removed from it |
-| `nemo status`, `nemo logs` | Reads the services of the stack's installations on the target |
-| `nemo down` | Uninstalls the stack, dependants first and in parallel |
+## Records
+
+The records are what nemo remembers of a stack. They contain, for each installation: the bundle, its parameters, its outputs, and how its last runs ended.
+
+The manifest says what must be. The records say what each run did. nemo needs both: for example, it uninstalls an installation that is in the records and not in the manifest any more.
+
+The records of a stack are one file. By default, it is in the home of nemo, `~/.nemo`, on your machine. If several people or a pipeline deploy the same stack, put the records in a bucket that they share:
+
+```yaml
+schemaVersion: 1
+name: shop
+records: s3://shop-deployments/records?region=eu-west-1
+target:
+  orchestrator: swarm
+  host: ssh://deploy@server.example.com
+installations:
+  - name: api
+    bundle:
+      repository: registry.example.com/shop/api
+      version: 1.4.0
+```
+
+`records` can also be a folder, such as `./records`.
+
+If you deploy the same stack on two targets, the file keeps them apart: an `up` on one target does not touch what is recorded for the other.
+
+`nemo installation ls`, `inspect`, `runs` and `outputs` read the records. `nemo status` and `nemo logs` read the target.

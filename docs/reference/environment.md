@@ -1,52 +1,45 @@
 # Environment and files
 
-## Variables nemo reads
+## Variables that nemo reads
 
-| Variable | |
+| Variable | Use |
 |---|---|
-| `NEMO_HOME` | nemo's home directory, where it keeps stacks and records. Default: `~/.nemo`. A tool built on nemo can give its own, to keep its stacks apart. |
-| `NEMO_INSTALLER` | The installer bundles are built with, instead of the gill of nemo's version: `docker://REFERENCE`, `oci:PATH`, or an image name. |
-| `DOCKER_HOST`, `DOCKER_CONTEXT` | The target's Docker, when the stack's target gives neither `host` nor `context`. |
-| `DOCKER_CERT_PATH`, `DOCKER_TLS_VERIFY` | The TLS files of a `tcp://` target. |
-| `DOCKER_CONFIG` | Where the credentials of `docker login` are read from. Default: `~/.docker`. |
-| `KUBECONFIG` | The kubeconfig of the cluster, with the `kubernetes` driver. |
+| `NEMO_HOME` | The folder of the saved manifests and of the records. Default: `~/.nemo`. The flag `--home` wins over it. |
+| `NEMO_INSTALLER` | The gill that `nemo bundle build` puts in a bundle, instead of the one of this nemo. |
+| `DOCKER_HOST`, `DOCKER_CONTEXT` | The Docker of the target, when the manifest gives no `host`, `context` or `socket`. |
+| `DOCKER_TLS_VERIFY`, `DOCKER_TLS`, `DOCKER_CERT_PATH` | The TLS files for `DOCKER_HOST`. |
+| `DOCKER_CONFIG` | The folder where `docker login` wrote the logins. Default: `~/.docker`. |
+| `KUBECONFIG` | The kubeconfig, when the manifest gives none. |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_PROFILE`, `AWS_REGION`... | Access to records in a bucket. nemo reads the same variables and files as the AWS tools. |
+| `NO_COLOR` | If set, nemo prints no color. |
+| `TERM` | With `dumb`, nemo shows no live view and opens no editor. |
 
-Credentials given with an `env` source are read from nemo's environment when an action runs.
+nemo also reads the variables that your manifest names with `env`.
 
-## Variables gill reads
-
-gill reads the CNAB operation from its environment and from `/cnab`, as any CNAB invocation image does: `CNAB_ACTION`, `CNAB_INSTALLATION_NAME`, `CNAB_REVISION`, `/cnab/bundle.json`, the parameters and the credentials at their destinations. The `nemo-*` parameters reach it as variables:
-
-| Variable | |
-|---|---|
-| `NEMO_ORCHESTRATOR` | `compose` or `swarm`. Required: gill never guesses it. |
-| `NEMO_TIMEOUT` | How long the action may take. Default: `5m`. |
-| `NEMO_PURGE` | `true` to remove the volumes on uninstall. |
-| `NEMO_VOLUMES` | The target's volume types, as JSON. |
-| `NEMO_REGISTRY_AUTH` | The registries' credentials, as JSON. |
-| `NEMO_PROGRESS` | `json` to write its events as JSON lines, as nemo asks; plain text otherwise. |
-
-Running gill by hand, without nemo, is described in [standards](standards.md#running-gill-without-nemo).
-
-## Files nemo keeps
+## Files that nemo keeps
 
 ```
-$NEMO_HOME/
-├── current                                   the name of the current stack
-└── <stack>/
-    ├── manifest.yaml                         or manifest.json
-    └── installations/
-        └── <installation>/
-            ├── installation.json             spec and status
-            ├── runs/<claim id>.json          one CNAB claim per action
-            ├── results/<result id>.json      one CNAB result per action
-            └── outputs/<result id>/<output>  the outputs of each result
+~/.nemo/
+├── current                  the name of the current stack
+└── shop/
+    ├── manifest.yaml        the saved manifest
+    └── records/
+        └── stack.json       the records
 ```
 
-- Files are `0600`, directories `0700`.
-- Credentials are kept by their source only; sensitive parameters and outputs are never written.
-- `nemo stack remove` deletes a stack's directory, once nothing of it is installed.
+- Only your user can read these files.
+- `manifest.yaml` exists if you saved the stack with `nemo stack create`, `nemo stack import` or `nemo installation install`.
+- `records/` is elsewhere if the manifest has [`records`](manifest.md#records).
+- The records have the outputs of the bundles in clear, even the sensitive ones. They have no credential and no sensitive parameter.
+- `nemo stack rm shop` removes the saved manifest and the records.
+
+## What nemo prints
+
+| Where | What |
+|---|---|
+| Standard output | The result: a table, a plan, or JSON with `--format json`. |
+| Error output | The progress, the warnings and the errors. |
 
 ## Exit status
 
-nemo exits with `0` when the command succeeded, and `1` when it failed. When an action fails, the error of the service that failed and gill's output are shown in the progress, once.
+nemo exits with `0` if the command succeeded, and `1` if it failed.

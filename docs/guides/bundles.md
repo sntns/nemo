@@ -1,6 +1,6 @@
 # Writing bundles
 
-A bundle is a compose file with an `x-nemo-bundle` block, built into a versioned package. This guide takes a compose file you already have and turns it into a bundle you can publish and deploy anywhere.
+A bundle is one or several compose files, built into a versioned package with an installer. This guide starts from a compose file and ends with a bundle that you can publish and deploy. The complete list of the keys is in the [bundle format](../reference/bundle-format.md).
 
 ## Name the bundle
 
@@ -10,9 +10,11 @@ Add an `x-nemo-bundle` block at the top level of the compose file:
 x-nemo-bundle:
   name: api
   version: 1.4.0
-  description: The shop's HTTP API and its background workers
+  description: The HTTP API of the shop
   license: Apache-2.0
-  keywords: [shop, api]
+  keywords:
+    - shop
+    - api
   maintainers:
     - name: Shop team
       email: shop@example.com
@@ -20,21 +22,24 @@ x-nemo-bundle:
 services:
   http:
     image: shop-api:latest
-    ports: ["8000:8000"]
+    ports:
+      - "8000:8000"
   worker:
     image: shop-api:latest
     command: ["worker"]
 ```
 
-- `name` is required. It is the name of the bundle, and of its installation in a stack.
-- `version` must be a semantic version. `nemo bundle build --version` overrides it, so a pipeline can stamp the version it builds.
-- The other fields are copied into the bundle as its metadata.
+- `name` is required.
+- `version` is required too, unless you give it with `--version`. A pipeline usually does. Use a semantic version, such as `1.4.0`, because the [dependencies](#dependencies) compare versions. `latest` is refused.
+- The other keys above only describe the bundle.
 
-A bundle can be split across several compose files, as with `docker compose -f`: give each with `-f`, merged in order. One of them has the `x-nemo-bundle` block.
+You can split a bundle across several compose files. Give each one with `-f`: they are merged in this order, as `docker compose -f` does. Only one of them can have `x-nemo-bundle`.
 
-## Settings become parameters
+A bundle does not contain files. nemo refuses `env_file`, `label_file`, `include`, `extends` from another file, and a config or a secret with `file`. Write the content in the compose file, or read it from a variable.
 
-Every `${VARIABLE}` in the compose files becomes a parameter of the bundle, named in lowercase with dashes:
+## Variables become parameters
+
+Each `${VARIABLE}` of the compose files becomes a parameter of the bundle. Its name is in lowercase, with dashes:
 
 ```yaml
 services:
@@ -48,49 +53,58 @@ services:
 
 | In the compose file | Parameter | Required | Default |
 |---|---|---|---|
-| `${DOMAIN}` | `domain` | no | empty |
+| `${DOMAIN}` | `domain` | no | none: the variable is empty |
 | `${LOG_LEVEL:-info}` | `log-level` | no | `info` |
-| `${WORKERS:?...}` | `workers` | yes | — |
+| `${WORKERS:?...}` | `workers` | yes | none |
 
-A variable may stand anywhere a value of the compose file goes, a published port or a number of replicas included: `"${WEB_PORT}:80"`. `nemo bundle build` knows no value yet, so it checks such a field only with its default, when it has one, and gill checks it with the value given.
+- A variable can be used in several places, but with one default only.
+- A variable can be used for a port or a number of replicas: `"${PORT:-8000}:8000"`.
+- A variable in `image` is refused. The bundle has the digest of each image, so the image cannot change after the build.
+- To write a `$` that does not start a variable, write `$$`.
+- Names that start with `NEMO_` are reserved. No variable tells a bundle which orchestrator or which stack it is deployed on: use a parameter, or an [override](#what-a-stack-can-change).
 
-When the bundle is installed, gill fills the compose project with the values given: in the stack's manifest, with `nemo stack set --param`, or with `--param` on `nemo installation install`. A config read from a variable is a parameter too:
+The stack gives the values, in its [parameters](stacks.md#parameters).
+
+The content of a config can use variables, or be a variable:
 
 ```yaml
 configs:
-  settings:
-    environment: SETTINGS_JSON     # the settings-json parameter
   banner:
     content: |
-      Welcome to ${SHOP_NAME}      # the shop-name parameter
+      Welcome to ${SHOP_NAME}
+  settings:
+    environment: SETTINGS_JSON     # the parameter settings-json
 ```
-
-Parameters named `nemo-*` are reserved: nemo uses them to tell gill about the target.
 
 ## Secrets become credentials
 
-A secret read from a variable becomes a credential of the bundle, required on install and upgrade:
+A secret that is read from a variable becomes a credential of the bundle. It is required to install and to upgrade:
 
 ```yaml
 services:
-  http:
-    image: shop-api:latest
+  database:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/database-password
     secrets:
-      - source: database-password
-        target: /run/secrets/database-password
+      - database-password
 
 secrets:
   database-password:
-    environment: DATABASE_PASSWORD   # the database-password credential
+    environment: DATABASE_PASSWORD   # the credential database-password
 ```
 
-The stack says where each credential's value comes from (a file, an environment variable, a command), and nemo reads it when the action runs. The value reaches gill for that action only, and nemo never stores it. See [credentials](stacks.md#credentials).
+The stack says where to read the value: a file, an environment variable or a command. See [credentials](stacks.md#credentials). nemo reads it when it runs the installer, and does not record it.
 
-**A bundle carries no files.** A config or secret read from a `file:` is refused at build time: the file would not exist on the target. Use `content:` for a config written in the compose file, or `environment:` to fill it from a parameter or a credential.
+A container gets a credential through a secret only, as a file. nemo refuses a compose file that also has `${DATABASE_PASSWORD}`: read the file of the secret instead.
 
-## Volumes get a type
+## Volumes
 
-A bundle should not decide how its data is stored: a laptop uses a local volume, a cluster an NFS share or a block storage driver. Give the volume a type instead, and let each target say what that type is made of:
+A volume belongs to the installation, and its name on the target starts with the stack: `shop_data`. An uninstall keeps the volumes. `nemo down --volumes` removes them.
+
+### Types
+
+A laptop keeps data in a local folder, and a cluster on an NFS server or a storage service. A bundle should not choose. Give the volume a type, and each target says how it makes this type:
 
 ```yaml
 services:
@@ -103,20 +117,48 @@ volumes:
   data:
     x-nemo-volume:
       type: data
-      options: ["uid=999"]
+      options:
+        - uid=999
 ```
 
-- `type` names a volume type of the target: `data`, `cache`, `shared`, whatever your targets define. A target that does not define it refuses the bundle before touching anything.
-- `options` are passed to the target's type as `{{.Options}}`, for a driver that needs per-volume settings.
-- A volume with no `x-nemo-volume` is created as written in the compose file. A volume with a type cannot also set a `driver`.
+- `type` is a name that you agree on with the people who write the stacks: `data`, `cache`. If the target does not have it, `nemo up` stops before it changes anything.
+- `options` are given to the target, which may add them to the options of its driver.
+- A volume with a type cannot have `driver` or `driver_opts`, and cannot be `external`.
+- A volume without a type is created as the compose file says.
 
-See [volume types](targets.md#volume-types) for how a target defines them.
+See [volume types](targets.md#volume-types) for the other side.
 
-**Mount every path the image declares.** An image that declares `VOLUME /data` gets a new anonymous volume on every container it starts, unless a volume of the compose file is mounted there. Mount named volumes on those paths, or a `tmpfs` for scratch data, so that nothing accumulates on the target.
+### Volumes of the image
+
+If an image declares `VOLUME /data` and the compose file mounts nothing on `/data`, Docker creates a volume without a name for each container. Mount a named volume there, or a `tmpfs` for data that can be lost.
+
+## Share networks and volumes
+
+All the services of a stack are in one compose project, whatever their bundle. So:
+
+- The name of a service must be unique in the stack.
+- The bundles that declare no network are on the same default network. The service `http` of one bundle reaches the service `database` of another one at `database:5432`.
+
+Two bundles may also need another network, or the same volume. If both declare the key `back`, nemo refuses the stack, because they may mean two different things. There are two ways to say that it is the same one:
+
+1. The stack lists it under `networks` or `volumes` in its [manifest](../reference/manifest.md). This is the better way, because the bundles do not have to know the stack.
+2. Both bundles give it the same `name`:
+
+   ```yaml
+   networks:
+     back:
+       name: shop_back
+   ```
+
+A `name` is used as it is, without the name of the stack in front. Two stacks on the same Docker cannot both have it.
+
+Bundles that share a network or a volume must declare it with the same settings. nemo itself creates it, before it runs the installers. A network whose declaration changed is recreated. A volume whose declaration changed is refused, because its data would be lost.
+
+With `external: true`, nemo creates nothing: the network or the volume must exist.
 
 ## Dependencies
 
-A bundle that needs another one installed first declares it in `dependencies`, as the CNAB dependencies specification writes it:
+A bundle can require other bundles:
 
 ```yaml
 x-nemo-bundle:
@@ -127,18 +169,32 @@ x-nemo-bundle:
       database:
         bundle: registry.example.com/shop/database
         version:
-          ranges: [">=2.0.0 <3.0.0"]
+          ranges:
+            - ">=2.0.0 <3.0.0"
 ```
 
-- The key, `database`, is a label for the dependency.
-- `bundle` is the dependency's repository; its last part, `database`, is the bundle's name.
-- `ranges` are semantic version ranges, any of which the dependency must satisfy.
+- The key, `database`, is the name of the dependency in this bundle.
+- `bundle` is the repository of the required bundle.
+- `ranges` are the accepted versions. The version must be in one of them. Without `version`, any version is accepted.
+- A prerelease such as `2.1.0-rc.1` is refused, unless you add `prereleases: true` next to `ranges`.
 
-In a stack, nemo installs dependencies first and uninstalls them last. A dependency the stack lists is checked against the ranges; one it does not list is found at the stack's remote, else pulled from its repository at the highest version the ranges allow.
+nemo installs a dependency before the bundles that need it, and uninstalls it after them. It does not add a missing dependency to the stack. The manifest must have an installation for it, or say that it is [external](stacks.md#external-installations).
+
+nemo looks for the installation whose bundle comes from this repository, then for one named like the last part of the repository. If the manifest must choose, it says so in the installation:
+
+```yaml
+installations:
+  - name: api
+    bundle:
+      repository: registry.example.com/shop/api
+      version: 1.4.0
+    dependencies:
+      database: main-database
+```
 
 ## Outputs
 
-A bundle gives values to the bundles that require it with `outputs`, each made of its variables as the compose is:
+An output is a value that a bundle gives to the bundles that require it:
 
 ```yaml
 x-nemo-bundle:
@@ -146,19 +202,17 @@ x-nemo-bundle:
   version: 2.1.0
   outputs:
     uri:
-      description: The URI of the database.
-      value: ${DATABASE_URI:-postgres://shop:secret@database:5432/shop}
-      sensitive: true
+      description: The address of the database
+      value: postgres://${DATABASE_USER:-shop}@database:5432/shop
 ```
 
-- The key, `uri`, names the output: lowercase letters, digits and dashes.
-- `value` is interpolated with the bundle's parameters: a `${VARIABLE}` of an output is a parameter of the bundle, as one of the compose is. Here the database gives its own URI, unless it is given another one, `database-uri`, such as a managed database's.
-- `value: ""`, written as such, is an empty output: a value the bundle has none of, such as the CA of a database that a public CA signs, which a managed database's installation gives. An output with no `value` is refused.
-- `sensitive` keeps the value out of what nemo records and prints.
+- The name has lowercase letters, digits and dashes. `status` is reserved.
+- `value` is required, but it can be `""`. It can use variables, which are parameters of the bundle. It cannot use a credential.
+- With `sensitive: true`, nemo hides the value in what it prints. The records keep it, because the other bundles need it.
 
-Once it installs or upgrades the bundle, gill writes each output where CNAB says, `/cnab/app/outputs/<name>`: `nemo installation outputs` lists them, and any CNAB runtime can read them. The `kubernetes` installer driver can't read them back yet.
+The installer writes the outputs at the end of an install and of an upgrade. `nemo installation outputs database` lists them, and `nemo installation outputs database uri` prints one.
 
-A bundle reads a parameter from an output of a bundle it requires with `parameters`:
+Another bundle says which of its parameters takes the output:
 
 ```yaml
 x-nemo-bundle:
@@ -173,94 +227,215 @@ x-nemo-bundle:
       source:
         dependency: database
         output: uri
+
 services:
-  api:
-    image: api:latest
+  http:
+    image: shop-api:latest
     environment:
       DATABASE_URI: ${DATABASE_URI}
 ```
 
-- `database-uri` is a parameter of the bundle: a variable of its compose, `DATABASE_URI`.
-- `dependency` is the dependency's key in `requires`, and `output` the output of it.
+- `database-uri` is the parameter of the variable `DATABASE_URI`.
+- `dependency` is a key of `requires`.
+- A value in the manifest wins over the output.
+- nemo always treats a value that comes from an output as a secret.
 
-A stack can also provide the dependency outside, such as a managed database, as an [external installation](stacks.md#external-installations) that gives the output itself.
+## Startup order
 
-`nemo up` works the output out from the dependency's parameters, the stack's and its installation's, before it runs anything: the dependants get it whether the dependency acts or not, a sensitive output included. nemo never records the value of a parameter read from an output, which may hold a secret whatever its definition says, nor prints it. A parameter the stack or the installation gives wins over its source. An installation acted on alone, with `nemo installation install` or `upgrade`, reads the output of its dependency's last run, as nemo recorded it: a sensitive one is not, give it the parameter.
+`depends_on` works the same way with Compose and with Swarm. The installer starts first the services that depend on nothing. It waits until they are all ready, then starts the next ones. It also waits for the last ones: an install succeeds only if every service is ready.
+
+| Service | Ready when |
+|---|---|
+| With a healthcheck, in the compose file or in the image | It is healthy. |
+| Without a healthcheck | It has run for 5 seconds without ending. On Swarm, `deploy.update_config.monitor` changes this time. |
+| Job | It has ended with the code 0. |
+
+So give a healthcheck to a service that others need:
+
+```yaml
+services:
+  database:
+    image: postgres:17
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "shop"]
+      interval: 5s
+  http:
+    image: shop-api:latest
+    depends_on:
+      database:
+        condition: service_healthy
+```
+
+`service_healthy` needs a healthcheck in the compose file, and `service_completed_successfully` needs a job.
+
+An action can take 5 minutes. The parameter `nemo-timeout`, which every bundle has, changes that. Set it in the stack: `nemo-timeout: 15m`.
+
+### Jobs
+
+A job is a service that does its work and ends, such as a migration:
+
+```yaml
+services:
+  migrate:
+    image: shop-api:latest
+    command: ["migrate"]
+    deploy:
+      mode: replicated-job
+      restart_policy:
+        condition: on-failure
+        max_attempts: 3
+  http:
+    image: shop-api:latest
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+```
+
+A job runs again at each install and each upgrade, and `nemo up` upgrades every installation, even if nothing changed. So a job must be able to run twice. Without `mode: replicated-job`, a service that ends is a failure.
 
 ## Compose and Swarm
 
-One bundle runs on both orchestrators. The compose file says what runs; the target says how.
+The same bundle can run on both. Before it installs anything, `nemo up` checks each bundle with the orchestrator of the target, and refuses what this one does not support. `nemo bundle build` does not make this check, because it does not know the target.
 
-- Settings only Swarm understands (`deploy.placement`, `deploy.update_config`, `deploy.rollback_config`, `deploy.endpoint_mode`, `deploy.labels`) apply on Swarm. On Compose, gill ignores them and says so with a warning.
-- `deploy.replicas` applies on both.
-- `depends_on` conditions (`service_started`, `service_healthy`, `service_completed_successfully`) are honoured by Compose. Give services a `healthcheck` so that dependants start once they are really ready.
+To write a bundle for both:
 
-## Images
-
-Each image of the services must say where it comes from, with `--image NAME=LOCATION`:
-
-| Location | Means |
+| Instead of | Write |
 |---|---|
-| `docker://REFERENCE` | An image in a registry: Docker Hub, GHCR, your own. nemo reads its digest with the credentials of `docker login`. |
-| `oci:PATH` | An image in an OCI layout directory on disk, as `docker buildx build --output type=oci,dest=PATH,tar=false` writes it. |
+| `restart` | `deploy.restart_policy` |
+| `cpus`, `mem_limit`, `pids_limit` | `deploy.resources.limits` |
+| `container_name` | Nothing: the orchestrator names the containers. |
+| `links` | Nothing: the services of a network reach each other by name. |
+| `build` | `image`. nemo does not build images. |
 
-```bash
-nemo bundle build -f compose.yaml \
-  --image shop-api:latest=oci:build/images/shop-api.oci \
-  --image postgres:17=docker://postgres:17
-```
+**Compose ignores**, with a warning: `deploy.labels`, `deploy.placement`, `deploy.update_config`, `deploy.rollback_config`, `deploy.endpoint_mode`, and `delay` and `window` in `deploy.restart_policy`.
 
-The bundle records each image's digest: an image re-pushed under the same tag is never deployed by mistake, and every node of a swarm runs the same image. nemo refuses an image that has no location, and a location no service uses.
+**Compose refuses**, among others:
 
-## Build and publish
+- `deploy.mode: global` and `global-job`;
+- external configs and secrets;
+- a config or a secret in a container with `read_only: true`, unless its target is in a writable volume;
+- `gpus`, `blkio_config`, `devices` in `deploy.resources`.
 
-`-o` says where the bundle goes:
+**Swarm refuses**, among others:
 
-| `-o` | Result |
-|---|---|
-| `bundle.json` (default) | The bundle file only. The images stay where they are. |
-| `oci:PATH` | An OCI layout directory with the bundle and all its images, gill's included. Ready to copy to a disk, or to deploy with `images: load`. |
-| `docker://REGISTRY/REPOSITORY` | The bundle and its images pushed to a registry, the bundle tagged with its version. |
+- `privileged`, `devices`, `security_opt`, `network_mode`, `ipc`, `pid`, `shm_size`, `volumes_from`, `runtime`;
+- `host_ip` in a port;
+- a fixed address of a service in a network;
+- `enable_ipv4`, `enable_ipv6` and `aux_addresses` in a network;
+- a name of a service that has more than 63 characters with the name of the stack.
+
+Both refuse a bind mount without an absolute path, `healthcheck.start_interval`, `develop`, `models`, and the hooks `pre_start`, `post_start` and `pre_stop`.
+
+## Build
+
+`--image` says where to read each image of the compose files. The name before `=` is written exactly as in the compose file:
 
 ```bash
 nemo bundle build -f compose.yaml --version 1.4.0 \
   --image shop-api:latest=oci:build/images/shop-api.oci \
+  --image postgres:17=docker://postgres:17 \
   -o docker://registry.example.com/shop/api
 ```
 
-`nemo bundle copy` moves a published bundle with its images from one place to another: from the layout a pipeline built to the registry it publishes to, or from a registry to a disk for an offline site.
+| Address of an image | Where it is |
+|---|---|
+| `docker://REFERENCE` | In a registry. nemo uses the logins of `docker login`. |
+| `oci:PATH` | In an OCI layout, which is a folder. `docker buildx build --output type=oci,dest=PATH,tar=false` writes one. |
+
+The bundle has the digest of each image. If somebody pushes another image with the same tag, the bundle still deploys the one that it was built with. nemo refuses an image without an address, and an address that no service uses. Two images with the same last part, such as `shop/api` and `tools/api`, cannot be in one bundle.
+
+`-o` says where to write the bundle:
+
+| `-o` | Result |
+|---|---|
+| `docker://REPOSITORY[:TAG]` | The bundle and its images, in a registry. |
+| `oci:PATH[:TAG]` | The bundle and its images, in a folder. To carry it on a disk, or to deploy it with `images: load`. |
+| `bundle.json` (default), or another path | The bundle alone, without its images. The target pulls each image by the name that it has in the compose file, so this name must be its address in a registry. |
+
+Without `TAG`, the tag is the version of the bundle.
+
+### The installer
+
+Each bundle has the image of its installer, gill. A release of nemo takes the gill of its own version, `ghcr.io/sntns/gill:VERSION`. To use another one, such as a copy in your registry, give `--installer` or set `NEMO_INSTALLER`:
 
 ```bash
-nemo bundle copy oci:build/bundles/api.oci docker://registry.example.com/shop/api:1.4.0
+export NEMO_INSTALLER=docker://registry.example.com/mirror/gill:0.22.0
 ```
 
-## The installer
+gill is copied with the bundle. A target that reaches your registry does not need ghcr.io.
 
-Every bundle names gill as its installer. A released `nemo` uses the gill of its own version, `ghcr.io/sntns/gill:<version>`. To use another one, a gill you built or one mirrored in your registry, give `--installer` or set `NEMO_INSTALLER`:
+### Look at a bundle
+
+`nemo bundle inspect` shows what a bundle needs. It takes a registry address, an OCI layout or a `bundle.json`:
+
+```console
+$ nemo bundle inspect registry.example.com/shop/database:2.1.0
+Name:          database
+Version:       2.1.0
+...
+Volume types:  data
+
+PARAMETER      TYPE    REQUIRED  DEFAULT  ALLOWED  ACTIONS  DESCRIPTION
+database-user  string  no        shop              all
+nemo-timeout   string  no        5m                all      The maximum duration of an action, such as 5m or 90s
+
+CREDENTIAL         REQUIRED  ACTIONS           DESCRIPTION
+database-password  yes       install, upgrade
+...
+```
+
+The outputs, the actions, the dependencies and the images come next. `--format json` prints everything for a program.
+
+### Copy a bundle
+
+`nemo bundle copy` copies a bundle with its images, from a folder to a registry or the other way. The digest does not change:
 
 ```bash
-export NEMO_INSTALLER=docker://registry.example.com/mirror/gill:0.1.0
+nemo bundle copy oci:build/api.oci docker://registry.example.com/shop/api:1.4.0
+nemo bundle copy registry.example.com/shop/api:1.4.0 oci:/media/usb/api.oci
 ```
 
-When the bundle is pushed (`-o oci:` or `-o docker://`), gill's image is pushed with it, so the bundle runs without access to ghcr.io.
+A `bundle.json` cannot be copied, because it does not have the images.
 
-## With another CNAB tool
+## What a stack can change
 
-A bundle nemo builds is a CNAB bundle: another CNAB runtime installs it, with the parameters it declares. With [Porter](https://porter.sh):
+An installation can have an `override`: a compose document that is merged after those of the bundle, with the rules of compose.
 
-```bash
-nemo bundle copy oci:build/web.oci docker://registry.example.com/shop/web:v1.4.0
-porter install shop-web --reference registry.example.com/shop/web:v1.4.0 \
-  --param nemo-orchestrator=compose --allow-docker-host-access
+```yaml
+installations:
+  - name: api
+    bundle:
+      repository: registry.example.com/shop/api
+      version: 1.4.0
+    override: |
+      services:
+        http:
+          environment:
+            LOG_FORMAT: json
+          deploy:
+            replicas: 3
+          ports: !reset []
+      secrets:
+        tls-key:
+          environment: TLS_KEY
 ```
 
-- Porter looks for a version's tag with a `v`: given `web:1.4.0`, it pulls `web:v1.4.0`, and fails if there is none. Copy the bundle under the `v` tag too, as above.
-- `nemo-orchestrator` is required: `compose` or `swarm`, as nemo's target says it.
-- `--allow-docker-host-access`: gill deploys on the Docker that runs it, which the bundle declares with the `io.cnab.docker` extension.
-- Porter keeps the value of a sensitive parameter in a secrets plugin, and `nemo-registry-auth` is one: give Porter a plugin that stores them, `PORTER_DEFAULT_SECRETS_PLUGIN=filesystem` on a developer's machine.
+- A mapping such as `environment` is merged, and a value of the override wins. Most lists, such as `ports`, are added to that of the bundle, but `command` is replaced. `!reset` removes a value, and `!override` replaces it.
+- It can add configs, secrets, networks and volumes.
+- `${VARIABLE}` is allowed only for a variable that is a parameter of the bundle.
+- If a secret or a config of the override reads a new variable, this variable becomes a required credential. Here, the stack must give `tls-key`.
 
-`porter upgrade`, `porter invoke --action validate` and `porter uninstall` work as nemo's actions do; an override is the `nemo-override` parameter (`--param nemo-override="$(cat override.yaml)"`), and `nemo-purge=true` removes the volumes and the images on uninstall. What nemo adds on top of CNAB stays with nemo: stacks, records on the target, status and logs.
+An override cannot:
 
-## Reference
+- add a service;
+- change `image` or `build`;
+- name a file, as in a bundle;
+- change a bundle that nemo did not build.
 
-The complete list of what `x-nemo-bundle` and `x-nemo-volume` accept, and what a built bundle contains, is in the [bundle format reference](../reference/bundle-format.md).
+To change the driver of a volume that has a type, list the volume under `volumes` in the manifest: its `driver` replaces the type.
+
+See [overrides](stacks.md#overrides).
+
+## Other CNAB tools
+
+A nemo bundle is a CNAB bundle. Other tools can run it, and nemo can run the bundles of other tools: see [standards](../reference/standards.md).

@@ -1,99 +1,142 @@
 # Bundle format
 
-A nemo bundle is a [CNAB 1.2](https://github.com/cnabio/cnab-spec) bundle built from compose files. This page lists what the compose files may contain for nemo, and what the built bundle holds.
+This page lists what nemo reads in the compose files of a bundle, and what it writes in the bundle. To learn how to write a bundle, read [Writing bundles](../guides/bundles.md).
 
 ## `x-nemo-bundle`
 
-A top-level block of one of the compose files given to `nemo bundle build`.
+A block at the top level of one of the compose files. An unknown key is an error.
 
-| Field | Type | |
+| Key | Type | |
 |---|---|---|
-| `name` | string | **Required.** The bundle's name. |
-| `version` | semantic version | The bundle's version. Required unless `--version` is given, which overrides it. |
+| `name` | string | **Required.** The name of the bundle. |
+| `version` | string | The version of the bundle. **Required**, unless `--version` is given. `--version` wins. |
 | `description` | string | A short description. |
-| `license` | string | An SPDX license identifier. |
+| `license` | string | The license, such as `Apache-2.0`. |
 | `keywords` | list of strings | |
-| `maintainers` | list of `{name, email, url}` | |
-| `dependencies.requires.<label>.bundle` | string | A bundle this one requires: its repository, `REGISTRY/PATH/NAME`. Its last part is the bundle's name. |
-| `dependencies.requires.<label>.version.ranges` | list of strings | Semantic version ranges, any of which the dependency must satisfy: `">=2.0.0 <3.0.0"`. |
-| `dependencies.requires.<label>.version.prereleases` | boolean | Whether prereleases satisfy the ranges. |
-| `outputs.<name>.value` | string | **Required.** The output's value, interpolated with the bundle's parameters as the compose is; `""`, written as such, is an empty output. Its name is made of lowercase letters, digits and dashes. |
+| `maintainers` | list | Each one has `name`, `email` and `url`. |
+| `dependencies.requires.<name>.bundle` | string | **Required.** The repository of a bundle that this one requires. |
+| `dependencies.requires.<name>.version.ranges` | list of strings | The accepted versions. The version must be in one of the ranges. |
+| `dependencies.requires.<name>.version.prereleases` | boolean | Accept a prerelease. Default: `false`. |
+| `dependencies.sequence` | list of strings | An order of the dependencies, for other CNAB tools. nemo does not use it. |
+| `outputs.<name>.value` | string | **Required**, but it can be `""`. It can use the variables of the compose files. |
 | `outputs.<name>.description` | string | |
-| `outputs.<name>.sensitive` | boolean | Keeps the value out of what nemo records and prints. |
-| `parameters.<name>.source.dependency` | string | **Required.** The key in `dependencies.requires` of the dependency the parameter is read from. The parameter is a variable of the compose. |
-| `parameters.<name>.source.output` | string | **Required.** The output of the dependency the parameter is read from. |
+| `outputs.<name>.sensitive` | boolean | Hide the value in what nemo prints. |
+| `parameters.<name>.source.dependency` | string | **Required.** The key in `dependencies.requires` of the bundle that gives the value. |
+| `parameters.<name>.source.output` | string | **Required.** The output of this bundle. |
 
-`dependencies` is written as the CNAB [dependencies specification](https://github.com/cnabio/cnab-spec/blob/main/500-CNAB-dependencies.md) writes it, and copied into the bundle's `io.cnab.dependencies` extension.
-
-Each output is a CNAB output of the bundle, written at `/cnab/app/outputs/<name>` on install and upgrade, with a write-only definition when sensitive; its value is in the `io.nemo.outputs` extension. Each parameter's source is in the `io.cnab.parameter-sources` extension, as a `dependencies.output` source, which the bundle then requires.
+The name of an output has lowercase letters, digits and dashes. `status` is reserved.
 
 ## `x-nemo-volume`
 
-A block of a top-level volume, giving it a type the target makes:
+A block in a volume of the compose files.
 
 ```yaml
 volumes:
   data:
     x-nemo-volume:
       type: data
-      options: ["uid=999"]
+      options:
+        - uid=999
 ```
 
-| Field | Type | |
+| Key | Type | |
 |---|---|---|
 | `type` | string | **Required.** A volume type of the target. |
-| `options` | list of strings | Passed to the target's type templates as `{{.Options}}`. |
+| `options` | list of strings | The target finds them in `{{.Options}}`. |
 
-A volume with a type can't set `driver`, `driver_opts` or `external`.
+A volume with this block cannot have `driver`, `driver_opts` or `external`. nemo reads the block when it deploys the bundle, not when it builds it.
 
-## What becomes what
+## From compose to CNAB
 
 | In the compose files | In the bundle |
 |---|---|
-| `${VARIABLE}`, `${VARIABLE:-default}`, `${VARIABLE:?message}` | A string parameter named in lowercase with dashes, `variable`, with its default, required with `:?` |
-| A config read from `environment: VARIABLE` | A string parameter, `variable` |
-| A secret read from `environment: VARIABLE` | A credential, `variable`, required on install and upgrade |
-| A config with `content:` | Kept in the compose project, filled with the parameters |
-| A config or secret read from `file:` | Refused: a bundle carries no files |
-| Each service's `image`, with `--image` | An entry of `images`, with its digest |
-| The compose project | The `io.nemo.compose` extension |
-| — | gill as the invocation image, the `nemo-*` parameters, and the required `io.cnab.docker` extension |
+| `${VARIABLE}` | The parameter `variable`: a string, in lowercase, with `-` in place of `_`. |
+| `${VARIABLE:-default}` | The same, with a default. A default that contains another variable is not in the parameter: the installer computes it. |
+| `${VARIABLE:?message}` | The same, required. |
+| `configs.<name>.environment` | A parameter. |
+| `secrets.<name>.environment` | A credential, required to install and to upgrade. |
+| `services.<name>.image` | An image, with its digest. |
+| `file`, `env_file`, `label_file`, `include`, `extends.file` | Refused. |
 
-## The `nemo-*` parameters
+A variable that starts with `NEMO_` is refused.
 
-Every nemo bundle declares these parameters, through which nemo tells gill about the target. nemo sets them; a stack gives `nemo-timeout` if it needs to.
+## What nemo adds to each bundle
 
-| Parameter | gill reads it as | |
+A bundle is a CNAB 1.2 bundle. Its `bundle.json` also has what follows. You need it only to run the bundle with [another CNAB tool](standards.md#nemo-bundles-in-other-tools).
+
+### Parameters
+
+| Parameter | Environment variable | |
 |---|---|---|
-| `nemo-orchestrator` | `NEMO_ORCHESTRATOR` | `compose` or `swarm`: the target's orchestrator. Required. nemo sets it from the target. |
-| `nemo-timeout` | `NEMO_TIMEOUT` | How long an action may take, as a duration. Default: `5m`. |
-| `nemo-purge` | `NEMO_PURGE` | On uninstall, also remove the volumes and the images, from every machine. nemo sets it with `--purge`. |
-| `nemo-volumes` | `NEMO_VOLUMES` | The target's volume types, as JSON. nemo sets it from the target. |
-| `nemo-registry-auth` | `NEMO_REGISTRY_AUTH` | The credentials of the registries the images come from, as JSON. Sensitive. nemo sets it from `docker login`. |
-| `nemo-override` | `NEMO_OVERRIDE` | A compose document, as YAML, that gill fuses into the bundle's, last. nemo sets it from the installation's `override` in the manifest. |
+| `nemo-orchestrator` | `NEMO_ORCHESTRATOR` | **Required.** `compose` or `swarm`. |
+| `nemo-networks` | `NEMO_NETWORKS` | The networks whose `name` or `external` is in the manifest, as a JSON object. |
+| `nemo-volumes` | `NEMO_VOLUMES` | The volumes of the manifest, as a JSON object. |
+| `nemo-volume-types` | `NEMO_VOLUME_TYPES` | The volume types of the target, as a JSON object. |
+| `nemo-registry-auth` | `NEMO_REGISTRY_AUTH` | The logins to pull the images, as a JSON object by registry. Sensitive. Only to install and to upgrade. |
+| `nemo-override` | `NEMO_OVERRIDE` | The override of the installation, a compose document in YAML. |
+| `nemo-timeout` | `NEMO_TIMEOUT` | The maximum duration of an action, such as `90s`. Default: `5m`. |
 
-They declare one credential too, `nemo-credentials`, which gill reads as `NEMO_CREDENTIALS` on install and upgrade: the secrets the override's secrets and configs read, as JSON by variable. nemo fills it from the credentials the stack gives that the bundle does not declare, those the override reads alone.
+nemo sets them itself, and refuses a manifest that gives one. Only `nemo-timeout` can be in a manifest.
 
-## Actions
+### Credential
 
-Besides CNAB's `install`, `upgrade` and `uninstall`, every nemo bundle declares the custom action `validate`. It is stateless: it needs no installation, records nothing, and changes nothing. On it, gill loads the compose project as an install would, and runs the orchestrator's checks against the target. `nemo up` runs it on every bundle of the stack before it installs the first; any CNAB runtime can run it too, `porter invoke --action validate` for one.
-
-## Extensions
-
-| Extension | Required | Read by |
+| Credential | Environment variable | |
 |---|---|---|
-| `io.cnab.docker` | Yes | The runtime: gill needs the target's Docker socket. |
-| `io.cnab.dependencies` | No | The runtime: the order of a stack's installations. |
-| `io.cnab.parameter-sources` | When a parameter is read from an output | The runtime: the output a parameter is read from, of the installation or of a dependency. |
-| `io.nemo.compose` | No | gill: the compose project to deploy. |
-| `io.nemo.outputs` | No | gill, which writes the outputs, and the runtime, which works them out for the dependants. |
+| `nemo-credentials` | `NEMO_CREDENTIALS` | The secrets that only the override uses, as a JSON object by variable. nemo sets it. |
 
-`io.nemo.compose` is deliberately not required: a CNAB runtime refuses bundles that require extensions it does not know, and gill is the only one that needs to read it.
+### Actions
+
+| Action | |
+|---|---|
+| `io.cnab.status` | Writes the state of the services in the output `status`, in the format of CNAB. |
+| `validate` | Checks that the orchestrator supports the bundle with these parameters. It does not need an installation, and changes nothing. |
+
+`install`, `upgrade` and `uninstall` are the actions of CNAB. An uninstall keeps the volumes.
+
+### Extensions
+
+They are in the `custom` section of `bundle.json`.
+
+| Extension | Required | Content |
+|---|---|---|
+| `io.cnab.docker` | yes | The installer needs the Docker of the target. |
+| `io.cnab.parameter-sources` | yes, if it is there | The parameters that take an output of a dependency. |
+| `io.cnab.dependencies` | no | The content of `dependencies`. |
+| `io.nemo.compose` | no | The compose files, without `x-nemo-bundle`. |
+| `io.nemo.outputs` | no | The value of each output, before the variables are replaced. |
+| `io.nemo.contract` | no | The version of the contract between nemo and gill, now `2`. |
+
+"Required" means that a CNAB tool that does not know the extension must refuse the bundle.
+
+nemo refuses a bundle with another contract version, and a bundle built by nemo 0.21, which has none. Build the bundle again with your version of nemo.
 
 ## Where a bundle is stored
 
-| Form | Holds |
+| Form | Content |
 |---|---|
-| `bundle.json` | The bundle alone. The images stay where `--image` said. |
-| OCI layout directory (`oci:PATH`) | The bundle and its images, gill's included, as a CNAB bundle in OCI: the images by digest, the bundle as an index tagged with its version. |
-| Registry (`docker://REFERENCE`) | The same, in a repository of a registry. |
+| `docker://REPOSITORY:TAG` | An OCI index in a registry, with the bundle, its images and gill. |
+| `oci:PATH:TAG` | The same index, in an OCI layout (a folder). |
+| A path, such as `bundle.json` | The bundle alone, without its images. |
+
+A folder can have several bundles, each with its tag. The tag is then required to read one.
+
+## Labels
+
+These labels are on what is created on the target.
+
+| Label | On | Value |
+|---|---|---|
+| `io.nemo.stack` | everything | The name of the stack. |
+| `io.nemo.installation` | what an installer creates | The name of the installation. A network or a volume that nemo creates for the whole stack does not have it. |
+| `io.nemo.bundle` | what an installer creates | The name of the bundle. |
+| `io.nemo.orchestrator` | everything | `compose` or `swarm`. |
+| `io.nemo.service` | containers and services | The name of the service in the compose file. |
+| `io.nemo.version`, `io.nemo.revision` | containers and services | The version of the bundle, and the ID of the run, at the last change. |
+| `io.nemo.config`, `io.nemo.secret` | configs and secrets of Swarm | Their key in the compose file. |
+| `io.nemo.hash` | networks, containers and services, volumes of the stack | A hash of the declaration. nemo compares it to find what changed. |
+
+nemo and gill change or remove an object only if it has the label `io.nemo.stack` of the stack. Do not remove or change these labels.
+
+The labels of docker compose (`com.docker.compose.*`) or of docker stack (`com.docker.stack.namespace`) are there too. So `docker compose ls` and `docker stack ps` show the stack.
+
+The container of an installer has the labels `io.nemo.run*`. With them, nemo finds a run whose nemo was killed.

@@ -1,8 +1,8 @@
 # Getting started
 
-This guide installs nemo, builds two bundles from their compose files, and deploys them as a stack on the Docker of your machine. It takes about five minutes.
+This guide builds two bundles from their compose files, and deploys them as a stack on the Docker of your machine.
 
-You need Docker running locally (Docker Desktop or Docker Engine) and an internet connection to pull two public images.
+You need a running Docker, and an internet connection to read two public images.
 
 ## 1. Install nemo
 
@@ -10,12 +10,7 @@ You need Docker running locally (Docker Desktop or Docker Engine) and an interne
 brew install sntns/tap/nemo
 ```
 
-Or download the archive for your platform from the [latest release](https://github.com/sntns/nemo/releases/latest) and put `nemo` on your `PATH`, or build it with `go install github.com/sntns/nemo/cmd/nemo@latest`. Check it:
-
-```console
-$ nemo --version
-nemo version 0.1.0
-```
+The [README](../README.md#install) gives the other ways. Check it with `nemo --version`.
 
 ## 2. Get the example
 
@@ -24,23 +19,10 @@ git clone https://github.com/sntns/nemo
 cd nemo/examples/hello
 ```
 
-The `hello` example has two components, each a plain compose file with an `x-nemo-bundle` block:
+It has two compose files, each with an `x-nemo-bundle` block that names the bundle:
 
-- [`nginx/compose.yaml`](../examples/hello/nginx/compose.yaml) serves a page that says which region it runs in, and a secret token. The region is a `${REGION}` variable; the token is a compose secret read from the `TOKEN` variable.
-- [`whoami/compose.yaml`](../examples/hello/whoami/compose.yaml) answers HTTP requests with its own details, and declares that it requires `nginx`.
-
-```yaml
-x-nemo-bundle:
-  name: nginx
-  version: 1.0.0
-  description: A web page that says where it runs, and serves a secret token
-
-services:
-  web:
-    image: nginx:1.27-alpine
-    ports: ["8080:80"]
-    # ...
-```
+- [`nginx/compose.yaml`](../examples/hello/nginx/compose.yaml) is a web page. It uses the variable `${REGION}`, and a secret that is read from the variable `TOKEN`.
+- [`whoami/compose.yaml`](../examples/hello/whoami/compose.yaml) is a service that says who it is. It needs the bundle `nginx`.
 
 ## 3. Build the bundles
 
@@ -51,113 +33,125 @@ nemo bundle build -f whoami/compose.yaml \
   --image traefik/whoami:v1.10=docker://traefik/whoami:v1.10 -o oci:build/whoami.oci
 ```
 
-Each command makes a bundle and writes it, with its images, to an OCI layout directory under `build/`:
+Each command writes a bundle and its images in a folder:
 
-- `--image` says where each image of the compose file comes from. nemo reads its digest, so the bundle always deploys exactly that image.
-- `${REGION}` became the bundle's `region` parameter, and the `TOKEN` secret its `token` credential.
-- The bundle's installer is gill, of the same version as your nemo.
+- `--image` says where to read each image of the compose file. The bundle keeps its digest, so it always runs this exact image.
+- The variable `REGION` becomes the parameter `region` of the bundle, and the secret its credential `token`.
 
-## 4. Keep the stack
+## 4. Save the stack
 
-The [`stack.yaml`](../examples/hello/stack.yaml) manifest says where the bundles go and with what:
+The manifest [`stack.yaml`](../examples/hello/stack.yaml) says what to deploy, and where:
 
 ```yaml
+schemaVersion: 1
 name: hello
 
 target:
-  orchestrator: compose          # deploy with Compose, on one Docker
-  configuration:
-    images: load                 # no registry: nemo loads the images into the target
-    volumes:
-      data:                      # what a volume of type "data" is made of here
-        driver: local
+  orchestrator: compose   # deploy with Compose
+  images: load            # nemo loads the images in Docker, without a registry
+  volumes:
+    data:                 # what a volume of the type "data" is here
+      driver: local
 
-remote: "oci:build/{{ .Component }}.oci"   # where the bundles are
+remote: oci:build/{{ .Component }}.oci   # where the bundles are
 
 parameters:
-  region: eu5                    # to every bundle that declares it
+  region: eu5             # for every bundle that has this parameter
 
 installations:
   - name: nginx
-    bundle: { version: 1.0.0 }
+    bundle:
+      version: 1.0.0
     credentials:
       - name: token
-        source: { env: HELLO_TOKEN }       # read when nemo runs, never stored
+        source:
+          env: HELLO_TOKEN   # read when nemo needs it, and never written
   - name: whoami
-    bundle: { version: 1.0.0 }
+    bundle:
+      version: 1.0.0
 ```
 
 ```bash
-nemo stack import stack.yaml
+nemo stack import --yes stack.yaml
 ```
 
-nemo keeps the stack in its home, `~/.nemo/hello/`, and makes it the current one: the next commands act on it.
+nemo saves the manifest, and makes this stack the current one: the next commands need no `-f`. Without `--yes`, nemo first opens the manifest in its editor.
 
-## 5. Bring it up
+## 5. Deploy it
 
 ```bash
 export HELLO_TOKEN=s3cret
 nemo up
 ```
 
-```console
-hello · compose · 2 installations
+On a terminal, nemo shows a view of the installations that changes as they progress. In a pipeline, or with `--progress plain`, it prints a line for each change:
 
-✔ hello_default  network    shared by 2 installations
-✔ nginx          install    1 service · 1 volume  3.6s
-✔ whoami         install    1 service             2.6s
+```console
+$ nemo up --progress plain
+...
+23:40:33 plan: network hello_default: create
+23:40:33 plan: hello: load 3 images that the target does not have
+23:40:33 plan: nginx: install
+23:40:33 plan: whoami: install
+...
+23:40:34 nginx: installing
+23:40:36 nginx: volume hello_cache done: created
+23:40:41 nginx: service web done: 1/1 running (5s)
+23:40:41 nginx: installed (7s)
+23:40:41 whoami: installing
+23:40:46 whoami: service whoami done: 1/1 running (5s)
+23:40:46 whoami: installed (5s)
+23:40:46 hello: up: 6 done (14s)
 ```
 
-nemo installed `nginx` first, because `whoami` requires it. For each one, it loaded the images into your Docker and started gill, the installer. gill created the volume, then the container with its page and its token, and waited until it ran. The two bundles name no network, so their services join the project's default one, `hello_default`: the same network for both, which has a line of its own. It has an installation of its own, `network.hello_default`, which created it before the two, and removes it after them, on `nemo down`.
+`nginx` is installed first, because `whoami` needs it. Now try them:
 
 ```console
 $ curl localhost:8080
 hello from nemo in eu5
 $ curl localhost:8080/token
 s3cret
-$ curl -s localhost:8081 | head -1
-Hostname: 6c2b4f1e9d0a
 ```
 
-## 6. See what runs
+## 6. Look at it
 
 ```console
 $ nemo status
-hello · compose
+INSTALLATION  VERSION  LAST RUN           WHEN                 SERVICES  STATE
+nginx         1.0.0    install succeeded  2026-12-28 23:40:41  1/1       Ready
+whoami        1.0.0    install succeeded  2026-12-28 23:40:46  1/1       Ready
 
-✔ nginx   1.0.0  installed just now  1/1 services
-✔ whoami  1.0.0  installed just now  1/1 services
+hello is ready: 2 installations, 2 services ready.
 ```
 
 ```bash
-nemo status -a                  # with every service
-nemo logs nginx -f              # follow the logs of nginx's services
-nemo installation runs nginx    # every action run on nginx, with its result
+nemo status --all                    # with every service
+nemo logs web --follow               # the logs of the service web
+nemo installation runs nginx         # what was done to nginx, and when
 ```
 
 ## 7. Change it
 
-Change a parameter of the stack, then bring it up again: nemo upgrades the installations, and gill recreates only what changed.
-
 ```bash
 nemo stack set --param region=eu6
+nemo up --dry-run                    # what would change, and why
 nemo up
-curl localhost:8080             # hello from nemo in eu6
+curl localhost:8080                  # hello from nemo in eu6
 ```
 
-`nemo up` always brings the target to the manifest. Remove an installation from the manifest, and the next `nemo up` uninstalls it.
+Only the web page is restarted: `whoami` does not use the region. If you remove an installation from the manifest, the next `nemo up` uninstalls it.
 
-## 8. Take it down
+## 8. Remove it
 
 ```bash
-nemo down --purge
+nemo down --volumes --rmi all
 ```
 
-`nemo down` uninstalls every installation, `whoami` first since it depends on `nginx`. `--purge` also removes their volumes and their images; without it, the data and the images stay for the next `nemo up`.
+`nemo down` uninstalls `whoami`, then `nginx`. The volumes and the images stay, unless you ask to remove them with `--volumes` and `--rmi all`.
 
-## Next steps
+## Next
 
-- Read the [concepts](concepts.md) to see how bundles, targets and stacks fit together.
-- Turn your own compose files into bundles: [writing bundles](guides/bundles.md).
-- Deploy to a remote host or a Swarm cluster: [targets](guides/targets.md).
-- Automate it: [continuous delivery](guides/ci.md).
+- [Concepts](concepts.md): the words of nemo.
+- [Writing bundles](guides/bundles.md): make bundles of your own compose files.
+- [Targets](guides/targets.md): deploy to another machine, or to a Swarm.
+- [Continuous delivery](guides/ci.md): deploy from a pipeline.
