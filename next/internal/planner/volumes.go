@@ -52,6 +52,13 @@ func (p *planner) planVolumes() {
 			continue
 		}
 		if MustKeepVolume(volume) {
+			if !maps.Equal(volume.Inspection.Volume.Labels, volume.Labels) {
+				p.warnings = append(p.warnings, errdefs.Diagnostic{
+					Severity: errdefs.SeverityWarning,
+					Subject:  nodeID,
+					Summary:  "the labels changed, but the volume keeps its former ones, because Docker cannot change the labels of a volume",
+				})
+			}
 			continue
 		}
 		if volume.Inspection.Exists {
@@ -71,6 +78,7 @@ func (p *planner) planVolumes() {
 				Hash:       volume.Hash,
 				Driver:     volume.Driver,
 				Options:    volume.Options,
+				Labels:     volume.Labels,
 				DeclaredBy: volume.DeclaredBy,
 			},
 		}

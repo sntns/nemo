@@ -77,6 +77,10 @@ func checkFields(t *testing.T, fieldName string, selectField func(node *Node) re
 	field := selectField(&newerNode)
 	switch field.Kind() {
 	case reflect.Pointer:
+		if field.IsNil() {
+			field.Set(reflect.New(field.Type().Elem()))
+			break
+		}
 		checkFields(t, fieldName, func(node *Node) reflect.Value {
 			return selectField(node).Elem()
 		})

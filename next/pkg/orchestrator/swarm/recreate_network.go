@@ -47,6 +47,16 @@ func (cluster *Orchestrator) RecreateNetwork(ctx context.Context, declaredNetwor
 		}
 	}
 
+	attachedContainers, err := cluster.listAttachedContainers(ctx)
+	if err != nil {
+		return err
+	}
+	for _, container := range attachedContainers {
+		if container.networkID == formerNetwork.ID {
+			return errdefs.Errorf(errdefs.ErrConflict, "network %s is used by %s, which does not belong to stack %s", declaredNetwork.Name, container.description, cluster.stackName)
+		}
+	}
+
 	// The order matters: stop the services, wait for their tasks to end, and only
 	// then take the services off the network. Swarm forgets the tasks that are
 	// ending if their service changes again.

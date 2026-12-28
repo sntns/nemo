@@ -353,7 +353,9 @@
         "EnableIPv6": null,
         "IPAM": {
           "Driver": "",
-          "Options": null,
+          "Options": {
+            "foo": "bar"
+          },
           "Config": [
             {
               "Subnet": "10.1.0.0/16",

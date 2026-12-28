@@ -17,6 +17,7 @@ import (
 	"github.com/sntns/nemo/next/internal/composefile"
 	"github.com/sntns/nemo/next/internal/decode"
 	"github.com/sntns/nemo/next/pkg/errdefs"
+	"github.com/sntns/nemo/next/pkg/labels"
 	"github.com/sntns/nemo/next/pkg/target"
 )
 
@@ -97,56 +98,55 @@ func (ComposeRenderer) Render(request RenderRequest) (BundleResources, error) {
 			IsMinimum: isOnEveryNode || hasUnknownReplicas[serviceName],
 		}
 	}
-	if err := renderNetworks(&resources, documents, project.Networks); err != nil {
+	if err := request.renderNetworks(&resources, project.Networks); err != nil {
 		return BundleResources{}, err
 	}
-	if err := request.renderVolumes(&resources, documents, project.Volumes); err != nil {
+	if err := request.renderVolumes(&resources, project.Volumes); err != nil {
 		return BundleResources{}, err
 	}
 	return resources, nil
 }
 
 // renderNetworks adds the networks that nemo creates for the bundle.
-func renderNetworks(resources *BundleResources, documents []composeDocument, networks types.Networks) error {
-	for _, key := range slices.Sorted(maps.Keys(networks)) {
+func (request RenderRequest) renderNetworks(resources *BundleResources, networks types.Networks) error {
+	resources.NetworkKeys = slices.Sorted(maps.Keys(networks))
+	for _, key := range resources.NetworkKeys {
 		declaredNetwork := networks[key]
+		hasDeclaredName, err := request.Bundle.Document.Compose.HasDeclaredName("networks", key, request.Bundle.Override)
+		if err != nil {
+			return err
+		}
+		// What the manifest does not say of a network is what the bundle says.
+		manifestNetwork, isListed := request.Networks[key]
+		if isListed {
+			declaredNetwork = mergeManifestNetwork(request.StackName, key, declaredNetwork, hasDeclaredName, manifestNetwork)
+		}
 		if declaredNetwork.External {
+			if manifestNetwork.External != nil {
+				resources.HandedOverNetworks = append(resources.HandedOverNetworks, declaredNetwork.Name)
+			}
+			if manifestNetwork.HasSettings() {
+				return errdefs.Errorf(errdefs.ErrInvalid, "network %s: the bundle declares it external, so the manifest can only give its name. For nemo to create it, add external: false to it in the manifest", key)
+			}
 			continue
 		}
-		unsupportedKey := ""
-		switch {
-		case bool(declaredNetwork.Attachable):
-			unsupportedKey = "attachable"
-		case len(declaredNetwork.Labels) > 0:
-			unsupportedKey = "labels"
-		case declaredNetwork.Ipam.Driver != "" || len(declaredNetwork.Ipam.Config) > 0:
-			unsupportedKey = "ipam"
-		case declaredNetwork.EnableIPv4 != nil:
-			unsupportedKey = "enable_ipv4"
-		case declaredNetwork.EnableIPv6 != nil:
-			unsupportedKey = "enable_ipv6"
-		}
-		if unsupportedKey != "" {
-			err := errdefs.Errorf(errdefs.ErrNotImplemented, "%s is not supported yet for a network of the stack", unsupportedKey)
-			return fmt.Errorf("network %s: %w", key, err)
-		}
 		// The bundles that declare no network share the default one.
-		if key != "default" && !hasDeclaredName(documents, "networks", key) {
+		if key != "default" && !isListed && !hasDeclaredName {
 			resources.UnnamedNetworks = append(resources.UnnamedNetworks, declaredNetwork.Name)
 		}
 
-		network := target.Network{
-			Name:     declaredNetwork.Name,
-			Driver:   declaredNetwork.Driver,
-			Internal: declaredNetwork.Internal,
-			Options:  declaredNetwork.DriverOpts,
+		unresolvedVariables := listUnresolvedVariables(listNetworkTexts(declaredNetwork))
+		if len(unresolvedVariables) > 0 {
+			// An address that is not known cannot be read.
+			declaredNetwork.Ipam = types.IPAMConfig{}
+			resources.UnresolvedVariables = append(resources.UnresolvedVariables, unresolvedVariables...)
 		}
-		network.Hash = hashNetwork(network)
+		network, err := newNetwork(declaredNetwork)
+		if err != nil {
+			return fmt.Errorf("network %s: %w", key, err)
+		}
 		resources.Networks = append(resources.Networks, network)
-		resources.InstallerSettings.StackObjects = append(resources.InstallerSettings.StackObjects, network.Name)
-		networkTexts := []string{network.Name, network.Driver}
-		networkTexts = slices.AppendSeq(networkTexts, maps.Values(network.Options))
-		resources.UnresolvedVariables = append(resources.UnresolvedVariables, listUnresolvedVariables(networkTexts)...)
+		resources.InstallerSettings.StackNetworks = append(resources.InstallerSettings.StackNetworks, network.Name)
 	}
 	return nil
 }
@@ -154,32 +154,55 @@ func renderNetworks(resources *BundleResources, documents []composeDocument, net
 // renderVolumes adds the volumes that nemo creates for the bundle: those that the
 // manifest lists, and those that the bundle names. gill finds the
 // same volumes in Operation.newProject, in pkg/installer/project.go.
-func (request RenderRequest) renderVolumes(resources *BundleResources, documents []composeDocument, volumes types.Volumes) error {
-	for _, key := range slices.Sorted(maps.Keys(volumes)) {
+func (request RenderRequest) renderVolumes(resources *BundleResources, volumes types.Volumes) error {
+	resources.VolumeKeys = slices.Sorted(maps.Keys(volumes))
+	for _, key := range resources.VolumeKeys {
 		declaredVolume := volumes[key]
+		hasDeclaredName, err := request.Bundle.Document.Compose.HasDeclaredName("volumes", key, request.Bundle.Override)
+		if err != nil {
+			return err
+		}
 		// What the manifest does not say of a volume is what the bundle says.
 		manifestVolume, isListed := request.Volumes[key]
 		if isListed {
-			declaredVolume.External = types.External(manifestVolume.External)
+			if manifestVolume.External != nil {
+				// As for compose, the default name of an external volume is its key.
+				if !hasDeclaredName && *manifestVolume.External && declaredVolume.Name == request.StackName+"_"+key {
+					declaredVolume.Name = key
+				} else if !hasDeclaredName && !*manifestVolume.External && declaredVolume.Name == key {
+					declaredVolume.Name = request.StackName + "_" + key
+				}
+				declaredVolume.External = types.External(*manifestVolume.External)
+			}
 			if manifestVolume.Name != "" {
 				declaredVolume.Name = manifestVolume.Name
 			}
-			if manifestVolume.Driver != "" || len(manifestVolume.Options) > 0 {
+			// A driver comes with its options. Options alone are added to those of the
+			// bundle. Both replace the type of the volume.
+			if manifestVolume.Driver != "" {
 				declaredVolume.Driver = manifestVolume.Driver
 				declaredVolume.DriverOpts = manifestVolume.Options
 				declaredVolume.Extensions = nil
+			} else if len(manifestVolume.Options) > 0 {
+				declaredVolume.DriverOpts = labels.Merge(declaredVolume.DriverOpts, manifestVolume.Options)
+				declaredVolume.Extensions = nil
+			}
+			if len(manifestVolume.Labels) > 0 {
+				declaredVolume.Labels = labels.Merge(declaredVolume.Labels, manifestVolume.Labels)
 			}
 		}
 		if declaredVolume.External {
+			if manifestVolume.External != nil {
+				resources.HandedOverVolumes = append(resources.HandedOverVolumes, declaredVolume.Name)
+			}
+			if manifestVolume.HasSettings() {
+				return errdefs.Errorf(errdefs.ErrInvalid, "volume %s: the bundle declares it external, so the manifest can only give its name. For nemo to create it, add external: false to it in the manifest", key)
+			}
 			continue
 		}
-		if !isListed && !hasDeclaredName(documents, "volumes", key) {
+		if !isListed && !hasDeclaredName {
 			resources.UnnamedVolumes = append(resources.UnnamedVolumes, declaredVolume.Name)
 			continue
-		}
-		if len(declaredVolume.Labels) > 0 {
-			err := errdefs.Errorf(errdefs.ErrNotImplemented, "labels is not supported yet for a volume of the stack")
-			return fmt.Errorf("volume %s: %w", key, err)
 		}
 		volumeDriver, err := request.renderVolumeDriver(key, declaredVolume)
 		if err != nil {
@@ -190,12 +213,14 @@ func (request RenderRequest) renderVolumes(resources *BundleResources, documents
 			Name:    declaredVolume.Name,
 			Driver:  volumeDriver.Driver,
 			Options: volumeDriver.Options,
+			Labels:  declaredVolume.Labels,
 		}
 		volume.Hash = hashVolume(volume)
 		resources.Volumes = append(resources.Volumes, volume)
-		resources.InstallerSettings.StackObjects = append(resources.InstallerSettings.StackObjects, volume.Name)
+		resources.InstallerSettings.StackVolumes = append(resources.InstallerSettings.StackVolumes, volume.Name)
 		volumeTexts := []string{volume.Name, volume.Driver}
 		volumeTexts = slices.AppendSeq(volumeTexts, maps.Values(volume.Options))
+		volumeTexts = slices.AppendSeq(volumeTexts, maps.Values(volume.Labels))
 		resources.UnresolvedVariables = append(resources.UnresolvedVariables, listUnresolvedVariables(volumeTexts)...)
 	}
 	return nil
@@ -226,33 +251,7 @@ func (request RenderRequest) renderVolumeDriver(key string, declaredVolume types
 	if err != nil {
 		return target.VolumeDriver{}, err
 	}
-	if renderedVolume.Provision != nil {
-		return target.VolumeDriver{}, errdefs.Errorf(errdefs.ErrNotImplemented, "a volume type with provision is not supported yet for a volume shared by installations")
-	}
 	return renderedVolume.VolumeDriver, nil
-}
-
-// hashNetwork returns the hash of a declaration. It is in a label of the network
-// on the target: if these bytes change, every installed network is recreated. The empty
-// hash field is one of these bytes: do not remove it.
-func hashNetwork(network target.Network) string {
-	declaration, _ := json.Marshal(struct { //nolint:errcheck // it is data, which marshals
-		Kind     string            `json:"kind"`
-		Name     string            `json:"name"`
-		Hash     string            `json:"hash"`
-		Driver   string            `json:"driver,omitempty"`
-		Internal bool              `json:"internal,omitempty"`
-		Options  map[string]string `json:"options,omitempty"`
-	}{
-		Kind:     "network",
-		Name:     network.Name,
-		Hash:     "",
-		Driver:   network.Driver,
-		Internal: network.Internal,
-		Options:  network.Options,
-	})
-	hash := sha256.Sum256(declaration)
-	return "sha256:" + hex.EncodeToString(hash[:])
 }
 
 // hashVolume returns the hash of a declaration. It is in a label of the volume
@@ -274,18 +273,6 @@ func hashVolume(volume target.Volume) string {
 	})
 	hash := sha256.Sum256(declaration)
 	return "sha256:" + hex.EncodeToString(hash[:])
-}
-
-// hasDeclaredName returns true if one of these documents gives a name to that
-// network or that volume.
-func hasDeclaredName(documents []composeDocument, section, key string) bool {
-	for _, document := range documents {
-		name := composefile.FindValue(document.root, section, key, "name")
-		if name != nil && name.Tag != "!!null" && name.Tag != "!reset" {
-			return true
-		}
-	}
-	return false
 }
 
 // listUnresolvedVariables returns the variables that are in these texts, and

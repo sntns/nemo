@@ -82,14 +82,14 @@ func newInstallationSpecs(project *installer.Project) (installationSpecs, error)
 		})
 	}
 
-	stackVolumeNames := []string{}
+	stackVolumeLabels := map[string]map[string]string{}
 	for _, volumeKey := range slices.Sorted(maps.Keys(composeProject.Volumes)) {
 		volumeConfig := composeProject.Volumes[volumeKey]
 		if volumeConfig.External {
 			continue
 		}
 		if project.StackVolumes[volumeKey] {
-			stackVolumeNames = append(stackVolumeNames, volumeConfig.Name)
+			stackVolumeLabels[volumeConfig.Name] = volumeConfig.Labels
 			continue
 		}
 		specs.volumes = append(specs.volumes, convert.Volume(volumeConfig, installationLabels))
@@ -123,8 +123,9 @@ func newInstallationSpecs(project *installer.Project) (installationSpecs, error)
 		// this installation.
 		for i := range serviceSpec.TaskTemplate.ContainerSpec.Mounts {
 			serviceMount := &serviceSpec.TaskTemplate.ContainerSpec.Mounts[i]
-			if serviceMount.Type == mount.TypeVolume && slices.Contains(stackVolumeNames, serviceMount.Source) {
-				serviceMount.VolumeOptions.Labels = convert.AddNamespaceLabel(namespace, map[string]string{labels.Stack: project.Stack})
+			volumeLabels, isStackVolume := stackVolumeLabels[serviceMount.Source]
+			if serviceMount.Type == mount.TypeVolume && isStackVolume {
+				serviceMount.VolumeOptions.Labels = convert.AddNamespaceLabel(namespace, labels.Merge(volumeLabels, map[string]string{labels.Stack: project.Stack}))
 			}
 		}
 

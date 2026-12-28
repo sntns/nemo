@@ -27,6 +27,9 @@ const (
 const (
 	// ParameterOrchestrator is the name of the orchestrator of the target.
 	ParameterOrchestrator = "nemo-orchestrator"
+	// ParameterNetworks is a JSON object with the networks whose name or external
+	// is in the manifest: a Network by its key in the compose document.
+	ParameterNetworks = "nemo-networks"
 	// ParameterVolumes is a JSON object with the volumes of the stack: a
 	// Volume by its name.
 	ParameterVolumes = "nemo-volumes"
@@ -46,6 +49,7 @@ const (
 // ReservedParameters has the parameters that nemo sets itself.
 var ReservedParameters = []string{
 	ParameterOrchestrator,
+	ParameterNetworks,
 	ParameterVolumes,
 	ParameterVolumeTypes,
 	ParameterRegistryAuth,
@@ -62,12 +66,20 @@ const CredentialOverride = "nemo-credentials"
 // set it.
 const ParameterTimeout = "nemo-timeout"
 
+// Network is a network of the stack, in ParameterNetworks. gill needs nothing more,
+// because it does not create the network.
+type Network struct {
+	Name     string `json:"name,omitempty"`
+	External *bool  `json:"external,omitempty"`
+}
+
 // Volume is a volume of the stack, in ParameterVolumes.
 type Volume struct {
 	Name     string            `json:"name,omitempty"`
-	External bool              `json:"external,omitempty"`
+	External *bool             `json:"external,omitempty"`
 	Driver   string            `json:"driver,omitempty"`
 	Options  map[string]string `json:"options,omitempty"`
+	Labels   map[string]string `json:"labels,omitempty"`
 }
 
 // ParseBundleVersion returns the contract version of a bundle, read in the

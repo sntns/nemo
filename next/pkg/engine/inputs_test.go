@@ -529,29 +529,3 @@ func TestPlanDownUndeclaredInputs(t *testing.T) {
 		t.Errorf("expected the warnings\n%s\ngot\n%s", undeclaredCallerInputsMessage, got)
 	}
 }
-
-// A person would believe that a key that is ignored is done.
-func TestUpUnsupportedNetworks(t *testing.T) {
-	world := newFakeWorld(t)
-	manifestYAML := shopManifest + `
-networks:
-  edge:
-    external: true
-`
-	shop := Stack{
-		Manifest: decodeManifest(t, manifestYAML),
-		Records:  memory.New(nil),
-	}
-
-	_, err := world.engine.Up(t.Context(), shop, UpOptions{})
-	if !errors.Is(err, errdefs.ErrNotImplemented) {
-		t.Fatalf("expected ErrNotImplemented, got %v", err)
-	}
-	const expectedError = "networks: not supported yet: declare the networks in the bundles"
-	if err.Error() != expectedError {
-		t.Errorf("expected the error %q, got %q", expectedError, err)
-	}
-	if got := world.listActions(); len(got) > 0 {
-		t.Errorf("expected no installer run, got %v", got)
-	}
-}

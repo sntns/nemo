@@ -2,6 +2,7 @@ package orchestratortest
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"testing"
 
@@ -17,7 +18,12 @@ func testVolumes(t *testing.T, newHarness func(t *testing.T) Harness) {
 		harness := newHarness(t)
 		volumeManager := harness.Open("shop").(orchestrator.VolumeManager)
 		otherVolumeManager := harness.Open("blog").(orchestrator.VolumeManager)
-		volume := target.Volume{Name: "shop_data", Hash: "sha256:5d", Options: harness.VolumeOptions}
+		volume := target.Volume{
+			Name:    "shop_data",
+			Hash:    "sha256:5d",
+			Options: harness.VolumeOptions,
+			Labels:  map[string]string{"backup": "daily"},
+		}
 
 		inspection := inspectVolume(t, volumeManager, volume)
 		if inspection.Exists {
@@ -39,6 +45,9 @@ func testVolumes(t *testing.T, newHarness func(t *testing.T) Harness) {
 		}
 		if inspection.Volume.Hash != volume.Hash {
 			t.Errorf("expected the hash %q, got %q", volume.Hash, inspection.Volume.Hash)
+		}
+		if !maps.Equal(inspection.Volume.Labels, volume.Labels) {
+			t.Errorf("expected the labels %v, got %v", volume.Labels, inspection.Volume.Labels)
 		}
 		checkVolumeList(t, volumeManager, []target.VolumeSummary{{Name: volume.Name}})
 		checkVolumeList(t, otherVolumeManager, nil)

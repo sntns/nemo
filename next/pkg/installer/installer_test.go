@@ -104,6 +104,7 @@ func (c *testContainer) buildBundle(t *testing.T) []byte {
 	nemoParameters := []string{
 		contract.ParameterOrchestrator,
 		contract.ParameterTimeout,
+		contract.ParameterNetworks,
 		contract.ParameterVolumes,
 		contract.ParameterVolumeTypes,
 		contract.ParameterRegistryAuth,
@@ -520,14 +521,16 @@ func TestStackObjects(t *testing.T) {
 				"own": {},
 				"named": {"name": "library", "driver_opts": {"size": "1g"}},
 				"theirs": {"external": true, "name": "archive"},
-				"listed": {"x-nemo-volume": {"type": "none"}}
+				"listed": {"x-nemo-volume": {"type": "none"}},
+				"given": {"x-nemo-volume": {"type": "none"}},
+				"tuned": {"driver": "nfs", "driver_opts": {"o": "ro"}, "labels": {"team": "shop"}}
 			}
 		}`,
 		files: map[string]string{
-			contract.InstallerSettingsPath: `{"stackObjects": ["shop_default", "library"], "forceRecreate": true}`,
+			contract.InstallerSettingsPath: `{"stackNetworks": ["shop_default"], "stackVolumes": ["library"], "forceRecreate": true}`,
 		},
 		environment: map[string]string{
-			"NEMO_VOLUMES": `{"listed": {"name": "photos", "driver": "local"}}`,
+			"NEMO_VOLUMES": `{"given": {"external": true}, "listed": {"name": "photos", "driver": "local"}, "tuned": {"options": {"size": "1g"}, "labels": {"backup": "daily"}}}`,
 		},
 	}
 
@@ -536,13 +539,24 @@ func TestStackObjects(t *testing.T) {
 	if !bool(project.Compose.Networks["default"].External) || bool(project.Compose.Networks["own"].External) {
 		t.Errorf("expected the network default alone to be external, got %+v", project.Compose.Networks)
 	}
-	expectedStackVolumes := map[string]bool{"named": true, "listed": true}
+	expectedStackVolumes := map[string]bool{"named": true, "listed": true, "tuned": true}
 	if !maps.Equal(project.StackVolumes, expectedStackVolumes) {
 		t.Errorf("expected the stack's volumes %v, got %v", expectedStackVolumes, project.StackVolumes)
 	}
 	listedVolume := project.Compose.Volumes["listed"]
 	if listedVolume.Name != "photos" || listedVolume.Driver != "local" {
 		t.Errorf("expected the volume of the manifest, got %+v", listedVolume)
+	}
+	givenVolume := project.Compose.Volumes["given"]
+	if givenVolume.Name != "given" || !bool(givenVolume.External) || len(givenVolume.Extensions) > 0 {
+		t.Errorf("expected the external volume given, without a type, got %+v", givenVolume)
+	}
+	tunedVolume := project.Compose.Volumes["tuned"]
+	if !maps.Equal(tunedVolume.Labels, types.Labels{"team": "shop", "backup": "daily"}) {
+		t.Errorf("expected the labels of the bundle and of the manifest, got %v", tunedVolume.Labels)
+	}
+	if tunedVolume.Driver != "nfs" || !maps.Equal(tunedVolume.DriverOpts, types.Options{"o": "ro", "size": "1g"}) {
+		t.Errorf("expected the driver of the bundle with the options of the manifest, got %+v", tunedVolume)
 	}
 	if !project.ForceRecreate {
 		t.Error("expected ForceRecreate to be true")

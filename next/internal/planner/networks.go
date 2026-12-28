@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/sntns/nemo/next/pkg/errdefs"
@@ -90,7 +91,12 @@ func (p *planner) planNetworks() {
 				Hash:       network.Hash,
 				Driver:     network.Driver,
 				Internal:   network.Internal,
+				Attachable: network.Attachable,
+				EnableIPv4: network.EnableIPv4,
+				EnableIPv6: network.EnableIPv6,
+				IPAM:       network.IPAM,
 				Options:    network.Options,
+				Labels:     network.Labels,
 				DeclaredBy: network.DeclaredBy,
 			},
 		}
@@ -120,6 +126,18 @@ func describeNetworkChange(network Network) string {
 	if formerNetwork.Internal != network.Internal {
 		changes = append(changes, fmt.Sprintf(`internal "%t", now "%t"`, formerNetwork.Internal, network.Internal))
 	}
+	if formerNetwork.Attachable != network.Attachable {
+		changes = append(changes, fmt.Sprintf(`attachable "%t", now "%t"`, formerNetwork.Attachable, network.Attachable))
+	}
+	if formatOptionalBool(formerNetwork.EnableIPv4) != formatOptionalBool(network.EnableIPv4) {
+		changes = append(changes, fmt.Sprintf("enable_ipv4 %q, now %q", formatOptionalBool(formerNetwork.EnableIPv4), formatOptionalBool(network.EnableIPv4)))
+	}
+	if formatOptionalBool(formerNetwork.EnableIPv6) != formatOptionalBool(network.EnableIPv6) {
+		changes = append(changes, fmt.Sprintf("enable_ipv6 %q, now %q", formatOptionalBool(formerNetwork.EnableIPv6), formatOptionalBool(network.EnableIPv6)))
+	}
+	if !formerNetwork.IPAM.Equal(network.IPAM) {
+		changes = append(changes, "ipam")
+	}
 	options := slices.Collect(maps.Keys(formerNetwork.Options))
 	options = slices.AppendSeq(options, maps.Keys(network.Options))
 	slices.Sort(options)
@@ -128,10 +146,26 @@ func describeNetworkChange(network Network) string {
 			changes = append(changes, fmt.Sprintf("option %s %q, now %q", option, formerNetwork.Options[option], network.Options[option]))
 		}
 	}
+	labelNames := slices.Collect(maps.Keys(formerNetwork.Labels))
+	labelNames = slices.AppendSeq(labelNames, maps.Keys(network.Labels))
+	slices.Sort(labelNames)
+	for _, labelName := range slices.Compact(labelNames) {
+		if formerNetwork.Labels[labelName] != network.Labels[labelName] {
+			changes = append(changes, fmt.Sprintf("label %s %q, now %q", labelName, formerNetwork.Labels[labelName], network.Labels[labelName]))
+		}
+	}
 	if len(changes) == 0 {
 		return "other settings"
 	}
 	return strings.Join(changes, "; ")
+}
+
+// formatOptionalBool returns an empty text for a setting that Docker chooses.
+func formatOptionalBool(value *bool) string {
+	if value == nil {
+		return ""
+	}
+	return strconv.FormatBool(*value)
 }
 
 // planNetworkRemovals plans the removal of the networks of the stack that no
@@ -160,6 +194,15 @@ func (p *planner) planNetworkRemovals() {
 			}
 		}
 		if isUsed {
+			continue
+		}
+		// As docker compose, nemo leaves a network that something outside the stack uses.
+		if len(network.OtherUsers) > 0 {
+			p.warnings = append(p.warnings, errdefs.Diagnostic{
+				Severity: errdefs.SeverityWarning,
+				Subject:  nodeID,
+				Summary:  fmt.Sprintf("the stack does not need this network any more, but it is not removed because it is used by %s", strings.Join(network.OtherUsers, ", ")),
+			})
 			continue
 		}
 

@@ -212,10 +212,29 @@ func (r Resolver) readReservedParameter(installation load.Installation, paramete
 		return r.Manifest.Target.Orchestrator, nil
 	case contract.ParameterOverride:
 		return installation.Bundle.Override, nil
+	case contract.ParameterNetworks:
+		networks := map[string]contract.Network{}
+		for networkKey, network := range r.Manifest.Networks {
+			// The other settings are not for gill: they do not change its input.
+			if network.Name != "" || network.External != nil {
+				networks[networkKey] = contract.Network{
+					Name:     network.Name,
+					External: network.External,
+				}
+			}
+		}
+		networksJSON, err := json.Marshal(networks)
+		return string(networksJSON), err
 	case contract.ParameterVolumes:
 		volumes := map[string]contract.Volume{}
 		for volumeName, volume := range r.Manifest.Volumes {
-			volumes[volumeName] = contract.Volume(volume)
+			volumes[volumeName] = contract.Volume{
+				Name:     volume.Name,
+				External: volume.External,
+				Driver:   volume.Driver,
+				Options:  volume.Options,
+				Labels:   volume.Labels,
+			}
 		}
 		volumesJSON, err := json.Marshal(volumes)
 		return string(volumesJSON), err

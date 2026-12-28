@@ -3,6 +3,8 @@ package swarm
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/moby/moby/api/types/swarm"
 	"github.com/moby/moby/api/types/volume"
@@ -43,6 +45,27 @@ func (d *Deployer) createVolumes(ctx context.Context, project *installer.Project
 			return err
 		}
 		d.emitStep(resource, event.Done, "created")
+	}
+	return nil
+}
+
+// createStackVolumeDirectories creates the directories of the volumes that nemo created
+// for the stack, if their type needs one. nemo cannot create them: it has no image to run
+// on the target before the first installer.
+func (d *Deployer) createStackVolumeDirectories(ctx context.Context, project *installer.Project) error {
+	for _, volumeKey := range slices.Sorted(maps.Keys(project.StackVolumes)) {
+		volumeName := project.Compose.Volumes[volumeKey].Name
+		provision, ok := project.VolumeProvisions[volumeName]
+		if !ok {
+			continue
+		}
+		login, err := project.Logins.EncodeLogin(project.InvocationImage)
+		if err != nil {
+			return fmt.Errorf("volume %s: %w", volumeName, err)
+		}
+		if err := d.dockerClient.StorageDirectoryCreate(ctx, project.InvocationImage, login, provision); err != nil {
+			return fmt.Errorf("volume %s: %w", volumeName, err)
+		}
 	}
 	return nil
 }

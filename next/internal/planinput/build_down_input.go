@@ -11,6 +11,7 @@ import (
 	"github.com/sntns/nemo/next/pkg/event"
 	"github.com/sntns/nemo/next/pkg/plan"
 	"github.com/sntns/nemo/next/pkg/records"
+	"github.com/sntns/nemo/next/pkg/target"
 )
 
 // BuildDownInput builds the input of planner.PlanDown. It returns the bundles to
@@ -95,7 +96,7 @@ func (b Builder) BuildDownInput(ctx context.Context, request plan.Request, stack
 			Resource: "target:" + b.Manifest.Target.Orchestrator,
 		}
 		err := event.RunStep(b.Events, observeStep, func() error {
-			return b.inspectDownNetworks(ctx, &input)
+			return b.inspectDownNetworks(ctx, &input, b.listHandedOverNetworks(installedBundles.Bundles))
 		})
 		if err != nil {
 			return planner.Input{}, load.InstalledBundles{}, err
@@ -108,7 +109,10 @@ func (b Builder) BuildDownInput(ctx context.Context, request plan.Request, stack
 		if err != nil {
 			return planner.Input{}, load.InstalledBundles{}, err
 		}
-		input.RemovableVolumes = removableVolumes
+		handedOverVolumes := b.listHandedOverVolumes(installedBundles.Bundles)
+		input.RemovableVolumes = slices.DeleteFunc(removableVolumes, func(volume target.VolumeSummary) bool {
+			return slices.Contains(handedOverVolumes, volume.Name)
+		})
 	}
 
 	// Images to remove

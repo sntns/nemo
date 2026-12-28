@@ -216,11 +216,11 @@ func TestAddOverrideRefuses(t *testing.T) {
 			expectedKind:  errdefs.ErrInvalid,
 		},
 		{
-			name:          "a network that nemo cannot create",
+			name:          "a network with an address that is not one",
 			bundleJSON:    proxyBundleJSON,
-			override:      "networks: {back: {attachable: true}}",
-			expectedError: "proxy: network back: attachable",
-			expectedKind:  errdefs.ErrNotImplemented,
+			override:      "networks: {back: {ipam: {config: [{gateway: nope}]}}}",
+			expectedError: `proxy: network back: ipam.config[0].gateway: "nope" is not an IP address`,
+			expectedKind:  errdefs.ErrInvalid,
 		},
 		{
 			name:          "a credential name that is taken",

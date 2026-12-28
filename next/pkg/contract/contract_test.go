@@ -81,6 +81,7 @@ func TestContractNames(t *testing.T) {
 		{name: "contract", got: contract.VersionKey, expected: "io.nemo.contract"},
 		{name: "compose", got: contract.ComposeKey, expected: "io.nemo.compose"},
 		{name: "orchestrator", got: contract.ParameterOrchestrator, expected: "nemo-orchestrator"},
+		{name: "networks", got: contract.ParameterNetworks, expected: "nemo-networks"},
 		{name: "volumes", got: contract.ParameterVolumes, expected: "nemo-volumes"},
 		{name: "volume types", got: contract.ParameterVolumeTypes, expected: "nemo-volume-types"},
 		{name: "registry auth", got: contract.ParameterRegistryAuth, expected: "nemo-registry-auth"},
@@ -125,12 +126,12 @@ func TestContractDocuments(t *testing.T) {
 	}{
 		{
 			name:     "installer settings",
-			written:  contract.InstallerSettings{StackObjects: []string{"shop_default", "shop_data"}, ForceRecreate: true},
-			expected: `{"stackObjects":["shop_default","shop_data"],"forceRecreate":true}`,
+			written:  contract.InstallerSettings{StackNetworks: []string{"shop_default"}, StackVolumes: []string{"shop_data"}, ForceRecreate: true},
+			expected: `{"stackNetworks":["shop_default"],"stackVolumes":["shop_data"],"forceRecreate":true}`,
 		},
 		{
 			name:     "volume",
-			written:  contract.Volume{Name: "files", External: true, Driver: "nfs", Options: map[string]string{"o": "ro"}},
+			written:  contract.Volume{Name: "files", External: new(true), Driver: "nfs", Options: map[string]string{"o": "ro"}},
 			expected: `{"name":"files","external":true,"driver":"nfs","options":{"o":"ro"}}`,
 		},
 		{

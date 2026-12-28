@@ -110,35 +110,72 @@ func (operation Operation) newProject(ctx context.Context, parameters nemoParame
 	}
 
 	// The networks and the volumes that nemo created for the stack already exist.
-	// The networks are all in StackObjects.
+	// The networks are all in StackNetworks. The manifest may change their name.
 	for networkKey, network := range composeProject.Networks {
-		if slices.Contains(operation.Settings.StackObjects, network.Name) {
+		manifestNetwork, ok := parameters.networks[networkKey]
+		if ok {
+			hasDeclaredName, err := operation.Bundle.Compose.HasDeclaredName("networks", networkKey, parameters.override)
+			if err != nil {
+				return nil, err
+			}
+			if manifestNetwork.External != nil {
+				// As for compose, the default name of an external network is its key.
+				if !hasDeclaredName && *manifestNetwork.External && network.Name == operation.Installation.Stack+"_"+networkKey {
+					network.Name = networkKey
+				} else if !hasDeclaredName && !*manifestNetwork.External && network.Name == networkKey {
+					network.Name = operation.Installation.Stack + "_" + networkKey
+				}
+				network.External = types.External(*manifestNetwork.External)
+			}
+			if manifestNetwork.Name != "" {
+				network.Name = manifestNetwork.Name
+			}
+			composeProject.Networks[networkKey] = network
+		}
+		if slices.Contains(operation.Settings.StackNetworks, network.Name) {
 			network.External = true
 			composeProject.Networks[networkKey] = network
 		}
 	}
 	// nemo creates the volumes that the manifest lists, and those to which the
 	// bundle gives a name. The manifest may also change the first ones: they are in
-	// the parameter nemo-volumes. The second ones are only in StackObjects.
+	// the parameter nemo-volumes. The second ones are only in StackVolumes.
 	stackVolumes := map[string]bool{}
 	for volumeKey, volume := range composeProject.Volumes {
 		manifestVolume, ok := parameters.volumes[volumeKey]
 		if ok {
-			volume.External = types.External(manifestVolume.External)
+			hasDeclaredName, err := operation.Bundle.Compose.HasDeclaredName("volumes", volumeKey, parameters.override)
+			if err != nil {
+				return nil, err
+			}
+			if manifestVolume.External != nil {
+				if !hasDeclaredName && *manifestVolume.External && volume.Name == operation.Installation.Stack+"_"+volumeKey {
+					volume.Name = volumeKey
+				} else if !hasDeclaredName && !*manifestVolume.External && volume.Name == volumeKey {
+					volume.Name = operation.Installation.Stack + "_" + volumeKey
+				}
+				volume.External = types.External(*manifestVolume.External)
+			}
 			if manifestVolume.Name != "" {
 				volume.Name = manifestVolume.Name
 			}
-			if manifestVolume.External || manifestVolume.Driver != "" || len(manifestVolume.Options) > 0 {
+			if bool(volume.External) || manifestVolume.Driver != "" {
 				volume.Driver = manifestVolume.Driver
 				volume.DriverOpts = manifestVolume.Options
 				delete(volume.Extensions, volumeTypeExtension)
+			} else if len(manifestVolume.Options) > 0 {
+				volume.DriverOpts = labels.Merge(volume.DriverOpts, manifestVolume.Options)
+				delete(volume.Extensions, volumeTypeExtension)
+			}
+			if len(manifestVolume.Labels) > 0 {
+				volume.Labels = labels.Merge(volume.Labels, manifestVolume.Labels)
 			}
 			composeProject.Volumes[volumeKey] = volume
-			if !manifestVolume.External {
+			if !volume.External {
 				stackVolumes[volumeKey] = true
 			}
 		}
-		if slices.Contains(operation.Settings.StackObjects, volume.Name) && !bool(volume.External) {
+		if slices.Contains(operation.Settings.StackVolumes, volume.Name) && !bool(volume.External) {
 			stackVolumes[volumeKey] = true
 		}
 	}

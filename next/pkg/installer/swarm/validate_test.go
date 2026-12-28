@@ -45,6 +45,26 @@ func TestValidateErrors(t *testing.T) {
 	assert.Contains(t, err.Error(), "secrets.long.name: "+longName+" has 74 characters with its content hash")
 }
 
+// nemo, or the user, created an external network: gill does not.
+func TestValidateNetworks(t *testing.T) {
+	enableIPv6 := true
+	network := types.NetworkConfig{
+		Name:       "shop_back",
+		EnableIPv6: &enableIPv6,
+	}
+	project := &types.Project{
+		Name:     "shop",
+		Networks: types.Networks{"back": network},
+	}
+	err := validateProject(project).Err()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "networks.back.enable_ipv6: not supported by Swarm")
+
+	network.External = true
+	project.Networks["back"] = network
+	require.NoError(t, validateProject(project).Err())
+}
+
 func TestValidateRestart(t *testing.T) {
 	attempts := uint64(3)
 	testCases := map[string]struct {

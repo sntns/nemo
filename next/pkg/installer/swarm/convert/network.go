@@ -27,8 +27,11 @@ func Network(networkConfig types.NetworkConfig, installationLabels map[string]st
 		options.Driver = "overlay"
 	}
 
-	if networkConfig.Ipam.Driver != "" || len(networkConfig.Ipam.Config) > 0 {
-		options.IPAM = &network.IPAM{Driver: networkConfig.Ipam.Driver}
+	if networkConfig.Ipam.Driver != "" || len(networkConfig.Ipam.Options) > 0 || len(networkConfig.Ipam.Config) > 0 {
+		options.IPAM = &network.IPAM{
+			Driver:  networkConfig.Ipam.Driver,
+			Options: networkConfig.Ipam.Options,
+		}
 	}
 	for _, pool := range networkConfig.Ipam.Config {
 		ipamConfig := network.IPAMConfig{}

@@ -8,6 +8,7 @@ import (
 	"github.com/sntns/nemo/next/pkg/errdefs"
 	"github.com/sntns/nemo/next/pkg/event"
 	"github.com/sntns/nemo/next/pkg/status"
+	"github.com/sntns/nemo/next/pkg/target"
 )
 
 // SchemaVersion is the version of the plans that this nemo writes. It refuses to
@@ -178,10 +179,15 @@ type Object struct {
 	Name string `json:"name"`
 	// Hash is the hash of the declaration. nemo compares it with that of the object
 	// on the target.
-	Hash     string            `json:"hash"`
-	Driver   string            `json:"driver,omitempty"`
-	Internal bool              `json:"internal,omitempty"`
-	Options  map[string]string `json:"options,omitempty"`
+	Hash       string            `json:"hash"`
+	Driver     string            `json:"driver,omitempty"`
+	Internal   bool              `json:"internal,omitempty"`
+	Attachable bool              `json:"attachable,omitempty"`
+	EnableIPv4 *bool             `json:"enableIPv4,omitempty"`
+	EnableIPv6 *bool             `json:"enableIPv6,omitempty"`
+	IPAM       target.IPAM       `json:"ipam,omitzero"`
+	Options    map[string]string `json:"options,omitempty"`
+	Labels     map[string]string `json:"labels,omitempty"`
 	// DeclaredBy has the installations whose bundle declares the object.
 	DeclaredBy []string `json:"declaredBy,omitempty"`
 }

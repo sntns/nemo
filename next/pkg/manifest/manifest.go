@@ -53,19 +53,59 @@ type Manifest struct {
 
 // Network is a network that the installations share. It has the keys of compose.
 type Network struct {
-	Name     string            `json:"name,omitempty"`
-	External bool              `json:"external,omitempty"`
-	Driver   string            `json:"driver,omitempty"`
-	Internal bool              `json:"internal,omitempty"`
-	Options  map[string]string `json:"driver_opts,omitempty"`
+	Name       string            `json:"name,omitempty"`
+	External   *bool             `json:"external,omitempty"`
+	Driver     string            `json:"driver,omitempty"`
+	Options    map[string]string `json:"driver_opts,omitempty"`
+	Internal   *bool             `json:"internal,omitempty"`
+	Attachable *bool             `json:"attachable,omitempty"`
+	EnableIPv4 *bool             `json:"enable_ipv4,omitempty"`
+	EnableIPv6 *bool             `json:"enable_ipv6,omitempty"`
+	IPAM       *IPAM             `json:"ipam,omitempty"`
+	Labels     map[string]string `json:"labels,omitempty"`
+}
+
+// HasSettings returns true if the manifest says more of the network than its name and
+// who creates it.
+func (n Network) HasSettings() bool {
+	return n.Driver != "" ||
+		len(n.Options) > 0 ||
+		n.Internal != nil ||
+		n.Attachable != nil ||
+		n.EnableIPv4 != nil ||
+		n.EnableIPv6 != nil ||
+		n.IPAM != nil ||
+		len(n.Labels) > 0
+}
+
+// IPAM is how the addresses of a network are chosen.
+type IPAM struct {
+	Driver  string            `json:"driver,omitempty"`
+	Options map[string]string `json:"options,omitempty"`
+	Config  []IPAMPool        `json:"config,omitempty"`
+}
+
+// IPAMPool is a subnet of a network.
+type IPAMPool struct {
+	Subnet             string            `json:"subnet,omitempty"`
+	IPRange            string            `json:"ip_range,omitempty"`
+	Gateway            string            `json:"gateway,omitempty"`
+	AuxiliaryAddresses map[string]string `json:"aux_addresses,omitempty"`
 }
 
 // Volume is a volume that the installations share. It has the keys of compose.
 type Volume struct {
 	Name     string            `json:"name,omitempty"`
-	External bool              `json:"external,omitempty"`
+	External *bool             `json:"external,omitempty"`
 	Driver   string            `json:"driver,omitempty"`
 	Options  map[string]string `json:"driver_opts,omitempty"`
+	Labels   map[string]string `json:"labels,omitempty"`
+}
+
+// HasSettings returns true if the manifest says more of the volume than its name and who
+// creates it.
+func (v Volume) HasSettings() bool {
+	return v.Driver != "" || len(v.Options) > 0 || len(v.Labels) > 0
 }
 
 // DisplayName returns the name of the manifest for a message.

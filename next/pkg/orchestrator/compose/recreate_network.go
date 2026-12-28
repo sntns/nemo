@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
+	"slices"
 
 	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/client"
@@ -115,7 +117,28 @@ func (compose *Orchestrator) RecreateNetwork(ctx context.Context, declaredNetwor
 		}
 		return errors.Join(createError, compose.reconnectContainers(ctx, declaredNetwork.Name, restoredNetworkID, disconnectedContainers))
 	}
+	disconnectedContainers = slices.DeleteFunc(disconnectedContainers, func(disconnected disconnectedContainer) bool {
+		return !hasAddressInNetwork(disconnected, declaredNetwork.IPAM)
+	})
 	return compose.reconnectContainers(ctx, declaredNetwork.Name, networkID, disconnectedContainers)
+}
+
+// hasAddressInNetwork returns false for a container that asked for an address that is in
+// no subnet of the network. Docker refuses to connect it. The upgrade that follows
+// creates it again, with the address that its bundle gives it now.
+func hasAddressInNetwork(disconnected disconnectedContainer, ipam target.IPAM) bool {
+	if disconnected.settings == nil || disconnected.settings.IPAMConfig == nil {
+		return true
+	}
+	for _, address := range []netip.Addr{disconnected.settings.IPAMConfig.IPv4Address, disconnected.settings.IPAMConfig.IPv6Address} {
+		isInSubnet := slices.ContainsFunc(ipam.Pools, func(pool target.IPAMPool) bool {
+			return pool.Subnet.Contains(address)
+		})
+		if address.IsValid() && !isInSubnet {
+			return false
+		}
+	}
+	return true
 }
 
 // reconnectContainers puts containers back on a network. currentNetworkID is the ID of

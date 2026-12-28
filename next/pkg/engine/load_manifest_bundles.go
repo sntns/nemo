@@ -15,9 +15,6 @@ func (s *stackSession) loadManifestBundles(ctx context.Context, bundleLoader loa
 	manifestBundles := bundleLoader.LoadManifestBundles(ctx, installationNames)
 
 	var problems errdefs.Diagnostics
-	if len(s.manifest.Networks) > 0 {
-		problems = append(problems, errdefs.NewErrorDiagnostic("networks", errdefs.ErrNotImplemented, "not supported yet: declare the networks in the bundles"))
-	}
 	problems = append(problems, manifestBundles.Problems...)
 	// The target is not connected yet, and this check does not need it.
 	imageLoader := s.newImageLoader(targetConnection{})

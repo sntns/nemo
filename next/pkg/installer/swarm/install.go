@@ -63,6 +63,9 @@ func (d *Deployer) Install(ctx context.Context, project *installer.Project) erro
 		return err
 	}
 
+	if err := d.createStackVolumeDirectories(ctx, project); err != nil {
+		return err
+	}
 	if err := d.createVolumes(ctx, project, specs.volumes); err != nil {
 		return err
 	}

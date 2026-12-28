@@ -185,6 +185,23 @@ func TestServiceExpose(t *testing.T) {
 	}
 }
 
+// As docker compose, a port without a published one gets a free port of the host.
+func TestServicePortWithoutPublished(t *testing.T) {
+	serviceConfig := newService(func(serviceConfig *types.ServiceConfig) {
+		serviceConfig.Ports = []types.ServicePortConfig{{Target: 80, Protocol: "tcp"}}
+	})
+
+	serviceSpec, err := convert.Service(&types.Project{Name: "shop"}, serviceConfig, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	expectedBindings := []network.PortBinding{{}}
+	if bindings := serviceSpec.Host.PortBindings[network.MustParsePort("80/tcp")]; !slices.Equal(bindings, expectedBindings) {
+		t.Errorf("expected a port that Docker chooses, got %+v", bindings)
+	}
+}
+
 func TestServiceRestartPolicy(t *testing.T) {
 	attempts := uint64(3)
 	delay := types.Duration(1)

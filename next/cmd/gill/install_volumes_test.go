@@ -69,6 +69,65 @@ volumes: {data: {x-nemo-volume: {type: disk}}}
 	})
 }
 
+// nemo creates a volume of the stack before the first installer runs, but not its
+// directory. gill does not change a directory that exists: a service may have given it
+// to its own user.
+func TestInstallStackVolumeDirectory(t *testing.T) {
+	testOnBothOrchestrators(t, func(t *testing.T, stack *testStack) {
+		stack.createDefaultNetwork()
+		volumeName := stack.name + "-library"
+		web := stack.newInstallation("web", `
+services:
+  web:
+    image: busybox:1.37
+    command: ["sh", "-c", "echo kept > /data/file; exec sleep 3600"]
+    stop_grace_period: 0s
+    volumes: ["data:/data"]
+volumes: {data: {name: `+volumeName+`, x-nemo-volume: {type: disk}}}
+`)
+		web.stackVolumes = append(web.stackVolumes, volumeName)
+		web.volumeTypes = map[string]target.VolumeType{
+			"disk": {
+				VolumeDriver: target.VolumeDriver{
+					Driver:  "local",
+					Options: map[string]string{"type": "none", "o": "bind", "device": "/srv/{{.Stack}}/{{.Name}}"},
+				},
+				Provision: &target.VolumeProvision{
+					Directory: "{{.Stack}}/{{.Name}}",
+					Volume: target.VolumeDriver{
+						Driver:  "local",
+						Options: map[string]string{"type": "none", "o": "bind", "device": "/srv"},
+					},
+				},
+			},
+		}
+		_, err := stack.dockerClient.VolumeCreate(t.Context(), client.VolumeCreateOptions{
+			Name:       volumeName,
+			Driver:     "local",
+			DriverOpts: map[string]string{"type": "none", "o": "bind", "device": "/srv/" + stack.name + "/data"},
+			Labels:     map[string]string{labels.Stack: stack.name},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		mountedServerFolder := &container.HostConfig{Binds: []string{"/srv:/srv"}}
+		defer stack.runShell("rm -r /srv/"+stack.name, mountedServerFolder)
+
+		web.mustRun("install")
+		time.Sleep(time.Second)
+		directory := "/srv/" + stack.name + "/data"
+		if fileContent := stack.runShell("cat "+directory+"/file", mountedServerFolder); fileContent != "kept\n" {
+			t.Errorf("expected the file of the service in the directory of the volume, got %q", fileContent)
+		}
+
+		stack.runShell("chown 1000:1000 "+directory+"; chmod 700 "+directory, mountedServerFolder)
+		web.mustRun("upgrade")
+		if owner := stack.runShell("stat -c '%u %a' "+directory, mountedServerFolder); owner != "1000 700\n" {
+			t.Errorf("expected the directory to keep its owner and its mode, got %q", owner)
+		}
+	})
+}
+
 // newLibraryInstallation describes an installation whose service mounts a volume that nemo
 // makes.
 func (stack *testStack) newLibraryInstallation() (installation *testInstallation, volumeName string) {
@@ -78,7 +137,7 @@ func (stack *testStack) newLibraryInstallation() (installation *testInstallation
 	composeYAML := strings.Replace(sleepYAML, "volumes: {data: }", "volumes: {data: {name: "+volumeName+"}}", 1)
 	installation = stack.newInstallation("web", composeYAML)
 	installation.parameters["SECONDS"] = "3600"
-	installation.stackObjects = append(installation.stackObjects, volumeName)
+	installation.stackVolumes = append(installation.stackVolumes, volumeName)
 	return installation, volumeName
 }
 

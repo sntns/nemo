@@ -2,10 +2,13 @@ package orchestratortest
 
 import (
 	"errors"
+	"net/netip"
+	"reflect"
 	"slices"
 	"testing"
 
 	"github.com/sntns/nemo/next/pkg/errdefs"
+	"github.com/sntns/nemo/next/pkg/labels"
 	"github.com/sntns/nemo/next/pkg/orchestrator"
 	"github.com/sntns/nemo/next/pkg/target"
 )
@@ -79,6 +82,65 @@ func testNetworks(t *testing.T, newHarness func(t *testing.T) Harness) {
 		}
 		if inspection.Network.Internal {
 			t.Error("expected a network that is not internal")
+		}
+		if inspection.Network.EnableIPv4 != nil || inspection.Network.EnableIPv6 != nil || !reflect.DeepEqual(inspection.Network.IPAM, target.IPAM{}) {
+			t.Errorf("expected no address setting, because the declaration has none, got %+v", inspection.Network)
+		}
+		if len(inspection.Network.Labels) > 0 {
+			t.Errorf("expected no label, because the declaration has none, got %v", inspection.Network.Labels)
+		}
+	})
+
+	t.Run("the settings of the declaration", func(t *testing.T) {
+		networkManager := newHarness(t).Open("shop").(orchestrator.NetworkManager)
+		declaredNetwork := target.Network{
+			Name:       "shop_default",
+			Hash:       "sha256:4e",
+			Internal:   true,
+			Attachable: true,
+			IPAM: target.IPAM{
+				Pools: []target.IPAMPool{
+					{
+						Subnet:  netip.MustParsePrefix("10.86.0.0/16"),
+						IPRange: netip.MustParsePrefix("10.86.4.0/24"),
+						Gateway: netip.MustParseAddr("10.86.4.1"),
+					},
+				},
+			},
+			Options: map[string]string{"com.docker.network.driver.mtu": "1400"},
+			Labels: map[string]string{
+				"team": "shop",
+				// The labels of nemo win over those of the declaration.
+				labels.Stack: "blog",
+			},
+		}
+		if err := networkManager.CreateNetwork(t.Context(), declaredNetwork); err != nil {
+			t.Fatal(err)
+		}
+		inspection := inspectNetwork(t, networkManager, declaredNetwork)
+		if !inspection.OwnedByStack {
+			t.Error("expected a network of the stack, whatever the labels of its declaration")
+		}
+		expectedNetwork := declaredNetwork
+		expectedNetwork.Labels = map[string]string{"team": "shop"}
+		if !reflect.DeepEqual(inspection.Network, expectedNetwork) {
+			t.Errorf("expected the network as it is declared:\n%+v\ngot\n%+v", expectedNetwork, inspection.Network)
+		}
+	})
+
+	t.Run("a subnet alone", func(t *testing.T) {
+		networkManager := newHarness(t).Open("shop").(orchestrator.NetworkManager)
+		declaredNetwork := target.Network{
+			Name: "shop_default",
+			Hash: "sha256:4e",
+			IPAM: target.IPAM{Pools: []target.IPAMPool{{Subnet: netip.MustParsePrefix("10.86.0.0/16")}}},
+		}
+		if err := networkManager.CreateNetwork(t.Context(), declaredNetwork); err != nil {
+			t.Fatal(err)
+		}
+		inspection := inspectNetwork(t, networkManager, declaredNetwork)
+		if !reflect.DeepEqual(inspection.Network.IPAM, declaredNetwork.IPAM) {
+			t.Errorf("expected no address that the target chose, got %+v", inspection.Network.IPAM)
 		}
 	})
 

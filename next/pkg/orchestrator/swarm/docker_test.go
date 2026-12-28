@@ -31,6 +31,8 @@ type managerDocker struct {
 	nodes    []api.Node
 	services []api.Service
 	tasks    []api.Task
+	// attachedContainers are the tasks of the containers that a user put on a network.
+	attachedContainers []api.Task
 	// endingTaskPolls is how many times the tasks are listed before they end.
 	endingTaskPolls int
 	// failures are what the changes that fail say, each once.
@@ -64,6 +66,13 @@ func (docker *managerDocker) ServeHTTP(response http.ResponseWriter, request *ht
 				jobTasks = append(jobTasks, api.Task{NodeID: node.ID, Status: api.TaskStatus{State: api.TaskStateComplete}})
 			}
 			_ = json.NewEncoder(response).Encode(jobTasks)
+		case path == "tasks" && strings.Contains(request.URL.Query().Get("filters"), "attachment"):
+			// Swarm also keeps the tasks of the containers that are gone.
+			attachedContainers := docker.attachedContainers
+			if !strings.Contains(request.URL.Query().Get("filters"), "running") {
+				attachedContainers = append(slices.Clone(attachedContainers), newAttachedContainer("former"))
+			}
+			_ = json.NewEncoder(response).Encode(attachedContainers)
 		case path == "tasks":
 			_ = json.NewEncoder(response).Encode(docker.tasks)
 			docker.endingTaskPolls--

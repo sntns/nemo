@@ -112,6 +112,8 @@ func (b Builder) BuildUpInput(ctx context.Context, request plan.Request, stackRe
 			unusedCredential.Kind = nil
 			warnings = append(warnings, unusedCredential)
 		}
+		warnings = append(warnings, b.listUnusedNetworks(manifestBundles.Bundles)...)
+		warnings = append(warnings, b.listUnusedVolumes(manifestBundles.Bundles)...)
 	}
 
 	// Dependencies, as the manifest has them now
@@ -170,7 +172,7 @@ func (b Builder) BuildUpInput(ctx context.Context, request plan.Request, stackRe
 		Resource: "target:" + b.Manifest.Target.Orchestrator,
 	}
 	err := event.RunStep(b.Events, observeStep, func() error {
-		if err := b.inspectUpNetworks(ctx, &input); err != nil {
+		if err := b.inspectUpNetworks(ctx, &input, b.listHandedOverNetworks(manifestBundles.Bundles, installedBundles.Bundles)); err != nil {
 			return err
 		}
 		return b.inspectUpVolumes(ctx, &input)

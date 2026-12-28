@@ -41,6 +41,7 @@ func (l BundleLoader) LoadInstalledBundles(stackRecords *records.StackRecords, i
 		resources, err := l.Renderer.Render(RenderRequest{
 			StackName:   l.Manifest.Name,
 			Bundle:      overriddenBundle,
+			Networks:    l.Manifest.Networks,
 			Volumes:     l.Manifest.Volumes,
 			VolumeTypes: l.Manifest.Target.Volumes,
 			LookupVariable: func(variable string) (string, bool) {

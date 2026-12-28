@@ -3,8 +3,11 @@ package compose_test
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -25,9 +28,13 @@ import (
 type networkDocker struct {
 	mutex      sync.Mutex
 	containers []container.Summary
+	// addresses are those that the containers ask for, by the ID of the container.
+	addresses map[string]string
 	// failures are the changes that fail, each once.
 	failures map[string]string
-	changes  []string
+	// createdNetwork is the last network that it is asked to create.
+	createdNetwork network.CreateRequest
+	changes        []string
 }
 
 func (docker *networkDocker) ServeHTTP(response http.ResponseWriter, request *http.Request) {
@@ -41,18 +48,23 @@ func (docker *networkDocker) ServeHTTP(response http.ResponseWriter, request *ht
 		switch {
 		case path == "networks":
 			_ = json.NewEncoder(response).Encode([]network.Summary{{Network: network.Network{
-				Name:   "shop_default",
-				ID:     "former",
-				Driver: "bridge",
-				Labels: map[string]string{labels.Stack: "shop", labels.Hash: "sha256:1"},
+				Name:       "shop_default",
+				ID:         "former",
+				Driver:     "bridge",
+				EnableIPv4: true,
+				EnableIPv6: true,
+				Labels:     map[string]string{labels.Stack: "shop", labels.Hash: "sha256:1"},
 			}}})
 		case path == "containers/json":
 			_ = json.NewEncoder(response).Encode(docker.containers)
 		case strings.HasPrefix(path, "containers/"):
+			settings := &network.EndpointSettings{Aliases: []string{"web"}, NetworkID: "former"}
+			containerID := strings.TrimSuffix(strings.TrimPrefix(path, "containers/"), "/json")
+			if address, ok := docker.addresses[containerID]; ok {
+				settings.IPAMConfig = &network.EndpointIPAMConfig{IPv4Address: netip.MustParseAddr(address)}
+			}
 			_ = json.NewEncoder(response).Encode(container.InspectResponse{
-				NetworkSettings: &container.NetworkSettings{Networks: map[string]*network.EndpointSettings{
-					"shop_default": {Aliases: []string{"web"}, NetworkID: "former"},
-				}},
+				NetworkSettings: &container.NetworkSettings{Networks: map[string]*network.EndpointSettings{"shop_default": settings}},
 			})
 		}
 		return
@@ -63,8 +75,9 @@ func (docker *networkDocker) ServeHTTP(response http.ResponseWriter, request *ht
 		Labels         map[string]string
 		EndpointConfig *network.EndpointSettings
 	}
+	requestBody, _ := io.ReadAll(request.Body)
 	if request.Method == http.MethodPost {
-		_ = json.NewDecoder(request.Body).Decode(&body)
+		_ = json.Unmarshal(requestBody, &body)
 	}
 	change := request.Method + " " + path
 	if body.Container != "" {
@@ -83,8 +96,54 @@ func (docker *networkDocker) ServeHTTP(response http.ResponseWriter, request *ht
 		return
 	}
 	if path == "networks/create" {
+		_ = json.Unmarshal(requestBody, &docker.createdNetwork)
 		response.WriteHeader(http.StatusCreated)
 		_ = json.NewEncoder(response).Encode(network.CreateResponse{ID: "made-of-" + body.Labels[labels.Hash]})
+	}
+}
+
+// openCompose opens the orchestrator of the stack shop on a Docker.
+func openCompose(t *testing.T, docker *networkDocker) *compose.Orchestrator {
+	t.Helper()
+	server := httptest.NewServer(docker)
+	t.Cleanup(server.Close)
+	openedOrchestrator, err := compose.Open(plugin.Config{
+		Stack:    "shop",
+		Endpoint: target.Endpoint{Host: "tcp://" + server.Listener.Addr().String()},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = openedOrchestrator.Close() })
+	return openedOrchestrator.(*compose.Orchestrator)
+}
+
+// Docker refuses to connect a container with an address outside the new subnet. Its
+// upgrade creates it again.
+func TestRecreateNetworkUnderStaticAddresses(t *testing.T) {
+	docker := &networkDocker{addresses: map[string]string{"web000000000": "10.86.0.10", "api000000000": "10.87.0.10"}}
+	for containerID := range docker.addresses {
+		docker.containers = append(docker.containers, container.Summary{ID: containerID, Names: []string{"/" + containerID}, Labels: map[string]string{labels.Stack: "shop"}})
+	}
+
+	err := openCompose(t, docker).RecreateNetwork(t.Context(), target.Network{
+		Name: "shop_default",
+		Hash: "sha256:2",
+		IPAM: target.IPAM{Pools: []target.IPAMPool{{Subnet: netip.MustParsePrefix("10.87.0.0/16")}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var connections []string
+	for _, change := range docker.changes {
+		if strings.Contains(change, "/connect ") {
+			connections = append(connections, change)
+		}
+	}
+	expectedConnections := []string{"POST networks/made-of-sha256:2/connect api000000000 as web"}
+	if !slices.Equal(connections, expectedConnections) {
+		t.Errorf("expected %q, got %q", expectedConnections, connections)
 	}
 }
 
@@ -184,18 +243,7 @@ func TestRecreateNetwork(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			docker := &networkDocker{containers: tc.containers, failures: tc.failures}
-			server := httptest.NewServer(docker)
-			defer server.Close()
-			openedOrchestrator, err := compose.Open(plugin.Config{
-				Stack:    "shop",
-				Endpoint: target.Endpoint{Host: "tcp://" + server.Listener.Addr().String()},
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = openedOrchestrator.Close() }()
-
-			err = openedOrchestrator.(*compose.Orchestrator).RecreateNetwork(t.Context(), target.Network{Name: "shop_default", Hash: "sha256:2"})
+			err := openCompose(t, docker).RecreateNetwork(t.Context(), target.Network{Name: "shop_default", Hash: "sha256:2"})
 
 			if !slices.Equal(docker.changes, tc.expectedChanges) {
 				t.Errorf("expected the changes\n%s\ngot\n%s", strings.Join(tc.expectedChanges, "\n"), strings.Join(docker.changes, "\n"))
@@ -212,5 +260,52 @@ func TestRecreateNetwork(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Only Compose has these settings, so orchestratortest does not check them.
+func TestNetworkOfIPv6(t *testing.T) {
+	docker := &networkDocker{}
+	declaredNetwork := target.Network{
+		Name:       "shop_default",
+		EnableIPv4: new(false),
+		EnableIPv6: new(true),
+		IPAM: target.IPAM{
+			Driver:  "infoblox",
+			Options: map[string]string{"view": "shop"},
+			Pools: []target.IPAMPool{{
+				Subnet:             netip.MustParsePrefix("fd00:86::/64"),
+				AuxiliaryAddresses: map[string]netip.Addr{"router": netip.MustParseAddr("fd00:86::2")},
+			}},
+		},
+	}
+	openedCompose := openCompose(t, docker)
+
+	if err := openedCompose.CreateNetwork(t.Context(), declaredNetwork); err != nil {
+		t.Fatal(err)
+	}
+	createdNetwork := docker.createdNetwork
+	if createdNetwork.EnableIPv4 == nil || *createdNetwork.EnableIPv4 || createdNetwork.EnableIPv6 == nil || !*createdNetwork.EnableIPv6 {
+		t.Errorf("expected IPv6 alone, got %v and %v", createdNetwork.EnableIPv4, createdNetwork.EnableIPv6)
+	}
+	expectedIPAM := &network.IPAM{
+		Driver:  "infoblox",
+		Options: map[string]string{"view": "shop"},
+		Config: []network.IPAMConfig{{
+			Subnet:     netip.MustParsePrefix("fd00:86::/64"),
+			AuxAddress: map[string]netip.Addr{"router": netip.MustParseAddr("fd00:86::2")},
+		}},
+	}
+	if !reflect.DeepEqual(createdNetwork.IPAM, expectedIPAM) {
+		t.Errorf("expected the addresses %+v, got %+v", expectedIPAM, createdNetwork.IPAM)
+	}
+
+	inspections, err := openedCompose.InspectNetworks(t.Context(), []target.Network{declaredNetwork})
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundNetwork := inspections[0].Network
+	if foundNetwork.EnableIPv4 == nil || !*foundNetwork.EnableIPv4 || foundNetwork.EnableIPv6 == nil || !*foundNetwork.EnableIPv6 {
+		t.Errorf("expected what the network has, IPv4 and IPv6, got %v and %v", foundNetwork.EnableIPv4, foundNetwork.EnableIPv6)
 	}
 }

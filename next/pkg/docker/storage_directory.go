@@ -25,27 +25,11 @@ const provisionPath = "/provision"
 // an NFS share. Docker has no request for this. So this function creates a
 // temporary volume of the storage and a container that mounts it, and copies the
 // directory into the container. The container never starts, so any image will do.
+// It does not change a directory that exists.
 func (c *Client) StorageDirectoryCreate(ctx context.Context, imageName, registryAuth string, provision target.VolumeProvision) error {
-	// Archive. It has the directory and its parents, which may not exist either.
 	directory := path.Clean(provision.Directory)
 	if !fs.ValidPath(directory) || directory == "." {
 		return fmt.Errorf("invalid directory %q: expected the path of a directory in the storage", provision.Directory)
-	}
-	var archive bytes.Buffer
-	archiveWriter := tar.NewWriter(&archive)
-	directoryNames := strings.Split(directory, "/")
-	for i := range directoryNames {
-		header := &tar.Header{
-			Typeflag: tar.TypeDir,
-			Name:     strings.Join(directoryNames[:i+1], "/") + "/",
-			Mode:     0o755,
-		}
-		if err := archiveWriter.WriteHeader(header); err != nil {
-			return err
-		}
-	}
-	if err := archiveWriter.Close(); err != nil {
-		return err
 	}
 
 	// Volume
@@ -89,6 +73,39 @@ func (c *Client) StorageDirectoryCreate(ctx context.Context, imageName, registry
 	defer func() {
 		_ = c.ContainerRemove(context.WithoutCancel(ctx), containerID) //nolint:errcheck // a container left behind does not stop the installation
 	}()
+
+	// Archive. It has the directory and its parents, but not those that exist: a copy
+	// would change their owner and their mode, and the data in them would become
+	// unreadable for the service that uses it.
+	var archive bytes.Buffer
+	archiveWriter := tar.NewWriter(&archive)
+	hasMissingDirectory := false
+	directoryNames := strings.Split(directory, "/")
+	for i := range directoryNames {
+		directoryPath := strings.Join(directoryNames[:i+1], "/")
+		_, err := c.api.ContainerStatPath(ctx, containerID, client.ContainerStatPathOptions{Path: path.Join(provisionPath, directoryPath)})
+		if err == nil {
+			continue
+		}
+		if !IsNotFound(err) {
+			return fmt.Errorf("looking for the directory %s in the storage: %w", directoryPath, err)
+		}
+		hasMissingDirectory = true
+		header := &tar.Header{
+			Typeflag: tar.TypeDir,
+			Name:     directoryPath + "/",
+			Mode:     0o755,
+		}
+		if err := archiveWriter.WriteHeader(header); err != nil {
+			return err
+		}
+	}
+	if err := archiveWriter.Close(); err != nil {
+		return err
+	}
+	if !hasMissingDirectory {
+		return nil
+	}
 
 	_, err = c.api.CopyToContainer(ctx, containerID, client.CopyToContainerOptions{
 		DestinationPath: provisionPath,

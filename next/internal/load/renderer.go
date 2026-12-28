@@ -15,8 +15,9 @@ type Renderer interface {
 type RenderRequest struct {
 	StackName string
 	Bundle    Bundle
-	// Volumes are those that the manifest lists.
-	Volumes map[string]manifest.Volume
+	// Networks and Volumes are those that the manifest lists.
+	Networks map[string]manifest.Network
+	Volumes  map[string]manifest.Volume
 	// VolumeTypes are the drivers that the target has for each type of volume.
 	VolumeTypes map[string]target.VolumeType
 	// LookupVariable returns the value of a variable of the compose document. It returns
@@ -29,6 +30,10 @@ type BundleResources struct {
 	ServiceNames []string
 	// Services are how many containers each service has to have.
 	Services map[string]ServiceReplicas
+	// NetworkKeys and VolumeKeys are what the bundle calls its networks and its
+	// volumes. The manifest changes them by these keys.
+	NetworkKeys []string
+	VolumeKeys  []string
 	// Networks and Volumes are those of the stack that the bundle uses.
 	Networks []target.Network
 	Volumes  []target.Volume
@@ -36,6 +41,10 @@ type BundleResources struct {
 	// a name. No other installation may declare them so.
 	UnnamedNetworks []string
 	UnnamedVolumes  []string
+	// HandedOverNetworks and HandedOverVolumes are the names of those that the manifest
+	// says are external: nemo may have created them before, and must not remove them.
+	HandedOverNetworks []string
+	HandedOverVolumes  []string
 	// UnresolvedVariables are the variables that the declaration of a network or of a
 	// volume of the stack uses, and whose value is not known.
 	UnresolvedVariables []string

@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/api/types/volume"
 	"github.com/moby/moby/client"
 
@@ -22,16 +23,41 @@ func (compose *Orchestrator) CreateNetwork(ctx context.Context, declaredNetwork 
 
 func (compose *Orchestrator) buildNetworkOptions(declaredNetwork target.Network) client.NetworkCreateOptions {
 	return client.NetworkCreateOptions{
-		Driver:   cmp.Or(declaredNetwork.Driver, defaultNetworkDriver),
-		Internal: declaredNetwork.Internal,
-		Options:  declaredNetwork.Options,
-		Labels: map[string]string{
+		Driver:     cmp.Or(declaredNetwork.Driver, defaultNetworkDriver),
+		Internal:   declaredNetwork.Internal,
+		Attachable: declaredNetwork.Attachable,
+		EnableIPv4: declaredNetwork.EnableIPv4,
+		EnableIPv6: declaredNetwork.EnableIPv6,
+		IPAM:       convertIPAM(declaredNetwork.IPAM),
+		Options:    declaredNetwork.Options,
+		// The labels of nemo win: they tell whose network it is.
+		Labels: labels.Merge(declaredNetwork.Labels, map[string]string{
 			labels.Stack:        compose.stackName,
 			labels.Hash:         declaredNetwork.Hash,
 			labels.Orchestrator: Name,
 			projectLabel:        compose.stackName,
-		},
+		}),
 	}
+}
+
+// convertIPAM returns nil if the declaration leaves the addresses to Docker.
+func convertIPAM(declaredIPAM target.IPAM) *network.IPAM {
+	if declaredIPAM.Driver == "" && len(declaredIPAM.Options) == 0 && len(declaredIPAM.Pools) == 0 {
+		return nil
+	}
+	ipam := &network.IPAM{
+		Driver:  declaredIPAM.Driver,
+		Options: declaredIPAM.Options,
+	}
+	for _, pool := range declaredIPAM.Pools {
+		ipam.Config = append(ipam.Config, network.IPAMConfig{
+			Subnet:     pool.Subnet,
+			IPRange:    pool.IPRange,
+			Gateway:    pool.Gateway,
+			AuxAddress: pool.AuxiliaryAddresses,
+		})
+	}
+	return ipam
 }
 
 func (compose *Orchestrator) createDockerNetwork(ctx context.Context, networkName string, options client.NetworkCreateOptions) (networkID string, err error) {
@@ -67,11 +93,11 @@ func (compose *Orchestrator) CreateVolume(ctx context.Context, declaredVolume ta
 		Name:    declaredVolume.Name,
 		Driver:  declaredVolume.Driver,
 		Options: declaredVolume.Options,
-		Labels: map[string]string{
+		Labels: labels.Merge(declaredVolume.Labels, map[string]string{
 			labels.Stack:        compose.stackName,
 			labels.Hash:         declaredVolume.Hash,
 			labels.Orchestrator: Name,
 			projectLabel:        compose.stackName,
-		},
+		}),
 	})
 }

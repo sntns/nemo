@@ -28,7 +28,7 @@ func addDeclaredNetworks(networks []planner.Network, installation string, declar
 // inspectUpNetworks asks the target for the networks that are declared, and for the
 // stack's others. It says of each network which installations are on it, and of each
 // installation which networks it is to be on.
-func (b Builder) inspectUpNetworks(ctx context.Context, input *planner.Input) error {
+func (b Builder) inspectUpNetworks(ctx context.Context, input *planner.Input, handedOverNetworks []string) error {
 	stackNetworks, err := b.NetworkManager.ListNetworks(ctx)
 	if err != nil {
 		return err
@@ -37,9 +37,10 @@ func (b Builder) inspectUpNetworks(ctx context.Context, input *planner.Input) er
 		isDeclared := slices.ContainsFunc(input.Networks, func(network planner.Network) bool {
 			return network.Name == stackNetwork.Name
 		})
+		isHandedOver := slices.Contains(handedOverNetworks, stackNetwork.Name)
 		// A network that an installer created is removed by the uninstall of its
 		// installation.
-		if stackNetwork.Installation == "" && !isDeclared {
+		if stackNetwork.Installation == "" && !isDeclared && !isHandedOver {
 			input.Networks = append(input.Networks, planner.Network{Network: target.Network{Name: stackNetwork.Name}})
 		}
 	}
@@ -94,7 +95,7 @@ func (b Builder) inspectUpNetworks(ctx context.Context, input *planner.Input) er
 
 // inspectDownNetworks asks the target for the networks of the stack, and says of
 // each one which installations are on it.
-func (b Builder) inspectDownNetworks(ctx context.Context, input *planner.Input) error {
+func (b Builder) inspectDownNetworks(ctx context.Context, input *planner.Input, handedOverNetworks []string) error {
 	stackNetworks, err := b.NetworkManager.ListNetworks(ctx)
 	if err != nil {
 		return err
@@ -105,9 +106,10 @@ func (b Builder) inspectDownNetworks(ctx context.Context, input *planner.Input) 
 		isListed := slices.ContainsFunc(networks, func(network target.Network) bool {
 			return network.Name == stackNetwork.Name
 		})
+		isHandedOver := slices.Contains(handedOverNetworks, stackNetwork.Name)
 		// A network that an installer created is removed by the uninstall of its
 		// installation.
-		if stackNetwork.Installation == "" && !isListed {
+		if stackNetwork.Installation == "" && !isListed && !isHandedOver {
 			networks = append(networks, target.Network{Name: stackNetwork.Name})
 		}
 	}

@@ -12,6 +12,7 @@ import (
 	"github.com/moby/moby/client"
 
 	"github.com/sntns/nemo/next/pkg/docker"
+	"github.com/sntns/nemo/next/pkg/errdefs"
 	"github.com/sntns/nemo/next/pkg/target"
 )
 
@@ -22,6 +23,9 @@ type provisionDocker struct {
 	copyError   error
 	requests    []string
 	directories []string
+	// existingPaths are in the storage already.
+	existingPaths []string
+	statError     error
 }
 
 func (d *provisionDocker) VolumeCreate(context.Context, client.VolumeCreateOptions) (client.VolumeCreateResult, error) {
@@ -50,6 +54,16 @@ func (d *provisionDocker) ContainerStop(context.Context, string, client.Containe
 func (d *provisionDocker) ContainerRemove(context.Context, string, client.ContainerRemoveOptions) (client.ContainerRemoveResult, error) {
 	d.requests = append(d.requests, "remove container")
 	return client.ContainerRemoveResult{}, nil
+}
+
+func (d *provisionDocker) ContainerStatPath(_ context.Context, _ string, options client.ContainerStatPathOptions) (client.ContainerStatPathResult, error) {
+	if d.statError != nil {
+		return client.ContainerStatPathResult{}, d.statError
+	}
+	if !slices.Contains(d.existingPaths, options.Path) {
+		return client.ContainerStatPathResult{}, errdefs.Errorf(errdefs.ErrNotFound, "no %s", options.Path)
+	}
+	return client.ContainerStatPathResult{}, nil
 }
 
 func (d *provisionDocker) CopyToContainer(_ context.Context, _ string, options client.CopyToContainerOptions) (client.CopyToContainerResult, error) {
@@ -96,6 +110,52 @@ func TestStorageDirectoryCreate(t *testing.T) {
 				t.Errorf("expected the requests %q, got %q", expectedRequests, fakeDocker.requests)
 			}
 		})
+	}
+}
+
+// A copy would give the directories to root, with other rights.
+func TestStorageDirectoryCreateExisting(t *testing.T) {
+	tests := map[string]struct {
+		existingPaths       []string
+		expectedDirectories []string
+	}{
+		"its parent": {
+			existingPaths:       []string{"/provision/shop"},
+			expectedDirectories: []string{"shop/data/"},
+		},
+		"the directory": {
+			existingPaths:       []string{"/provision/shop", "/provision/shop/data"},
+			expectedDirectories: nil,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			fakeDocker := &provisionDocker{existingPaths: tc.existingPaths}
+
+			err := docker.New(fakeDocker).StorageDirectoryCreate(t.Context(), "gill", "", target.VolumeProvision{Directory: "shop/data"})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if !slices.Equal(fakeDocker.directories, tc.expectedDirectories) {
+				t.Errorf("expected the directories %q, got %q", tc.expectedDirectories, fakeDocker.directories)
+			}
+		})
+	}
+}
+
+// A directory that may exist is not copied: its owner and its rights would change.
+func TestStorageDirectoryCreateUnreadable(t *testing.T) {
+	fakeDocker := &provisionDocker{statError: errors.New("stale file handle")}
+
+	err := docker.New(fakeDocker).StorageDirectoryCreate(t.Context(), "gill", "", target.VolumeProvision{Directory: "shop/data"})
+
+	expectedError := "looking for the directory shop in the storage: stale file handle"
+	if err == nil || err.Error() != expectedError {
+		t.Errorf("expected the error %q, got %v", expectedError, err)
+	}
+	if len(fakeDocker.directories) > 0 {
+		t.Errorf("expected no copy, got %q", fakeDocker.directories)
 	}
 }
 

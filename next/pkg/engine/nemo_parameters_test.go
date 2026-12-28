@@ -27,6 +27,10 @@ const siteWithNemoParametersJSON = `{
       "required": true,
       "destination": {"env": "NEMO_ORCHESTRATOR"}
     },
+    "nemo-networks": {
+      "definition": "text",
+      "destination": {"env": "NEMO_NETWORKS"}
+    },
     "nemo-volumes": {
       "definition": "text",
       "destination": {"env": "NEMO_VOLUMES"}
@@ -225,9 +229,10 @@ func TestUpGivenNemoParameter(t *testing.T) {
 // A parameter of the whole stack may have the name of one of nemo: other bundles may
 // take it. The value of nemo wins.
 func TestNemoParametersOfTheStack(t *testing.T) {
+	const expectedNetworks = `{"edge":{"name":"edge-of-the-host","external":true}}`
 	const expectedVolumes = `{"media":{"name":"media-of-the-host","external":true},"uploads":{"driver":"local","options":{"type":"nfs"}}}`
 
-	// Given a stack that has volumes, and a parameter of the name of one of nemo
+	// Given a stack that has networks and volumes, and a parameter of the name of one of nemo
 	world := newSiteWorld(t)
 	recordsStore := memory.New(nil)
 	stackWithVolumes := Stack{
@@ -235,6 +240,9 @@ func TestNemoParametersOfTheStack(t *testing.T) {
 volumes:
   uploads: {driver: local, driver_opts: {type: nfs}}
   media: {external: true, name: media-of-the-host}
+networks:
+  edge: {external: true, name: edge-of-the-host}
+  back: {internal: true}
 `),
 		Records: recordsStore,
 	}
@@ -244,6 +252,10 @@ volumes:
 	installEnvironment := world.getLastEnvironment(t, "install site")
 	if installEnvironment["NEMO_ORCHESTRATOR"] != "swarm" {
 		t.Errorf("expected orchestrator swarm, got %q", installEnvironment["NEMO_ORCHESTRATOR"])
+	}
+	// The network back has nothing that gill needs.
+	if installEnvironment["NEMO_NETWORKS"] != expectedNetworks {
+		t.Errorf("expected networks %s, got %s", expectedNetworks, installEnvironment["NEMO_NETWORKS"])
 	}
 	if installEnvironment["NEMO_VOLUMES"] != expectedVolumes {
 		t.Errorf("expected volumes %s, got %s", expectedVolumes, installEnvironment["NEMO_VOLUMES"])

@@ -245,6 +245,9 @@ func validateServiceName(problems installer.Problems, project *types.Project, se
 func validateNetworks(problems installer.Problems, project *types.Project) {
 	for _, networkKey := range slices.Sorted(maps.Keys(project.Networks)) {
 		network := project.Networks[networkKey]
+		if network.External {
+			continue // nemo, or the user, created it
+		}
 		networkProblems := problems.WithPath("networks", networkKey)
 
 		networkProblems.WithPath("enable_ipv4").AddErrorIf(network.EnableIPv4 != nil, unsupported)
