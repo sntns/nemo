@@ -696,12 +696,12 @@ func TestRelativeFolder(t *testing.T) {
 	session.model.openQuestion(question{kind: questionFolder})
 	t.Setenv("KIT", "/media/usb")
 	session.answer("$KIT/shop")
-	if expectedRemote := "oci:" + filepath.FromSlash("/media/usb/shop") + "/{{.Component}}.oci"; stackManifest.Remote != expectedRemote {
+	if expectedRemote := "oci:" + filepath.FromSlash("/media/usb/shop/{{.Component}}.oci"); stackManifest.Remote != expectedRemote {
 		t.Errorf("expected remote %s, got %s", expectedRemote, stackManifest.Remote)
 	}
 	session.model.openQuestion(question{kind: questionFolder})
 	session.answer("kit/")
-	if expectedRemote := "oci:" + filepath.Join(getWorkingDirectory(), "kit") + "/{{.Component}}.oci"; stackManifest.Remote != expectedRemote {
+	if expectedRemote := "oci:" + filepath.Join(getWorkingDirectory(), "kit", "{{.Component}}.oci"); stackManifest.Remote != expectedRemote {
 		t.Errorf("expected remote %s, got %s", expectedRemote, stackManifest.Remote)
 	}
 }

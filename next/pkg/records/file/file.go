@@ -55,7 +55,7 @@ func (s *Store) Describe() string {
 }
 
 func (s *Store) Get(context.Context) ([]byte, error) {
-	document, err := os.ReadFile(filepath.Join(s.folder, documentFileName))
+	document, err := readFile(filepath.Join(s.folder, documentFileName))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, errdefs.Errorf(errdefs.ErrNotFound, "no records in %s", s.folder)
 	}

@@ -38,6 +38,6 @@ func (s *folderScreen) Save() error {
 		return errors.New("expected the path of a folder")
 	}
 	folder := makeTypedPathAbsolute(os.ExpandEnv(s.text()))
-	s.draft.manifest.Remote = folderPrefix + filepath.Clean(folder) + folderSuffix
+	s.draft.manifest.Remote = folderPrefix + filepath.FromSlash(filepath.Clean(folder)+folderSuffix)
 	return nil
 }
