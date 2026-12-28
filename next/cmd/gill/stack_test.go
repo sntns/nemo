@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"maps"
 	"math/rand/v2"
-	"os"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -27,11 +26,9 @@ import (
 	"github.com/sntns/nemo/next/pkg/event"
 	"github.com/sntns/nemo/next/pkg/labels"
 	"github.com/sntns/nemo/next/pkg/plugin"
-	"github.com/sntns/nemo/next/pkg/target"
 )
 
-// These tests run gill as nemo does. The Docker of DOCKER_HOST has busybox:1.37, is a
-// manager of a Swarm, and can be spared.
+// These tests run gill as nemo does, on a Docker that is the manager of a Swarm.
 
 // testStack is a stack of its own. nemo's own code gives its installers what they need, and
 // the docker driver runs them.
@@ -48,24 +45,19 @@ type testStack struct {
 
 func newStack(t *testing.T, orchestratorName string) *testStack {
 	t.Helper()
-	dockerClient, err := client.New(client.FromEnv)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = dockerClient.Close() })
-
 	nameSuffix := []byte{byte(rand.IntN(256)), byte(rand.IntN(256)), byte(rand.IntN(256))}
 	stack := &testStack{
 		t:                t,
-		dockerClient:     dockerClient,
+		dockerClient:     testDaemon.Client,
 		orchestratorName: orchestratorName,
 		name:             "nx" + hex.EncodeToString(nameSuffix),
 		events:           &event.Recorder{},
 	}
 	stack.eventBus = bus.New(stack.events, stack.name, "up", time.Now)
+	var err error
 	stack.dockerDriver, err = docker.Open(plugin.Config{
 		Stack:    stack.name,
-		Endpoint: target.Endpoint{Host: os.Getenv("DOCKER_HOST")},
+		Endpoint: testDaemon.Endpoint(),
 		Keychain: authn.DefaultKeychain,
 		Events:   stack.eventBus,
 	})

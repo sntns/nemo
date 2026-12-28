@@ -2,6 +2,7 @@ package builtins_test
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/sntns/nemo/next/pkg/event"
 	"github.com/sntns/nemo/next/pkg/installer"
 	"github.com/sntns/nemo/next/pkg/plugin"
+	"github.com/sntns/nemo/next/pkg/records"
 )
 
 // Every plugin says what is wrong with its settings before it reaches anything.
@@ -94,5 +96,31 @@ func TestProjectValidators(t *testing.T) {
 				t.Errorf("expected the error %q, got %v", tc.expectedError, err)
 			}
 		})
+	}
+}
+
+// Opening a store connects to nothing.
+func TestRecordsStores(t *testing.T) {
+	t.Setenv("AWS_CONFIG_FILE", filepath.Join(t.TempDir(), "config"))
+	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", filepath.Join(t.TempDir(), "credentials"))
+	t.Setenv("AWS_PROFILE", "")
+	folder := t.TempDir()
+	expectedDescriptions := map[string]string{
+		folder: folder,
+		"s3://example-state/nemo/shop?region=eu-west-3": "s3://example-state/nemo/shop",
+	}
+	for rawLocation, expectedDescription := range expectedDescriptions {
+		location, err := records.ParseLocation(rawLocation)
+		if err != nil {
+			t.Fatal(err)
+		}
+		recordsStore, err := builtins.Plugins().Records.Open(location)
+		if err != nil {
+			t.Errorf("expected nemo to open %s, got %v", rawLocation, err)
+			continue
+		}
+		if description := recordsStore.Describe(); !strings.Contains(description, expectedDescription) {
+			t.Errorf("expected the store of %s, got %s", expectedDescription, description)
+		}
 	}
 }

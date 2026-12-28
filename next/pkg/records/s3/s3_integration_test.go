@@ -1,6 +1,6 @@
 //go:build integration
 
-package builtins_test
+package s3
 
 import (
 	"context"
@@ -8,8 +8,6 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,53 +22,51 @@ import (
 	"github.com/moby/moby/api/types/network"
 	"github.com/moby/moby/client"
 
-	"github.com/sntns/nemo/next/pkg/builtins"
+	"github.com/sntns/nemo/next/internal/testutil"
 	"github.com/sntns/nemo/next/pkg/errdefs"
 	"github.com/sntns/nemo/next/pkg/records"
 	"github.com/sntns/nemo/next/pkg/records/recordstest"
 )
 
-// These tests run a server that is compatible with S3 on the Docker of DOCKER_HOST, on
-// the port NEMO_S3_PORT of localhost, 7070 by default.
-
 const (
-	s3Image     = "ghcr.io/versity/versitygw:v1.12.0"
-	s3Region    = "eu-west-3"
-	s3AccessKey = "nemo"
-	s3SecretKey = "s3cr3t-of-nemo"
-	s3Bucket    = "example-state"
+	// serverImage is versitygw v1.12.0, a server that is compatible with S3.
+	serverImage    = "ghcr.io/versity/versitygw@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158"
+	serverRegion   = "eu-west-3"
+	serverUser     = "nemo"
+	serverPassword = "s3cr3t-of-nemo"
+	testBucket     = "example-state"
 )
 
 // startS3 starts a server that has an empty bucket, gives its login to the SDK of AWS, and
 // returns its URL.
 func startS3(t *testing.T) (serverURL string) {
 	t.Helper()
-	port := os.Getenv("NEMO_S3_PORT")
-	if port == "" {
-		port = "7070"
-	}
-	serverURL = "http://localhost:" + port
-
-	dockerClient, err := client.New(client.FromEnv)
+	localClient, err := testutil.NewLocalDockerClient()
 	if err != nil {
 		t.Fatal(err)
 	}
-	createdContainer, err := dockerClient.ContainerCreate(t.Context(), client.ContainerCreateOptions{
-		Name: "nemo-test-s3",
+	t.Cleanup(func() { _ = localClient.Close() })
+	if err := testutil.PullMissingImage(t.Context(), localClient, serverImage); err != nil {
+		t.Fatal(err)
+	}
+	serverPort := network.MustParsePort("7070/tcp")
+	serverCommand := "mkdir /buckets && exec timeout " + testutil.MaxContainerSeconds +
+		" versitygw --port :7070 --region " + serverRegion + " --health /health posix /buckets"
+	createdContainer, err := localClient.ContainerCreate(t.Context(), client.ContainerCreateOptions{
 		Config: &container.Config{
-			Image:      s3Image,
+			Image:      serverImage,
 			Entrypoint: []string{"sh", "-c"},
-			Cmd:        []string{"mkdir /bucket-of-tests && exec versitygw --port :7070 --region " + s3Region + " --health /health posix /bucket-of-tests"},
+			Cmd:        []string{serverCommand},
 			Env: []string{
-				"ROOT_ACCESS_KEY=" + s3AccessKey,
-				"ROOT_SECRET_KEY=" + s3SecretKey,
+				"ROOT_ACCESS_KEY=" + serverUser,
+				"ROOT_SECRET_KEY=" + serverPassword,
 			},
+			Labels: map[string]string{"io.nemo.test": "s3"},
 		},
 		HostConfig: &container.HostConfig{
+			AutoRemove: true,
 			PortBindings: network.PortMap{
-				network.MustParsePort("7070/tcp"): []network.PortBinding{
-					{HostIP: netip.IPv4Unspecified(), HostPort: port},
-				},
+				serverPort: {{HostIP: netip.MustParseAddr("127.0.0.1")}},
 			},
 		},
 	})
@@ -78,27 +74,32 @@ func startS3(t *testing.T) (serverURL string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_, err := dockerClient.ContainerRemove(context.Background(), createdContainer.ID, client.ContainerRemoveOptions{
+		_, err := localClient.ContainerRemove(context.Background(), createdContainer.ID, client.ContainerRemoveOptions{
 			Force:         true,
 			RemoveVolumes: true,
 		})
-		if err != nil {
+		if err != nil && !errdefs.IsNotFound(err) {
 			t.Error(err)
 		}
 	})
-	_, err = dockerClient.ContainerStart(t.Context(), createdContainer.ID, client.ContainerStartOptions{})
-	if err != nil {
+	if _, err := localClient.ContainerStart(t.Context(), createdContainer.ID, client.ContainerStartOptions{}); err != nil {
 		t.Fatal(err)
 	}
+	inspected, err := localClient.ContainerInspect(t.Context(), createdContainer.ID, client.ContainerInspectOptions{})
+	if err != nil {
+		t.Fatalf("the S3 server ended as soon as it started: %v", err)
+	}
+	publishedPorts := inspected.Container.NetworkSettings.Ports[serverPort]
+	if len(publishedPorts) == 0 {
+		t.Fatal("the S3 server has no published port")
+	}
+	serverURL = "http://127.0.0.1:" + publishedPorts[0].HostPort
 	waitForS3(t, serverURL)
 
-	t.Setenv("AWS_CONFIG_FILE", filepath.Join(t.TempDir(), "config"))
-	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", filepath.Join(t.TempDir(), "credentials"))
-	t.Setenv("AWS_PROFILE", "")
-	t.Setenv("AWS_SESSION_TOKEN", "")
-	t.Setenv("AWS_ACCESS_KEY_ID", s3AccessKey)
-	t.Setenv("AWS_SECRET_ACCESS_KEY", s3SecretKey)
-	awsSettings, err := awsconfig.LoadDefaultConfig(t.Context(), awsconfig.WithRegion(s3Region))
+	setAWSEnvironment(t)
+	t.Setenv("AWS_ACCESS_KEY_ID", serverUser)
+	t.Setenv("AWS_SECRET_ACCESS_KEY", serverPassword)
+	awsSettings, err := awsconfig.LoadDefaultConfig(t.Context(), awsconfig.WithRegion(serverRegion))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,9 +108,9 @@ func startS3(t *testing.T) (serverURL string) {
 		options.UsePathStyle = true
 	})
 	_, err = s3Client.CreateBucket(t.Context(), &awss3.CreateBucketInput{
-		Bucket: aws.String(s3Bucket),
+		Bucket: aws.String(testBucket),
 		CreateBucketConfiguration: &s3types.CreateBucketConfiguration{
-			LocationConstraint: s3types.BucketLocationConstraint(s3Region),
+			LocationConstraint: s3types.BucketLocationConstraint(serverRegion),
 		},
 	})
 	if err != nil {
@@ -136,21 +137,21 @@ func waitForS3(t *testing.T, serverURL string) {
 	}
 }
 
-// openS3Records opens a store as nemo does.
-func openS3Records(t *testing.T, serverURL, bucket, prefix string) records.Store {
+// openServerStore opens a store of the server, as nemo does.
+func openServerStore(t *testing.T, serverURL, bucket, prefix string) records.Store {
 	t.Helper()
-	location, err := records.ParseLocation("s3://" + bucket + "/" + prefix + "?use_path_style=true&region=" + s3Region + "&endpoint=" + url.QueryEscape(serverURL))
+	location, err := records.ParseLocation("s3://" + bucket + "/" + prefix + "?use_path_style=true&region=" + serverRegion + "&endpoint=" + url.QueryEscape(serverURL))
 	if err != nil {
 		t.Fatal(err)
 	}
-	recordsStore, err := builtins.Plugins().Records.Open(location)
+	recordsStore, err := Open(location)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return recordsStore
 }
 
-func TestS3Records(t *testing.T) {
+func TestStoreOnServer(t *testing.T) {
 	serverURL := startS3(t)
 
 	t.Run("suite", func(t *testing.T) {
@@ -158,17 +159,17 @@ func TestS3Records(t *testing.T) {
 		recordstest.RunStoreSuite(t, func(t *testing.T) func() records.Store {
 			placeCount++
 			prefix := "suite/" + strconv.Itoa(placeCount)
-			return func() records.Store { return openS3Records(t, serverURL, s3Bucket, prefix) }
+			return func() records.Store { return openServerStore(t, serverURL, testBucket, prefix) }
 		})
 	})
 
 	t.Run("list of the stacks", func(t *testing.T) {
 		for _, stackName := range []string{"shop", "blog"} {
-			if err := openS3Records(t, serverURL, s3Bucket, "nemo/"+stackName).Put(t.Context(), []byte("{}")); err != nil {
+			if err := openServerStore(t, serverURL, testBucket, "nemo/"+stackName).Put(t.Context(), []byte("{}")); err != nil {
 				t.Fatal(err)
 			}
 		}
-		stackNames, err := openS3Records(t, serverURL, s3Bucket, "nemo").(records.StackLister).ListStacks(t.Context())
+		stackNames, err := openServerStore(t, serverURL, testBucket, "nemo").(records.StackLister).ListStacks(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -178,7 +179,7 @@ func TestS3Records(t *testing.T) {
 	})
 
 	t.Run("bucket that does not exist", func(t *testing.T) {
-		_, err := openS3Records(t, serverURL, "no-such-bucket", "nemo/shop").Get(t.Context())
+		_, err := openServerStore(t, serverURL, "no-such-bucket", "nemo/shop").Get(t.Context())
 		if err == nil || errdefs.IsNotFound(err) || !strings.Contains(err.Error(), "NoSuchBucket") {
 			t.Errorf("expected that the bucket does not exist, got %v", err)
 		}
@@ -186,7 +187,7 @@ func TestS3Records(t *testing.T) {
 
 	t.Run("wrong secret key", func(t *testing.T) {
 		t.Setenv("AWS_SECRET_ACCESS_KEY", "another-s3cr3t")
-		recordsStore := openS3Records(t, serverURL, s3Bucket, "nemo/shop")
+		recordsStore := openServerStore(t, serverURL, testBucket, "nemo/shop")
 		_, err := recordsStore.Get(t.Context())
 		if err == nil || errdefs.IsNotFound(err) || strings.Contains(err.Error(), "s3cr3t") {
 			t.Errorf("expected a refusal without the secret key, got %v", err)

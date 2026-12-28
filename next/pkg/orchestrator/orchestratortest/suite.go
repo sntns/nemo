@@ -13,6 +13,9 @@ import (
 type Harness struct {
 	// Open opens the orchestrator of a stack.
 	Open func(stackName string) orchestrator.Orchestrator
+	// OpenOnOneMachine opens the orchestrator of a stack on a target of one machine, the only
+	// kind that images are loaded on. It is nil if the target of Open is one.
+	OpenOnOneMachine func(stackName string) orchestrator.Orchestrator
 	// AddInstallationNetwork creates a network, as the installer of an installation
 	// does. If the stack is empty, it creates it as the user does by hand.
 	AddInstallationNetwork func(stackName, installation string, network target.Network)

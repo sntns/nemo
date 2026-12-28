@@ -5,7 +5,6 @@ package docker_test
 import (
 	"archive/tar"
 	"bytes"
-	"cmp"
 	"context"
 	"io"
 	"os"
@@ -21,6 +20,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/tarball"
 
 	"github.com/sntns/nemo/next/internal/dockerhost"
+	"github.com/sntns/nemo/next/internal/testutil/registry"
 	"github.com/sntns/nemo/next/pkg/driver"
 	"github.com/sntns/nemo/next/pkg/driver/docker"
 	"github.com/sntns/nemo/next/pkg/driver/drivertest"
@@ -28,10 +28,23 @@ import (
 	"github.com/sntns/nemo/next/pkg/plugin"
 )
 
-// The Docker is that of DOCKER_HOST. It and this machine reach a registry under
-// one name: NEMO_TEST_REGISTRY, localhost:5000 by default.
+// startRegistry starts a registry until the test ends, and returns its name.
+func startRegistry(t *testing.T) string {
+	t.Helper()
+	startedRegistry, err := registry.Start(t.Context(), testDaemon.Client, registry.Options{Port: testDaemon.Ports[0]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := startedRegistry.Stop(); err != nil {
+			t.Error(err)
+		}
+	})
+	return startedRegistry.Host
+}
+
 func TestDriverOnRealDocker(t *testing.T) {
-	registryHost := cmp.Or(os.Getenv("NEMO_TEST_REGISTRY"), "localhost:5000")
+	registryHost := startRegistry(t)
 	drivertest.TestDriver(t, drivertest.Harness{
 		Open: func(t *testing.T) driver.Driver {
 			dockerDriver, err := docker.Open(plugin.Config{
@@ -58,7 +71,7 @@ func TestDriverOnRealDocker(t *testing.T) {
 // The files of an installer have the mode 600, and it reads them whatever the way
 // that its image names its user.
 func TestStartGivesFilesToImageUserOnRealDocker(t *testing.T) {
-	registryHost := cmp.Or(os.Getenv("NEMO_TEST_REGISTRY"), "localhost:5000")
+	registryHost := startRegistry(t)
 	for _, imageUser := range []string{"", "nonroot", "nonroot:nonroot", "65532", "65532:65532", "1000"} {
 		t.Run("user "+imageUser, func(t *testing.T) {
 			dockerDriver, err := docker.Open(plugin.Config{

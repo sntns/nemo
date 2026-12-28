@@ -6,6 +6,7 @@ import (
 	"errors"
 	"maps"
 	"reflect"
+	"strconv"
 	"testing"
 	"time"
 
@@ -19,7 +20,8 @@ import (
 
 // newServiceSpecsOfEveryKind describes a service of each kind that Swarm treats in its own
 // way, on the network shop_default.
-func newServiceSpecsOfEveryKind() []api.ServiceSpec {
+func newServiceSpecsOfEveryKind(t *testing.T) []api.ServiceSpec {
+	t.Helper()
 	replicated := newServiceSpec("shop_default", newAttachment("replicated"))
 	replicated.Mode.Replicated.Replicas = new(uint64(3))
 	// An update that Swarm would undo does not go back to a stopped service.
@@ -55,9 +57,13 @@ func newServiceSpecsOfEveryKind() []api.ServiceSpec {
 
 	web := newServiceSpec("shop_default", newAttachment("web"))
 	web.TaskTemplate.ContainerSpec.Command = []string{"sh", "-c", "httpd -p 80 -h /etc; " + waitCommand}
+	publishedPort, err := strconv.ParseUint(testDaemon.Ports[0], 10, 32)
+	if err != nil {
+		t.Fatal(err)
+	}
 	web.EndpointSpec = &api.EndpointSpec{
 		Ports: []api.PortConfig{
-			{TargetPort: 80, PublishedPort: 5071},
+			{TargetPort: 80, PublishedPort: uint32(publishedPort)},
 		},
 	}
 
@@ -77,7 +83,7 @@ func TestRecreateNetworkUnderServices(t *testing.T) {
 		}
 	}
 	var serviceIDs []string
-	for _, serviceSpec := range newServiceSpecsOfEveryKind() {
+	for _, serviceSpec := range newServiceSpecsOfEveryKind(t) {
 		serviceIDs = append(serviceIDs, env.createService(serviceSpec))
 	}
 	outsideID := env.createService(newServiceSpec("shop_other", newAttachment("outside")))
@@ -95,7 +101,7 @@ func TestRecreateNetworkUnderServices(t *testing.T) {
 	if len(formerInspection.Attachments) != len(serviceIDs) {
 		t.Fatalf("expected %d services on the network, got %+v", len(serviceIDs), formerInspection.Attachments)
 	}
-	stopMeasure := orchestratortest.MeasureDowntime(t, "http://127.0.0.1:5071/passwd")
+	stopMeasure := orchestratortest.MeasureDowntime(t, "http://127.0.0.1:"+testDaemon.Ports[0]+"/passwd")
 
 	declaredNetwork.Hash = "sha256:3"
 	declaredNetwork.Options = map[string]string{"com.docker.network.driver.mtu": "1400"}

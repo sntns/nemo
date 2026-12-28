@@ -14,7 +14,7 @@ linters:
   exclusions:
     rules:
       # A test, or a suite of tests, ignores a result with a blank.
-      - path: (_test\.go$|orchestratortest/|drivertest/|enginetest/|kubesim/)
+      - path: (_test\.go$|orchestratortest/|drivertest/|enginetest/|kubesim/|testutil/)
         source: '_ :?= '
         linters: [errcheck]
       # A test sets only the fields that it is about.
@@ -103,6 +103,7 @@ linters:
             - "!**/next/cmd/gill/*_test.go"
           allow:
             - github.com/sntns/nemo/next/internal/decode
+            - github.com/sntns/nemo/next/internal/testutil
           deny:
             - pkg: github.com/sntns/nemo/next/internal
               desc: gill runs without nemo
@@ -221,6 +222,7 @@ linters:
             - "!**/next/internal/dockerhost/**"
             - "!**/next/internal/kubeconfig/**"
             - "!**/next/internal/kubesim/**"
+            - "!**/next/internal/testutil/**"
             - "!$test"
           deny:
             - pkg: github.com/sntns/nemo/next/internal/apply
@@ -283,6 +285,13 @@ linters:
               desc: compose and swarm use dockerimage, which uses neither
             - pkg: github.com/sntns/nemo/next/pkg/orchestrator/swarm
               desc: compose and swarm use dockerimage, which uses neither
+        testutil:
+          files:
+            - "!**/next/internal/testutil/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/sntns/nemo/next/internal/testutil
+              desc: only tests start containers on the Docker of this machine
         contract:
           files:
             - "**/next/pkg/contract/**"

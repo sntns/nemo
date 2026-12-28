@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -34,61 +35,37 @@ const (
 	busyboxImage = "busybox:1.37"
 	gillImage    = "gill:test"
 
-	// workersVariable names the Dockers of the workers, as many as there are:
-	// "tcp://127.0.0.1:2381 tcp://127.0.0.1:2382". DOCKER_HOST is that of a manager.
-	workersVariable = "NEMO_TEST_WORKERS"
-
 	// waitCommand ends as soon as it is asked to.
 	waitCommand = "trap 'exit 0' TERM; while :; do sleep 0.1; done"
 )
 
-// swarmEnv is a Swarm where the stacks shop and blog are the test's.
+// swarmEnv is a Swarm of two nodes where the stacks shop and blog are the test's.
 type swarmEnv struct {
 	t             *testing.T
 	managerClient client.APIClient
-	workerClients []client.APIClient
+	workerClient  client.APIClient
 	events        *event.Recorder
 }
 
 func newSwarmEnv(t *testing.T) *swarmEnv {
 	t.Helper()
-	managerClient, err := client.New(client.FromEnv)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = managerClient.Close() })
 	env := &swarmEnv{
 		t:             t,
-		managerClient: managerClient,
+		managerClient: testDaemon.Client,
+		workerClient:  workerDaemon.Client,
 		events:        &event.Recorder{},
-	}
-	for _, workerHost := range strings.Fields(os.Getenv(workersVariable)) {
-		workerClient, err := client.New(client.WithHost(workerHost))
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = workerClient.Close() })
-		env.workerClients = append(env.workerClients, workerClient)
 	}
 	env.removeAll()
 	t.Cleanup(env.removeAll)
-	return env
-}
-
-// newMultiNodeEnv skips a test that a Swarm of one node cannot run.
-func newMultiNodeEnv(t *testing.T) *swarmEnv {
-	t.Helper()
-	env := newSwarmEnv(t)
-	if len(env.workerClients) == 0 {
-		t.Skip("it takes a second node: " + workersVariable)
+	if err := importGillImage(); err != nil {
+		t.Fatal(err)
 	}
-	env.importGillImage()
 	return env
 }
 
 // listNodeClients returns the Docker of each node: the manager's is the first.
 func (env *swarmEnv) listNodeClients() []client.APIClient {
-	return append([]client.APIClient{env.managerClient}, env.workerClients...)
+	return []client.APIClient{env.managerClient, env.workerClient}
 }
 
 // isTestName says that a test made what has this name.
@@ -175,62 +152,63 @@ func (env *swarmEnv) openStack(stackName string) *swarm.Orchestrator {
 	return openedOrchestrator.(*swarm.Orchestrator)
 }
 
-// gillImport is done once for all the tests: the image is of the code as it is.
-var gillImport sync.Once
+// importGillImage puts an image that has gill node alone on every node, once for all the
+// tests: the image is of the code as it is.
+var importGillImage = sync.OnceValue(func() error {
+	folder, err := os.MkdirTemp("", "gill")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(folder) }()
+	programFile := filepath.Join(folder, "gill")
+	buildCommand := exec.Command("go", "build", "-ldflags=-s -w", "-o", programFile, "./testdata/gill")
+	buildCommand.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS=linux")
+	buildOutput, err := buildCommand.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("building gill: %w: %s", err, buildOutput)
+	}
+	program, err := os.ReadFile(programFile)
+	if err != nil {
+		return err
+	}
 
-// importGillImage puts an image that has gill node alone on every node.
-func (env *swarmEnv) importGillImage() {
-	env.t.Helper()
-	gillImport.Do(func() {
-		programFile := filepath.Join(env.t.TempDir(), "gill")
-		buildCommand := exec.Command("go", "build", "-ldflags=-s -w", "-o", programFile, "./testdata/gill")
-		buildCommand.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS=linux")
-		buildOutput, err := buildCommand.CombinedOutput()
+	var archiveContent bytes.Buffer
+	archive := tar.NewWriter(&archiveContent)
+	header := &tar.Header{
+		Name: "gill",
+		Mode: 0o755,
+		Size: int64(len(program)),
+	}
+	if err := archive.WriteHeader(header); err != nil {
+		return err
+	}
+	if _, err := archive.Write(program); err != nil {
+		return err
+	}
+	if err := archive.Close(); err != nil {
+		return err
+	}
+
+	for _, nodeClient := range []client.APIClient{testDaemon.Client, workerDaemon.Client} {
+		importSource := client.ImageImportSource{
+			Source:     bytes.NewReader(archiveContent.Bytes()),
+			SourceName: "-",
+		}
+		importProgress, err := nodeClient.ImageImport(context.Background(), importSource, gillImage, client.ImageImportOptions{
+			Platform: ocispec.Platform{OS: "linux", Architecture: runtime.GOARCH},
+		})
 		if err != nil {
-			env.t.Fatalf("building gill: %v: %s", err, buildOutput)
+			return err
 		}
-		program, err := os.ReadFile(programFile)
-		if err != nil {
-			env.t.Fatal(err)
+		if _, err := io.Copy(io.Discard, importProgress); err != nil {
+			return err
 		}
-
-		var archiveContent bytes.Buffer
-		archive := tar.NewWriter(&archiveContent)
-		header := &tar.Header{
-			Name: "gill",
-			Mode: 0o755,
-			Size: int64(len(program)),
+		if err := importProgress.Close(); err != nil {
+			return err
 		}
-		if err := archive.WriteHeader(header); err != nil {
-			env.t.Fatal(err)
-		}
-		if _, err := archive.Write(program); err != nil {
-			env.t.Fatal(err)
-		}
-		if err := archive.Close(); err != nil {
-			env.t.Fatal(err)
-		}
-
-		for _, nodeClient := range env.listNodeClients() {
-			importSource := client.ImageImportSource{
-				Source:     bytes.NewReader(archiveContent.Bytes()),
-				SourceName: "-",
-			}
-			importProgress, err := nodeClient.ImageImport(env.t.Context(), importSource, gillImage, client.ImageImportOptions{
-				Platform: ocispec.Platform{OS: "linux", Architecture: runtime.GOARCH},
-			})
-			if err != nil {
-				env.t.Fatal(err)
-			}
-			if _, err := io.Copy(io.Discard, importProgress); err != nil {
-				env.t.Fatal(err)
-			}
-			if err := importProgress.Close(); err != nil {
-				env.t.Fatal(err)
-			}
-		}
-	})
-}
+	}
+	return nil
+})
 
 // newAttachment describes a service of the installation api of the shop.
 func newAttachment(serviceName string) target.Attachment {

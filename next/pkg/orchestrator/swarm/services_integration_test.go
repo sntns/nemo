@@ -49,7 +49,7 @@ func TestListServicesInEachState(t *testing.T) {
 	env.createService(withoutNodeSpec)
 
 	withoutImageSpec := newServiceSpec("", newAttachment("without-image"))
-	withoutImageSpec.TaskTemplate.ContainerSpec.Image = "localhost:5071/none:1"
+	withoutImageSpec.TaskTemplate.ContainerSpec.Image = "localhost:1/none:1"
 	env.createService(withoutImageSpec)
 
 	unhealthySpec := newServiceSpec("", newAttachment("unhealthy"))

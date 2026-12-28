@@ -20,7 +20,6 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/empty"
 	"github.com/google/go-containerregistry/pkg/v1/mutate"
 	"github.com/google/go-containerregistry/pkg/v1/tarball"
-	"github.com/moby/moby/client"
 )
 
 const busyboxImage = "busybox:1.37"
@@ -50,19 +49,14 @@ func loadInstallerImage(imageName, programFolder string) (string, error) {
 		return "", err
 	}
 
-	dockerClient, err := client.New(client.FromEnv)
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = dockerClient.Close() }()
-	loadProgress, err := dockerClient.ImageLoad(context.Background(), &savedImage)
+	loadProgress, err := testDaemon.Client.ImageLoad(context.Background(), &savedImage)
 	if err != nil {
 		return "", err
 	}
 	if _, err := io.Copy(io.Discard, loadProgress); err != nil {
 		return "", err
 	}
-	loadedImage, err := dockerClient.ImageInspect(context.Background(), imageName)
+	loadedImage, err := testDaemon.Client.ImageInspect(context.Background(), imageName)
 	if err != nil {
 		return "", err
 	}

@@ -243,7 +243,12 @@ func ignoreSentBytes(int64) {}
 // openImageLoader opens a new target, and returns the platform that it runs.
 func openImageLoader(t *testing.T, newHarness func(t *testing.T) Harness) (imageLoader orchestrator.ImageLoader, platform string) {
 	t.Helper()
-	imageLoader = newHarness(t).Open("shop").(orchestrator.ImageLoader)
+	harness := newHarness(t)
+	open := harness.Open
+	if harness.OpenOnOneMachine != nil {
+		open = harness.OpenOnOneMachine
+	}
+	imageLoader = open("shop").(orchestrator.ImageLoader)
 	machine, err := imageLoader.GetMachine(t.Context())
 	if err != nil {
 		t.Fatal(err)
