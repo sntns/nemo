@@ -27,7 +27,7 @@ nemo is one Go module with two programs: `nemo`, the command line, and `gill`, t
 | `pkg/docker`, `pkg/errdefs`, `pkg/event`, `pkg/status` | The Docker client, the kinds of error, the events of the progress, and the status of a bundle. |
 | `internal/` | The phases of a command: `load`, `planinput`, `planner`, `apply`, `recovery`, `statuses`, and what they share. |
 | `build/gill` | The Dockerfile of gill. |
-| `test/smoke` | The tests of the program as it is built. |
+| `test/smoke`, `test/e2e` | The tests of the program as it is built: without a Docker on each system, and with gill on a Docker. |
 | `docs/` | The user documentation. `docs/reference/cli` is generated. |
 | `examples/` | Stacks and bundles to try nemo with. |
 
@@ -47,6 +47,7 @@ You need Go (the version in `go.mod`), Docker for gill's image, and [golangci-li
 make lint          # golangci-lint
 make test          # the tests that need no Docker
 make integration   # those that start their own Dockers, on the Docker of this machine
+make e2e           # nemo and gill as a person runs them, on such a Docker
 make build         # bin/nemo
 make gill          # gill's image in the local Docker, as gill:dev
 make gill-oci      # gill as an OCI layout, bin/gill.oci
@@ -65,7 +66,7 @@ To try a change end to end, build and deploy the [examples](examples/README.md) 
 `main` takes changes through pull requests only. CI runs on every pull request, on `main` and once a week, in three stages, each once the previous one passed:
 
 1. the static checks, side by side: Lint, Reference (`docs/reference/cli` up to date), Vulnerabilities (`govulncheck`) and Workflows (`zizmor`);
-2. the tests, side by side: Unit tests, on Linux, macOS and Windows, and Integration tests, on real Dockers;
+2. the tests, side by side: Unit tests, on Linux, macOS and Windows, Integration tests and End-to-end tests, on real Dockers;
 3. what a release publishes, side by side: Binaries, a GoReleaser snapshot of every platform and package; and Image, gill's, built by Docker's reusable workflow, [docker/github-builder](https://github.com/docker/github-builder), one platform per runner, then assembled.
 
 The `CI` check sums them up, and a pull request can't be merged until it passes. The label `ci/validate-only` keeps a pull request to the static checks, for a change to the docs or the workflows alone. CodeQL analyses every pull request too. The workflows pin each action by its commit, and Dependabot proposes their updates.
