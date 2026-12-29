@@ -29,10 +29,6 @@ import (
 	"github.com/sntns/nemo/pkg/records"
 )
 
-// maxParallelOperations is how many installers and changes of the target run at once.
-// Terraform runs as many operations at once by default.
-const maxParallelOperations = 10
-
 // Plugins has the parts that a front end builds an engine from: the drivers, the
 // orchestrators and the records stores, by name, the readers of the bundles, of the values
 // and of the logins, and the checks of gill. pkg/builtins has the plugins of nemo.
@@ -90,7 +86,7 @@ func New(options ...Option) (*Engine, error) {
 		version:     "nemo dev",
 		renderer:    load.ComposeRenderer{},
 		newRunID:    cnab.NewRunID,
-		slots:       make(chan struct{}, maxParallelOperations),
+		slots:       make(chan struct{}, DefaultParallelism),
 	}
 	for _, applyOption := range options {
 		if err := applyOption(engine); err != nil {

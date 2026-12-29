@@ -50,6 +50,14 @@ func TestUnknownCommandsAndFlags(t *testing.T) {
 			args:          []string{"stack", "ls", "--bogus"},
 			expectedError: "unknown flag: --bogus",
 		},
+		{
+			args:          []string{"up", "-f", "shop.yaml", "--parallel", "0"},
+			expectedError: "invalid --parallel 0: must be at least 1",
+		},
+		{
+			args:          []string{"down", "-f", "shop.yaml", "--parallel", "-1"},
+			expectedError: "invalid --parallel -1: must be at least 1",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {

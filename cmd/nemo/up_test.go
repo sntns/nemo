@@ -572,3 +572,52 @@ func TestUpLargeStack(t *testing.T) {
 	env.mustFail("error: shop: ledger: upgrade failed: disk full; not run: accounts, billing, cart, ", "up", "-f", shopFile)
 	assertContains(t, env.mustRun("status", "-f", shopFile).stdout, "shop is not ready: the last run of ledger, search, users did not succeed.\n  To see why, run: nemo installation runs ledger -f "+shopFile+"\n")
 }
+
+func TestParallel(t *testing.T) {
+	tests := []struct {
+		name                 string
+		flags                []string
+		expectedRunningCount int
+	}{
+		{
+			name:                 "default",
+			expectedRunningCount: 2,
+		},
+		{
+			name:                 "one at once",
+			flags:                []string{"--parallel", "1"},
+			expectedRunningCount: 1,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newTestEnv(t)
+			shopFile := env.writeFile("shop.yaml", shopYAML)
+			var mutex sync.Mutex
+			runningCount := 0
+			maxRunningCount := 0
+			countInstaller := func(context.Context, driver.Operation, event.Sink) driver.Exit {
+				mutex.Lock()
+				runningCount++
+				maxRunningCount = max(maxRunningCount, runningCount)
+				mutex.Unlock()
+				time.Sleep(200 * time.Millisecond)
+				mutex.Lock()
+				runningCount--
+				mutex.Unlock()
+				return driver.Exit{Outputs: map[string][]byte{"url": []byte("postgres://shop_database:5432")}}
+			}
+			// Neither waits for the other
+			env.handleInstaller("database", countInstaller)
+			env.handleInstaller("web", countInstaller)
+
+			for _, commandName := range []string{"up", "down"} {
+				maxRunningCount = 0
+				env.mustRun(append([]string{commandName, "-f", shopFile}, tc.flags...)...)
+				if maxRunningCount != tc.expectedRunningCount {
+					t.Errorf("nemo %s: expected %d installers at once, got %d", commandName, tc.expectedRunningCount, maxRunningCount)
+				}
+			}
+		})
+	}
+}

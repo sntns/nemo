@@ -54,6 +54,24 @@ func (o LockOptions) EngineOption() engine.Option {
 	return engine.WithLockTimeout(o.Timeout)
 }
 
+// ParallelOptions are the flags on what runs at the same time.
+type ParallelOptions struct {
+	Parallelism int
+}
+
+// AddFlags adds --parallel.
+func (o *ParallelOptions) AddFlags(flags *pflag.FlagSet) {
+	flags.IntVar(&o.Parallelism, "parallel", engine.DefaultParallelism, "how many installers run at once, and how many images are sent at once with images: load")
+}
+
+// EngineOption returns the engine option for the parallelism.
+func (o ParallelOptions) EngineOption() (engine.Option, error) {
+	if o.Parallelism < 1 {
+		return nil, errdefs.Errorf(errdefs.ErrInvalid, "invalid --parallel %d: must be at least 1", o.Parallelism)
+	}
+	return engine.WithParallelism(o.Parallelism), nil
+}
+
 // GetStackWithManifest returns the selected stack. It fails if the stack has no
 // saved manifest.
 func (cli *NemoCli) GetStackWithManifest(ctx context.Context, opts StackOptions) (engine.Stack, error) {

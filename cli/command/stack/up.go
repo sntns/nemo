@@ -18,6 +18,7 @@ type upOptions struct {
 	stack         command.StackOptions
 	inputs        command.InputOptions
 	lock          command.LockOptions
+	parallel      command.ParallelOptions
 	output        command.OutputOptions
 	dryRun        bool
 	forceRecreate bool
@@ -59,6 +60,7 @@ YAML file such as this one:
 	cmd.Flags().BoolVar(&opts.dryRun, "dry-run", false, "print the plan without changing anything")
 	cmd.Flags().BoolVar(&opts.forceRecreate, "force-recreate", false, "restart the services even if nothing changed")
 	opts.lock.AddFlags(cmd.Flags())
+	opts.parallel.AddFlags(cmd.Flags())
 	opts.output.AddFlags(cmd.Flags())
 	opts.output.AddAllServicesFlag(cmd.Flags())
 
@@ -66,11 +68,15 @@ YAML file such as this one:
 }
 
 func runUp(ctx context.Context, nemoCli *command.NemoCli, opts upOptions) error {
+	parallelOption, err := opts.parallel.EngineOption()
+	if err != nil {
+		return err
+	}
 	stack, err := nemoCli.GetStackWithManifest(ctx, opts.stack)
 	if err != nil {
 		return err
 	}
-	nemoEngine, err := nemoCli.NewEngine(opts.lock.EngineOption())
+	nemoEngine, err := nemoCli.NewEngine(opts.lock.EngineOption(), parallelOption)
 	if err != nil {
 		return err
 	}
