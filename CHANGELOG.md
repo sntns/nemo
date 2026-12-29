@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.23.0](https://github.com/sntns/nemo/compare/v0.22.0...v0.23.0) (2026-12-29)
+
+
+### Features
+
+* Let a caller check that a stack does not exist yet ([ba28856](https://github.com/sntns/nemo/commit/ba2885658a0dac4490a1d67858ead2701abaebd1))
+* Say where else a stack is installed, and uninstall it from there ([783150e](https://github.com/sntns/nemo/commit/783150e3ba135ac31abc0093ebe68dba167b9b91))
+
+
+### Bug Fixes
+
+* Refuse the records that nemo cannot have written ([fbcdb82](https://github.com/sntns/nemo/commit/fbcdb8259601cf0750af65f02869cf8bb6f2c718))
+
 ## [0.22.0](https://github.com/sntns/nemo/compare/v0.21.0...v0.22.0) (2026-12-28)
 
 
