@@ -398,6 +398,27 @@ func startExitedRun(t *testing.T, dockerEngine *fakeDocker, operation driver.Ope
 	}
 }
 
+// Docker's client may end the logs without an error when their context is canceled. They are
+// not complete.
+func TestLogsCanceledWithoutError(t *testing.T) {
+	dockerEngine := newFakeDocker("json-file")
+	operation := newOperation(drivertest.FailImage + imageDigest)
+	startExitedRun(t, dockerEngine, operation)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	logs, err := docker.New(target.Endpoint{}, dockerEngine).Logs(ctx, operation.RunReference)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logs.Close()
+	cancel()
+	_, err = io.ReadAll(logs)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("expected context.Canceled, got %v", err)
+	}
+}
+
 // Only a container that is gone is a run that left nothing. Whatever else hides
 // the end of a run, or its outputs, is an error, and the container stays.
 func TestReadExitedRunWithErrors(t *testing.T) {

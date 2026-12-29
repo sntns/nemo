@@ -41,6 +41,10 @@ func (d *Driver) Logs(ctx context.Context, runReference driver.RunReference) (io
 	pipeReader, pipeWriter := io.Pipe()
 	go func() {
 		_, err := stdcopy.StdCopy(pipeWriter, pipeWriter, containerLogs)
+		if err == nil {
+			// The client may end the logs without an error once ctx has ended.
+			err = ctx.Err()
+		}
 		pipeWriter.CloseWithError(err)
 	}()
 	return &installerLogReader{
