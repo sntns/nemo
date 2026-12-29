@@ -83,6 +83,9 @@ func TestWaitTellsWhyPodIsPending(t *testing.T) {
 		step := string(recordedEvent.Action) + " " + string(recordedEvent.Status) + " " + recordedEvent.Text
 		steps = append(steps, strings.TrimSpace(step))
 	}
+	// The reason is cleared if the driver sees the pod between its placement and its
+	// start.
+	steps = slices.DeleteFunc(steps, func(step string) bool { return step == "wait working" })
 	expectedSteps := []string{
 		"start working",
 		"start done",
