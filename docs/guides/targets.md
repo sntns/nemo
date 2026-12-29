@@ -99,6 +99,8 @@ On Kubernetes, nemo only deploys bundles that have their own installer, such as 
 - Without `kubeconfig`, nemo reads the same file as kubectl: `KUBECONFIG`, then `~/.kube/config`.
 - `networks`, `volumes`, `images: load` and `--rmi all` do not apply.
 - nemo refuses a kubeconfig that starts a program to log in, as some clouds do. Use a token or a certificate.
+- The bundle says itself how it reaches the cluster, most often with a credential such as `kubeconfig`: give it, as in [this example](../use-cases.md#bundles-of-other-tools-on-kubernetes). `target.kubernetes` only tells nemo which cluster it is.
+- The address in the kubeconfig of the bundle must be one that a container can reach. `127.0.0.1`, which kind, k3d and Docker Desktop write, is the container itself.
 - The installer still runs in a container. By default, it is on the Docker of your environment. To run it in the cluster, see [below](#where-the-installer-runs).
 
 ## Reach the Docker
