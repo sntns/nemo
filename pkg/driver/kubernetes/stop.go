@@ -2,6 +2,7 @@ package kubernetes
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -23,7 +24,8 @@ const stopPatch = `{"spec":{"activeDeadlineSeconds":1}}`
 // Stop patches the Job and waits for its end. The installer still prints its
 // outputs, and a Wait that began before Stop reads them. If the cluster refuses
 // the patch, Stop emits a warning once. Then it sends the patch again at each poll,
-// because the installer still runs.
+// because the installer still runs. It leaves a run that has ended alone: the patch would
+// delete its pod, and with it the end of the installer and its outputs.
 func (d *Driver) Stop(ctx context.Context, runReference driver.RunReference) (bool, error) {
 	// The cluster takes a few polls more than the grace period to see the patch and
 	// to write the end of the Job.
@@ -49,9 +51,15 @@ func (d *Driver) Stop(ctx context.Context, runReference driver.RunReference) (bo
 	jobs := kubernetesClient.BatchV1().Jobs(d.settings.Namespace)
 	isPatched := false
 	hasWarned := false
+	hasEndedAlone := false
 	var endCondition *batchv1.JobCondition
 	err = pollCluster(ctx, d.pollInterval, func() (bool, error) {
-		if !isPatched {
+		if !isPatched && !hasEndedAlone {
+			// If the cluster does not say it, stop the installer all the same
+			hasEnded, err := d.hasInstallerEnded(ctx, kubernetesClient, job.Name, runReference.RunID)
+			hasEndedAlone = err == nil && hasEnded
+		}
+		if !isPatched && !hasEndedAlone {
 			_, err := jobs.Patch(ctx, job.Name, types.MergePatchType, []byte(stopPatch), metav1.PatchOptions{})
 			if err != nil {
 				if apierrors.IsNotFound(err) {
@@ -79,12 +87,16 @@ func (d *Driver) Stop(ctx context.Context, runReference driver.RunReference) (bo
 		endCondition = findEndCondition(*currentJob)
 		return endCondition != nil, nil
 	})
+	if hasEndedAlone && errors.Is(err, driver.ErrStopTimeout) {
+		// Another container of the pod still runs.
+		return false, nil
+	}
 	if err != nil {
 		return true, fmt.Errorf("stopping the installer: %w", err)
 	}
-	if endCondition != nil && endCondition.Type == batchv1.JobComplete {
-		// The installer had ended by itself before the patch: the cluster writes the
-		// end of a Job after that of its pod.
+	// The cluster writes the end of a Job after that of its pod. The installer may also end
+	// between the last look at its pod and the patch.
+	if hasEndedAlone || endCondition != nil && endCondition.Type == batchv1.JobComplete {
 		return false, nil
 	}
 	return true, nil

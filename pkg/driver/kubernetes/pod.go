@@ -183,6 +183,21 @@ func (d *Driver) readPrepareLog(ctx context.Context, podName string) string {
 	return strings.TrimSpace(string(prepareLines))
 }
 
+// hasInstallerEnded reports whether the installer of a run has ended, even if the cluster
+// has not written the end of its Job yet.
+func (d *Driver) hasInstallerEnded(ctx context.Context, kubernetesClient kubernetes.Interface, jobName, runID string) (bool, error) {
+	pods, err := kubernetesClient.CoreV1().Pods(d.settings.Namespace).List(ctx, metav1.ListOptions{
+		LabelSelector: "job-name=" + jobName + "," + labels.Run + "=" + runID,
+	})
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(pods.Items, func(pod corev1.Pod) bool {
+		_, hasEnded := getInstallerExit(pod)
+		return hasEnded
+	}), nil
+}
+
 // waitForInstallerExit waits for the end of the installer's container.
 func (d *Driver) waitForInstallerExit(ctx context.Context, kubernetesClient kubernetes.Interface, podName string, interval time.Duration) (driver.Exit, error) {
 	var installerExit driver.Exit

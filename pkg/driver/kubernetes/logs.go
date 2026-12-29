@@ -37,6 +37,9 @@ func (d *Driver) Logs(ctx context.Context, runReference driver.RunReference) (io
 	pipeReader, pipeWriter := io.Pipe()
 	go func() {
 		defer follower.Close()
+		// gill prints an empty line before the sealed outputs, in case the last line of the
+		// installer has no line break. An empty line is kept until the next one is read.
+		keptLine := ""
 		for {
 			line, isEnd, err := follower.ReadLine(followContext)
 			if err != nil {
@@ -48,9 +51,19 @@ func (d *Driver) Logs(ctx context.Context, runReference driver.RunReference) (io
 				return
 			}
 			if contract.IsSealedOutput(line) {
+				keptLine = ""
 				continue
 			}
-			if _, err := io.WriteString(pipeWriter, line); err != nil {
+			printedText := keptLine + line
+			keptLine = ""
+			if line == "\n" {
+				printedText = strings.TrimSuffix(printedText, line)
+				keptLine = line
+			}
+			if printedText == "" {
+				continue
+			}
+			if _, err := io.WriteString(pipeWriter, printedText); err != nil {
 				// The caller closed its reader.
 				return
 			}
