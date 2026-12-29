@@ -66,7 +66,7 @@ func TestWaitForRunningInstaller(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			// Given an upgrade of api that ends in 50 ms
+			// Given an upgrade of api that ends in 300 ms
 			world := newFakeWorld(t)
 			shop := Stack{Manifest: decodeManifest(t, shopManifest)}
 			if _, err := world.engine.Up(t.Context(), shop, UpOptions{}); err != nil {
@@ -79,7 +79,7 @@ func TestWaitForRunningInstaller(t *testing.T) {
 				RunID:        "01RUNNING",
 				Target:       testTargetID,
 			}
-			endOfRun := time.AfterFunc(50*time.Millisecond, func() {
+			endOfRun := time.AfterFunc(300*time.Millisecond, func() {
 				_, _ = world.driver.Stop(context.Background(), runReference)
 			})
 			defer endOfRun.Stop()
