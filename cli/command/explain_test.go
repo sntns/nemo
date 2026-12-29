@@ -38,6 +38,15 @@ func TestExplainError(t *testing.T) {
 			expected: "Pass --credential token=env:VARIABLE, or add token back to the credentials of the stack in the manifest until api is uninstalled.",
 		},
 		{
+			name: "return a parameter whose name is not plain",
+			remedy: errdefs.Remedy{
+				Code:         errdefs.RemedyGiveParameterAgain,
+				Installation: "api",
+				Inputs:       []string{"url;id"},
+			},
+			expected: "Pass --param " + quoteForShell("url;id") + "=VALUE, or add url;id back to the parameters of the stack in the manifest until api is uninstalled.",
+		},
+		{
 			name: "return two parameters",
 			remedy: errdefs.Remedy{
 				Code:         errdefs.RemedyGiveParameterAgain,
@@ -81,6 +90,15 @@ func TestExplainError(t *testing.T) {
 			name:     "find the records",
 			remedy:   errdefs.Remedy{Code: errdefs.RemedyFindRecords},
 			expected: "Uninstall the stack where its records are",
+		},
+		{
+			name: "copy a bundle, whose path has a space",
+			remedy: errdefs.Remedy{
+				Code:          errdefs.RemedyCopyBundle,
+				Installation:  "api",
+				BundleAddress: "oci:/srv/my bundles/api.oci",
+			},
+			expected: "To copy the bundle: nemo bundle copy " + quoteForShell("oci:/srv/my bundles/api.oci") + " docker://REGISTRY/REPOSITORY",
 		},
 		{
 			name: "return the installer",
@@ -185,6 +203,27 @@ func TestAddUnlockHintWithRecords(t *testing.T) {
 			expected := "nemo stack unlock shop 7 --records " + tc.expectedLocation
 			if !strings.HasSuffix(err.Error(), expected) {
 				t.Errorf("expected %q, got %q", expected, err)
+			}
+		})
+	}
+}
+
+func TestQuoteForWindows(t *testing.T) {
+	tests := map[string]string{
+		`C:\my stacks\shop.yaml`: `"C:\my stacks\shop.yaml"`,
+		"a&b":                    `"a&b"`,
+		`my "new" shop.yaml`:     `"my ""new"" shop.yaml"`,
+		"oci:/$(calc.exe)":       "'oci:/$(calc.exe)'",
+		`\\server\c$\my records`: `'\\server\c$\my records'`,
+		"a”; calc; “":            "'a”; calc; “'",
+		`C:\ana's $files`:        `'C:\ana''s $files'`,
+		"oci:/$&calc":            "ARGUMENT",
+		"a’; calc; ‘":            "ARGUMENT",
+	}
+	for argument, expected := range tests {
+		t.Run(argument, func(t *testing.T) {
+			if quoted := quoteForWindows(argument); quoted != expected {
+				t.Errorf("expected %s, got %s", expected, quoted)
 			}
 		})
 	}

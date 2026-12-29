@@ -168,7 +168,7 @@ func TestUpRecordsAbsolutePathOfLocalBundle(t *testing.T) {
 // starts.
 func TestPlanUpLocalImages(t *testing.T) {
 	world := newFakeWorld(t)
-	address := world.writeLocalBundle(t, filepath.Join(t.TempDir(), "addon.oci"), "addon")
+	address := world.writeLocalBundle(t, filepath.Join(t.TempDir(), "my bundles", "addon.oci"), "addon")
 	bundleWithImages := world.bundles.bundles[address]
 	installerImage := bundleWithImages.Document.InvocationImages[0].Image
 	bundleWithImages.Images = map[string]string{
@@ -183,9 +183,13 @@ func TestPlanUpLocalImages(t *testing.T) {
 		t.Fatalf("expected error %v, got %v", errdefs.ErrPrecondition, err)
 	}
 	expectedError := "addon: the target pulls the images of the bundle, but they are only in " + address + "\n" +
-		"  Set target.images to load, so that nemo loads the images. Or copy the bundle to a registry that the target can pull from: nemo bundle copy " + address + " docker://REGISTRY/REPOSITORY"
+		"  Set target.images to load, so that nemo loads the images. Or copy the bundle to a registry that the target can pull from, with nemo bundle copy."
 	if err.Error() != expectedError {
 		t.Errorf("expected error %q, got %q", expectedError, err)
+	}
+	remedy := errdefs.AsDiagnostics(err)[0].Remedy
+	if remedy.Code != errdefs.RemedyCopyBundle || remedy.BundleAddress != address {
+		t.Errorf("expected the remedy to copy %s, got %+v", address, remedy)
 	}
 }
 

@@ -201,7 +201,7 @@ func TestUpBundleFromLayout(t *testing.T) {
 
 	// A target cannot pull from the disk of the user.
 	shopFile := env.writeFile("shop.yaml", "schemaVersion: 1\nname: shop\nremote: oci:out/{{ .Component }}.oci\ntarget: {orchestrator: swarm}\ninstallations: [{name: database, bundle: {version: 16.2.0}}]\n")
-	expectedError := "database: the target pulls the images of the bundle, but they are only in " + layoutAddress + "\n  Set target.images to load, so that nemo loads the images. Or copy the bundle to a registry that the target can pull from: nemo bundle copy " + layoutAddress + " docker://REGISTRY/REPOSITORY"
+	expectedError := "database: the target pulls the images of the bundle, but they are only in " + layoutAddress + "\n  Set target.images to load, so that nemo loads the images. Or copy the bundle to a registry that the target can pull from, with nemo bundle copy.\n  To copy the bundle: nemo bundle copy " + layoutAddress + " docker://REGISTRY/REPOSITORY"
 	env.mustFail(expectedError, "up", "-f", shopFile, "--dry-run")
 	env.mustFail(expectedError, "up", "-f", shopFile)
 	if actions := env.modifyingActions(); len(actions) > 0 {

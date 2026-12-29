@@ -13,6 +13,8 @@ import (
 var (
 	installationNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]*$`)
 	targetPattern           = regexp.MustCompile(`^[a-z0-9_-]+ [a-zA-Z0-9._:@/+-]+$`)
+	// The path of a bundle on a disk may have any character that is printed.
+	bundleAddressPattern = regexp.MustCompile(`^((docker://)?[a-zA-Z0-9._:@/+\[\]-]+|(oci:|/|\\|[a-zA-Z]:\\)[^[:cntrl:]]+)$`)
 )
 
 // Decode reads the document of a stack. It returns an error if the document is
@@ -72,7 +74,7 @@ func Decode(stackName string, document []byte) (*StackRecords, error) {
 }
 
 // checkInstallation returns an error if the document has null instead of an installation,
-// or a name that nemo never gives. place is where the installation is in the document, such
+// or a name or an address that nemo never writes. place is where the installation is in the document, such
 // as " on swarm k2x9".
 func checkInstallation(stackName, installationName, place string, installation *Installation) error {
 	if !installationNamePattern.MatchString(installationName) {
@@ -82,8 +84,10 @@ func checkInstallation(stackName, installationName, place string, installation *
 		return newDamagedError(stackName, "installation "+installationName+place+" is empty")
 	}
 	targetIDs := []TargetID{installation.LastAppliedRun.Target}
+	addresses := []string{installation.Bundle.Address, installation.Bundle.Repository}
 	if installation.PendingRun != nil {
 		targetIDs = append(targetIDs, installation.PendingRun.Target)
+		addresses = append(addresses, installation.PendingRun.Bundle.Address, installation.PendingRun.Bundle.Repository)
 	}
 	for _, run := range installation.Runs {
 		targetIDs = append(targetIDs, run.Target)
@@ -91,6 +95,11 @@ func checkInstallation(stackName, installationName, place string, installation *
 	for _, targetID := range targetIDs {
 		if !targetID.IsZero() && !targetPattern.MatchString(targetID.String()) {
 			return newDamagedError(stackName, fmt.Sprintf("%q is not a target", targetID))
+		}
+	}
+	for _, address := range addresses {
+		if address != "" && !bundleAddressPattern.MatchString(address) {
+			return newDamagedError(stackName, fmt.Sprintf("%q is not the address of a bundle", address))
 		}
 	}
 	return nil

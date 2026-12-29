@@ -17,6 +17,8 @@ type Remedy struct {
 	Inputs []string `json:"inputs,omitempty"`
 	// Dependency is the alias of a dependency in the bundle of Installation.
 	Dependency string `json:"dependency,omitempty"`
+	// BundleAddress is the address of the bundle of Installation.
+	BundleAddress string `json:"bundleAddress,omitempty"`
 }
 
 // RemedyCode identifies a remedy. The values are stable.
@@ -38,6 +40,8 @@ const (
 	RemedyBindDependency RemedyCode = "bind dependency"
 	// RemedyKeepImages: do not ask to remove the images.
 	RemedyKeepImages RemedyCode = "keep images"
+	// RemedyCopyBundle: copy the bundle at BundleAddress to a registry.
+	RemedyCopyBundle RemedyCode = "copy bundle"
 	// RemedyRestoreInstaller: the installer of Installation, in Stack, no longer exists
 	// anywhere.
 	RemedyRestoreInstaller RemedyCode = "restore installer"
