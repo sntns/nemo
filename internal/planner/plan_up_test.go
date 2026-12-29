@@ -103,6 +103,39 @@ func TestPlanUpConverge(t *testing.T) {
 			},
 		},
 		{
+			name: "a dropped installation whose uninstall needs an output that is not in the records",
+			changeInput: func(input *planner.Input) {
+				addDroppedInstallation(input, "vendor.example.com/legacy")
+				input.Policy = plan.PolicyOnChange
+				input.Uninstalls["legacy"] = planner.UninstallInput{
+					DependencySources: map[string]string{"db-url": "database"},
+					UnknownParameters: []string{"db-url"},
+				}
+			},
+			expectedError: "legacy: parameter db-url takes an output of database, but this output is not in the records",
+			expectedRemedy: errdefs.Remedy{
+				Code:         errdefs.RemedyGiveParameterAgain,
+				Installation: "legacy",
+				Inputs:       []string{"db-url"},
+			},
+			expectedKind: errdefs.ErrPrecondition,
+		},
+		{
+			name: "a dropped installation whose uninstall needs an output that an upgrade records before",
+			changeInput: func(input *planner.Input) {
+				addDroppedInstallation(input, "vendor.example.com/legacy")
+				input.Uninstalls["legacy"] = planner.UninstallInput{
+					DependencySources: map[string]string{"db-url": "database"},
+					UnknownParameters: []string{"db-url"},
+				}
+			},
+			expectedNodes: []string{
+				"installation:database upgrade runs at every up",
+				"installation:api upgrade runs at every up; parameter db-url known after apply after: installation:database",
+				"installation:legacy uninstall removed from shop.yaml (installed bundle: vendor.example.com/legacy 2.3.0) after: installation:api, installation:database",
+			},
+		},
+		{
 			name: "a credential removed with its block",
 			changeInput: func(input *planner.Input) {
 				addDroppedInstallation(input, "vendor.example.com/legacy", "vendor-token")

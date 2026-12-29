@@ -383,7 +383,7 @@ func TestDownOutputMissingFromRecords(t *testing.T) {
 	if !errors.Is(err, errdefs.ErrPrecondition) {
 		t.Fatalf("expected ErrPrecondition, got %v", err)
 	}
-	const expectedError = "store: values required to uninstall are not in the records: parameter db-url from an output of database"
+	const expectedError = "store: parameter db-url takes an output of database, but this output is not in the records"
 	if !strings.Contains(err.Error(), expectedError) {
 		t.Fatalf("expected the error %q, got %v", expectedError, err)
 	}
@@ -415,6 +415,55 @@ func TestDownOutputMissingFromRecords(t *testing.T) {
 	if got := uninstallOperation.Environment["DB_URL"]; got != "postgres://old" {
 		t.Errorf("expected the uninstall to get the URL postgres://old, got %q", got)
 	}
+}
+
+// An uninstall that cannot run is refused with the plan: web would be uninstalled, and the
+// stack would be half there.
+func TestDownExternalOutputNoLongerGiven(t *testing.T) {
+	const externalManifest = `
+schemaVersion: 1
+name: shop
+target:
+  orchestrator: swarm
+remote: docker://registry.example.com/shop/{{.Component}}:{{.Version}}
+installations:
+  - name: database
+    external:
+      outputs:
+        url:
+          value: "5432"
+  - name: store
+    bundle:
+      version: 1.0.0
+  - name: web
+    bundle:
+      version: 1.0.0
+`
+	// Given a store that was installed with an output of an external database
+	world := newWorldWithStore(t, `{"bundle": "registry.example.com/shop/database"}`)
+	pushForeignBundle(t, world, "web", "1.0.0", decodeBundleDocument(t, `{}`))
+	world.driver.RegisterProgram("registry.example.com/shop/web:1.0.0-installer", succeedInstaller)
+	shop := Stack{Manifest: decodeManifest(t, externalManifest), Records: memory.New(nil)}
+	if _, err := world.engine.Up(t.Context(), shop, UpOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	actionCount := len(world.listActions())
+
+	// When the manifest does not give this output any more
+	delete(shop.Manifest.Installations[0].External.Outputs, "url")
+	_, planError := world.engine.PlanDown(t.Context(), shop, DownOptions{})
+	_, downError := world.engine.Down(t.Context(), shop, DownOptions{})
+
+	// Then the down is refused, and nothing is uninstalled
+	const expectedError = "store: parameter db-port takes an output of database, which is external and does not give this output"
+	for _, err := range []error{planError, downError} {
+		if err == nil {
+			t.Errorf("expected the error %q, got no error", expectedError)
+			continue
+		}
+		checkErrorContains(t, err, expectedError)
+	}
+	checkActions(t, world.listActions()[actionCount:])
 }
 
 // Without a value that it requires, the bundle would give the status of something else.

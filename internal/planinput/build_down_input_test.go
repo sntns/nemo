@@ -63,6 +63,9 @@ func TestBuildDownInputUninstall(t *testing.T) {
 	if len(api.MissingInputs.Credentials) > 0 || len(api.MissingInputs.Parameters) > 0 {
 		t.Errorf("expected no missing input, got %+v", api.MissingInputs)
 	}
+	if !slices.Equal(api.UnknownParameters, []string{"db-url"}) || api.DependencySources["db-url"] != "database" {
+		t.Errorf("expected db-url, an output of database, to be unknown, got %v from %v", api.UnknownParameters, api.DependencySources)
+	}
 }
 
 func TestBuildDownInputMissingInputs(t *testing.T) {

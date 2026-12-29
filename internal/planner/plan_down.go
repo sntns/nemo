@@ -48,6 +48,7 @@ func PlanDown(input Input) (*plan.Plan, error) {
 		downPlanner.planVolumeRemovals()
 		downPlanner.planImageRemovals()
 		downPlanner.orderDownNodes()
+		downPlanner.checkUninstallSources()
 	}
 
 	installedVersions := input.Records.ListPresentVersions()
