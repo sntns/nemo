@@ -190,6 +190,14 @@ func (c *Cluster) runPod(ctx context.Context, job *batchv1.Job, pod *corev1.Pod,
 	pod.Status.ContainerStatuses[0].State = corev1.ContainerState{Terminated: termination}
 	_, _ = pods.UpdateStatus(ctx, pod, metav1.UpdateOptions{})
 
+	// A cluster writes the end of a Job some time after that of its pod. It still stops a Job
+	// whose deadline is set in between.
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(50 * time.Millisecond):
+	}
+
 	// A cluster deletes the pod of a Job that is stopped or deleted, and the Job has
 	// failed, whatever the exit code.
 	if isClosed(run.stopRequested) {
@@ -225,6 +233,8 @@ func (c *Cluster) printSealedOutputs(process *Process, runKey []byte) {
 		process.PrintLine("gill entrypoint: %v", err)
 		return
 	}
+	// gill ends the last line of the installer, which may have no line break.
+	process.log.writeLine("")
 	for _, sealedLine := range sealedLines {
 		process.log.writeLine(sealedLine)
 	}

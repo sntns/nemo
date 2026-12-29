@@ -302,10 +302,7 @@ func TestRunPorterBundle(t *testing.T) {
 			}
 		}
 
-		runObject, ok := findRunObject(t, kubernetesDriver, operation.RunReference)
-		if !ok || runObject.State != driver.StateExited {
-			t.Fatalf("run %s: expected a Job that ended, got %+v", run, runObject)
-		}
+		waitUntilExited(t, kubernetesDriver, operation.RunReference)
 		if err := kubernetesDriver.Remove(t.Context(), operation.RunReference); err != nil {
 			t.Fatal(err)
 		}
@@ -393,7 +390,7 @@ func TestReadRunOfKilledNemo(t *testing.T) {
 	}
 
 	// And says which outputs are lost once the node has dropped the start of the log
-	cluster.RotateLog(namespace, cluster.WaitForPod(t, namespace, kubernetes.JobName(operation)), 1)
+	cluster.RotateLog(namespace, cluster.WaitForPod(t, namespace, kubernetes.JobName(operation)), 2)
 	exit, err = nextDriver.Wait(t.Context(), operation.RunReference, operation.Outputs)
 	if err != nil {
 		t.Fatal(err)
