@@ -63,6 +63,9 @@ func checkPlan(t *testing.T, test planTestCase, madePlan *plan.Plan, err error) 
 	if test.expectedWarning != "" && !hasExpectedWarning {
 		t.Fatalf("expected warning %q, got %v", test.expectedWarning, madePlan.Warnings)
 	}
+	if test.expectedWarning == "" && len(madePlan.Warnings) > 0 {
+		t.Errorf("expected no warning, got %v", madePlan.Warnings)
+	}
 }
 
 // newDigest returns a digest made of one character.

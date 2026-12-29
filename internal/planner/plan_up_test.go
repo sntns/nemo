@@ -61,6 +61,16 @@ func TestPlanUpConverge(t *testing.T) {
 				"  They will be installed again. If the stack has records in another location (the folder NEMO_HOME, by default ~/.nemo, of another user or computer, a Terraform state, or a shared location), those records will not be updated.",
 		},
 		{
+			name: "services of the stack, and an up that must create it: no warning, because it does not install over them",
+			changeInput: func(input *planner.Input) {
+				input.CreateOnly = true
+				input.Desired = input.Desired[:1]
+				input.Records = nil
+				input.InstallationsWithServices = []string{"api", "database"}
+			},
+			expectedNodes: []string{"installation:database install new"},
+		},
+		{
 			name: "services that nemo 0.21 installed are refused: its networks and names are those of the new ones",
 			changeInput: func(input *planner.Input) {
 				input.Records = nil
@@ -393,7 +403,8 @@ func TestPlanUpConverge(t *testing.T) {
 				input.Desired[0] = planner.DesiredInstallation{Name: "database", External: true}
 				input.Installations = []string{"database"}
 			},
-			expectedNodes: []string{"installation:database uninstall database became external"},
+			expectedNodes:   []string{"installation:database uninstall database became external"},
+			expectedWarning: "api: stays installed, but depends on database, which this command uninstalls",
 		},
 		{
 			name: "an upgrade that starts from older outputs says so",

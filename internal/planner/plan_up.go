@@ -30,7 +30,8 @@ func PlanUp(input Input) (*plan.Plan, error) {
 		upPlanner.problems = append(upPlanner.problems, errdefs.NewErrorDiagnostic(installationName, errdefs.ErrInvalid, "installation %s not found in %s or in the records", installationName, input.ManifestName))
 	}
 
-	if len(input.InstallationsWithServices) > 0 {
+	// With CreateOnly, the up refuses a stack that exists: it does not install it again.
+	if len(input.InstallationsWithServices) > 0 && !input.CreateOnly {
 		upPlanner.warnings = append(upPlanner.warnings, errdefs.Diagnostic{
 			Severity: errdefs.SeverityWarning,
 			Subject:  input.Stack,

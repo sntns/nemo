@@ -47,6 +47,9 @@ type RecoveredRuns struct {
 	// caller has not saved the records that tell how it ended. The next run follows
 	// it.
 	PreviousRunIDs map[string]string
-	Notes          errdefs.Diagnostics
-	Warnings       errdefs.Diagnostics
+	// UnknownInstallations are on the target, and neither the manifest nor the records
+	// have them. There is a warning for each one.
+	UnknownInstallations []string
+	Notes                errdefs.Diagnostics
+	Warnings             errdefs.Diagnostics
 }
