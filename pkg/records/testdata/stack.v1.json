@@ -11,8 +11,8 @@
         "version": "x",
         "digest": "x",
         "target": {
-          "kind": "x",
-          "id": "x"
+          "kind": "swarm",
+          "id": "k2x9"
         },
         "status": "x",
         "created": "2026-01-02T03:04:05Z",
@@ -110,8 +110,8 @@
           "x": "x"
         },
         "target": {
-          "kind": "x",
-          "id": "x"
+          "kind": "swarm",
+          "id": "k2x9"
         },
         "created": "2026-01-02T03:04:05Z",
         "leavesNothingOnTarget": true,
@@ -124,8 +124,8 @@
           "version": "x",
           "digest": "x",
           "target": {
-            "kind": "x",
-            "id": "x"
+            "kind": "swarm",
+            "id": "k2x9"
           },
           "status": "x",
           "created": "2026-01-02T03:04:05Z",
@@ -142,7 +142,7 @@
     "time": "2026-01-02T03:04:05Z"
   },
   "otherTargets": {
-    "x": {
+    "swarm k2x9": {
       "installations": {
         "x": {
           "lastAppliedRun": {
@@ -151,8 +151,8 @@
             "version": "x",
             "digest": "x",
             "target": {
-              "kind": "x",
-              "id": "x"
+              "kind": "swarm",
+              "id": "k2x9"
             },
             "status": "x",
             "created": "2026-01-02T03:04:05Z",
@@ -250,8 +250,8 @@
               "x": "x"
             },
             "target": {
-              "kind": "x",
-              "id": "x"
+              "kind": "swarm",
+              "id": "k2x9"
             },
             "created": "2026-01-02T03:04:05Z",
             "leavesNothingOnTarget": true,
@@ -264,8 +264,8 @@
               "version": "x",
               "digest": "x",
               "target": {
-                "kind": "x",
-                "id": "x"
+                "kind": "swarm",
+                "id": "k2x9"
               },
               "status": "x",
               "created": "2026-01-02T03:04:05Z",
@@ -284,7 +284,7 @@
     }
   },
   "addresses": {
-    "x": {
+    "swarm k2x9": {
       "host": "x",
       "context": "x"
     }

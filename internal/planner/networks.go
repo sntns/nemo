@@ -143,7 +143,8 @@ func describeNetworkChange(network Network) string {
 	slices.Sort(options)
 	for _, option := range slices.Compact(options) {
 		if formerNetwork.Options[option] != network.Options[option] {
-			changes = append(changes, fmt.Sprintf("option %s %q, now %q", option, formerNetwork.Options[option], network.Options[option]))
+			// The value is not shown: it may have a password.
+			changes = append(changes, "option "+option)
 		}
 	}
 	labelNames := slices.Collect(maps.Keys(formerNetwork.Labels))
