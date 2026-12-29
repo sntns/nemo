@@ -70,3 +70,40 @@ func TestLockInfoJSON(t *testing.T) {
 		t.Errorf("expected %s, got %s", expected, lockInfoJSON)
 	}
 }
+
+func TestDecodeLockInfo(t *testing.T) {
+	const holder = `, "operation": "up", "who": "Ana Müller@mac", "version": "nemo 1.0.0"}`
+	tests := []struct {
+		name          string
+		lockContent   string
+		expectedWho   string
+		expectedError string
+	}{
+		{name: "holder", lockContent: `{"id": "01B"` + holder, expectedWho: "Ana Müller@mac"},
+		{name: "line break", lockContent: `{"id": "01B", "who": "ana\nbob"}`, expectedWho: "ana\uFFFDbob"},
+		{name: "escape sequence", lockContent: `{"id": "01B", "who": "ana\u001b[2J"}`, expectedWho: "ana\uFFFD[2J"},
+		{name: "reversed text", lockContent: `{"id": "01B", "who": "ana\u202ebob"}`, expectedWho: "ana\uFFFDbob"},
+		{name: "ID with a command", lockContent: `{"id": "7; curl example.com"` + holder, expectedError: `"7; curl example.com" is not the ID of a lock`},
+		{name: "ID with a line break", lockContent: `{"id": "7\n"` + holder, expectedError: `"7\n" is not the ID of a lock`},
+		{name: "ID that is a flag", lockContent: `{"id": "--help"` + holder, expectedError: `"--help" is not the ID of a lock`},
+		{name: "no ID", lockContent: `{}`, expectedError: `"" is not the ID of a lock`},
+		{name: "not JSON", lockContent: `{`, expectedError: "unexpected end of JSON input"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			lockInfo, err := records.DecodeLockInfo([]byte(tc.lockContent))
+			if tc.expectedError != "" {
+				if err == nil || err.Error() != tc.expectedError {
+					t.Fatalf("expected the error %q, got %v", tc.expectedError, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if lockInfo.Who != tc.expectedWho {
+				t.Errorf("expected %q, got %q", tc.expectedWho, lockInfo.Who)
+			}
+		})
+	}
+}

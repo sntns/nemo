@@ -6,9 +6,28 @@ import (
 	"errors"
 	"math"
 	"os"
+	"path/filepath"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/sntns/nemo/pkg/errdefs"
 )
+
+// openLockFile opens the lock file, or creates it. It refuses a symbolic link: the lock would
+// replace the content of another file.
+func openLockFile(path string) (*os.File, error) {
+	information, err := os.Lstat(path)
+	if err == nil && information.Mode()&os.ModeSymlink != 0 {
+		return nil, errdefs.Errorf(errdefs.ErrInvalid, "%s is a symbolic link, and the lock would replace the content of the file that it points to. Remove this link, then run the command again", path)
+	}
+	// A root also refuses a link to another folder that is created after this check.
+	folder, err := os.OpenRoot(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
+	defer folder.Close()
+	return folder.OpenFile(filepath.Base(path), os.O_RDWR|os.O_CREATE, 0o600)
+}
 
 // flock locks a file, or returns false if it is already locked. It does not wait.
 // Windows unlocks the file when the process ends.

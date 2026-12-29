@@ -80,7 +80,7 @@ func (s *Store) tryLock(stackName string, info records.LockInfo) (unlock func(),
 	if err := os.MkdirAll(filepath.Dir(lockPath), 0o700); err != nil {
 		return nil, err
 	}
-	lockFile, err := os.OpenFile(lockPath, os.O_RDWR|os.O_CREATE, 0o600)
+	lockFile, err := openLockFile(lockPath)
 	if err != nil {
 		return nil, err
 	}
@@ -99,8 +99,8 @@ func (s *Store) tryLock(stackName string, info records.LockInfo) (unlock func(),
 		if err != nil {
 			return nil, &records.LockError{Stack: stackName}
 		}
-		var otherLockInfo records.LockInfo
-		if err := json.Unmarshal(otherLockContent, &otherLockInfo); err != nil {
+		otherLockInfo, err := records.DecodeLockInfo(otherLockContent)
+		if err != nil {
 			return nil, &records.LockError{Stack: stackName}
 		}
 		return nil, &records.LockError{
