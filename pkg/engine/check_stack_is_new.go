@@ -7,11 +7,9 @@ import (
 	"strings"
 
 	"github.com/sntns/nemo/internal/load"
-	"github.com/sntns/nemo/internal/recovery"
 	"github.com/sntns/nemo/pkg/errdefs"
 	"github.com/sntns/nemo/pkg/event"
 	"github.com/sntns/nemo/pkg/manifest"
-	"github.com/sntns/nemo/pkg/orchestrator"
 	"github.com/sntns/nemo/pkg/records"
 )
 
@@ -45,9 +43,13 @@ func (e *Engine) CheckStackIsNew(ctx context.Context, stack Stack) (err error) {
 	}
 	// SelectTarget does nothing without records.
 	stackRecords.SelectTarget(connection.targetID)
+	return session.checkStackIsNew(ctx, connection, session.newBundleLoader(), stackRecords, load.ManifestBundles{})
+}
 
-	// Read what runs on the target
-	stackRecords, recoveredRuns, err := session.recoverRunsWithoutLock(ctx, connection, session.newBundleLoader(), stackRecords, load.ManifestBundles{})
+// checkStackIsNew refuses to create a stack that already exists: in its records, by an
+// installer that runs, or by its services. It writes nothing.
+func (s *stackSession) checkStackIsNew(ctx context.Context, connection targetConnection, bundleLoader load.BundleLoader, stackRecords *records.StackRecords, manifestBundles load.ManifestBundles) error {
+	stackRecords, recoveredRuns, err := s.recoverRunsWithoutLock(ctx, connection, bundleLoader, stackRecords, manifestBundles)
 	if err != nil {
 		return err
 	}
@@ -55,12 +57,6 @@ func (e *Engine) CheckStackIsNew(ctx context.Context, stack Stack) (err error) {
 	if err != nil {
 		return err
 	}
-	return session.checkStackIsNew(stackRecords, recoveredRuns, services)
-}
-
-// checkStackIsNew refuses to create a stack that already exists: in its records, by an
-// installer that runs, or by its services.
-func (s *stackSession) checkStackIsNew(stackRecords *records.StackRecords, recoveredRuns recovery.RecoveredRuns, services []orchestrator.Service) error {
 	existingInstallations := slices.Collect(maps.Keys(stackRecords.ListPresentVersions()))
 	for _, runningInstaller := range recoveredRuns.RunningInstallers {
 		existingInstallations = append(existingInstallations, runningInstaller.Installation)

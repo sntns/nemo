@@ -60,15 +60,18 @@ func (e *Engine) applyUpPlan(ctx context.Context, stack Stack, reviewedPlan *pla
 		return nil, errdefs.Errorf(errdefs.ErrConflict, "stack %s changed since the plan was made: the target is %s instead of %s. Plan again", stack.Manifest.Name, connection.targetID, reviewedPlan.Target)
 	}
 
-	// Record the runs that ended after their nemo was killed. With CreateOnly, do not wait
-	// for the installers that still run: they show that the stack exists already, and
-	// checkStackIsNew refuses it.
-	if !request.CreateOnly {
+	// With CreateOnly, refuse a stack that exists before anything is written. An installer that
+	// still runs shows that the stack exists, so do not wait for it.
+	if request.CreateOnly {
+		err = session.checkStackIsNew(ctx, connection, bundleLoader, stackRecords, manifestBundles)
+	} else {
 		stackRecords, err = session.waitForRunningInstallers(ctx, connection, bundleLoader, stackRecords, request.Installations)
-		if err != nil {
-			return nil, err
-		}
 	}
+	if err != nil {
+		return nil, err
+	}
+
+	// Record the runs that ended after their nemo was killed
 	recorder := store.NewRecorder(session.recordsStore, stackRecords, session.getMaxRuns(), e.now)
 	recoveredRuns, err := session.newRecoverer(connection, bundleLoader, recorder).RecoverRuns(ctx, manifestBundles)
 	if err != nil {
@@ -83,14 +86,9 @@ func (e *Engine) applyUpPlan(ctx context.Context, stack Stack, reviewedPlan *pla
 	// List the services if the records have nothing installed: the plan reports a stack that
 	// runs without records
 	var services []orchestrator.Service
-	if request.CreateOnly || len(stackRecords.ListPresentVersions()) == 0 {
+	if len(stackRecords.ListPresentVersions()) == 0 {
 		services, err = connection.listServices(ctx)
 		if err != nil {
-			return nil, err
-		}
-	}
-	if request.CreateOnly {
-		if err := session.checkStackIsNew(stackRecords, recoveredRuns, services); err != nil {
 			return nil, err
 		}
 	}

@@ -9,8 +9,9 @@ import (
 	"github.com/sntns/nemo/pkg/records"
 )
 
-// recoverRunsWithoutLock recovers the runs for a plan, which takes no lock and writes
-// nothing. It returns the records with the end of these runs, in memory.
+// recoverRunsWithoutLock recovers the runs for a plan or for the check of a new stack. It
+// needs no lock and writes nothing. It returns the records with the end of these runs, in
+// memory.
 //
 // After the records were read, another command may have recorded the end of a run, then
 // removed its run object. The run would look lost. So if there is a run to record, the
