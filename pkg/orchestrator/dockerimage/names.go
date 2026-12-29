@@ -44,10 +44,22 @@ func buildTaggedNamePattern(imageName string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	tagPrefix := strings.TrimPrefix(taggedNamePrefix, namedImage.Name())
+	repositoryPattern, err := buildRepositoryPattern(imageName)
+	if err != nil {
+		return "", err
+	}
+	return repositoryPattern + strings.TrimPrefix(taggedNamePrefix, namedImage.Name()) + "*", nil
+}
+
+// buildRepositoryPattern returns the pattern of all the names that have the repository of
+// an image, for the filter "reference" of Docker.
+func buildRepositoryPattern(imageName string) (string, error) {
+	namedImage, err := reference.ParseNormalizedNamed(imageName)
+	if err != nil {
+		return "", errdefs.Errorf(errdefs.ErrInvalid, "image %q is not a valid image name: %w", imageName, err)
+	}
 	// The host of a registry can be an IPv6 address in brackets, which a pattern escapes.
-	shortName := strings.ReplaceAll(reference.FamiliarName(namedImage), "[", `\[`)
-	return shortName + tagPrefix + "*", nil
+	return strings.ReplaceAll(reference.FamiliarName(namedImage), "[", `\[`), nil
 }
 
 // normalizeImageName returns the full name of an image, such as

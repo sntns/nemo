@@ -24,7 +24,19 @@ func (store *Store) FindImages(ctx context.Context, imageNames []string) (map[st
 		return nil, fmt.Errorf("reading the platform of Docker: %w", err)
 	}
 	platformMatcher := platforms.Only(platform)
-	images, err := store.dockerClient.API().ImageList(ctx, client.ImageListOptions{Manifests: true})
+	// Docker reads the content of each image that it lists, which is slow when it has many.
+	filters := client.Filters{}
+	for _, imageName := range imageNames {
+		repositoryPattern, err := buildRepositoryPattern(imageName)
+		if err != nil {
+			return nil, err
+		}
+		filters.Add("reference", repositoryPattern)
+	}
+	images, err := store.dockerClient.API().ImageList(ctx, client.ImageListOptions{
+		Manifests: true,
+		Filters:   filters,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("listing images: %w", err)
 	}
