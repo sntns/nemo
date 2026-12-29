@@ -170,8 +170,8 @@ func (s *Store) readLockInfo(ctx context.Context) (records.LockInfo, error) {
 	if err != nil {
 		return records.LockInfo{}, err
 	}
-	var lockInfo records.LockInfo
-	if err := json.Unmarshal(lockContent, &lockInfo); err != nil {
+	lockInfo, err := records.DecodeLockInfo(lockContent)
+	if err != nil {
 		return records.LockInfo{}, errdefs.Errorf(errdefs.ErrIntegrity, "the lock is damaged: %w. If no other nemo runs on this stack, remove the object %s/%s", err, s.Describe(), lockName)
 	}
 	return lockInfo, nil

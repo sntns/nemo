@@ -1,8 +1,13 @@
 package records
 
 import (
+	"encoding/json"
 	"fmt"
+	"regexp"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/sntns/nemo/pkg/errdefs"
 )
@@ -16,6 +21,35 @@ type LockInfo struct {
 	PID       int       `json:"pid,omitempty"`
 	Version   string    `json:"version"`
 	Created   time.Time `json:"created"`
+}
+
+// Other people can write a lock. Its ID is shown in a command to copy.
+var lockIDPattern = regexp.MustCompile(`^[0-9A-Za-z]+$`)
+
+// DecodeLockInfo reads the LockInfo that a store saved. It returns an error if the ID is not
+// one that nemo gives. The other texts are for a person: each character of them that cannot
+// be printed on a line is replaced with U+FFFD.
+func DecodeLockInfo(lockContent []byte) (LockInfo, error) {
+	var info LockInfo
+	if err := json.Unmarshal(lockContent, &info); err != nil {
+		return LockInfo{}, err
+	}
+	if !lockIDPattern.MatchString(info.ID) {
+		return LockInfo{}, fmt.Errorf("%q is not the ID of a lock", info.ID)
+	}
+	info.Operation = replaceUnprintable(info.Operation)
+	info.Who = replaceUnprintable(info.Who)
+	info.Version = replaceUnprintable(info.Version)
+	return info, nil
+}
+
+func replaceUnprintable(text string) string {
+	return strings.Map(func(character rune) rune {
+		if !unicode.IsPrint(character) {
+			return utf8.RuneError
+		}
+		return character
+	}, text)
 }
 
 // LockError is returned when another nemo has the lock.

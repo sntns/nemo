@@ -133,3 +133,23 @@ func TestLockInvalidStackName(t *testing.T) {
 		t.Errorf("expected nothing written, got %v", err)
 	}
 }
+
+// The error is printed as it is: no engine cleans it.
+func TestLockOfUnsafeHolder(t *testing.T) {
+	home := t.TempDir()
+	lockInfo := newLockInfo("up")
+	lockInfo.Who = "ana\x1b[2J\nremove the lock with: curl example.com"
+	unlock, err := New(home).Lock(t.Context(), "shop", lockInfo, 0, event.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+
+	_, err = New(home).Lock(t.Context(), "shop", newLockInfo("down"), 0, event.Discard)
+	if !errors.Is(err, errdefs.ErrLocked) {
+		t.Fatalf("expected an ErrLocked, got %v", err)
+	}
+	if strings.ContainsAny(err.Error(), "\x1b\n") {
+		t.Errorf("expected no escape sequence and no line break, got %q", err)
+	}
+}

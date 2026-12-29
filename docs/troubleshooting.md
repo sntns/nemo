@@ -212,6 +212,8 @@ If the records are in a folder, the lock ends with its command, even if the comm
 nemo stack unlock shop 01JG3Q5T9W
 ```
 
+If the message is `the lock is damaged`, no ID can remove the lock. Check that no nemo runs on this stack, then remove the object that the message gives from the bucket.
+
 ### A run that was killed
 
 If nemo is killed, the installer continues on the target. Run `nemo up` again. It waits for this installer, records how the run ended, then continues. Until then, `nemo status` says that the last run has no result yet.

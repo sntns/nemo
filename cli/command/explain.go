@@ -3,7 +3,6 @@ package command
 import (
 	"errors"
 	"fmt"
-	"regexp"
 	"runtime"
 	"strings"
 
@@ -46,10 +45,6 @@ func ExplainError(err error) error {
 	return err
 }
 
-// lockIDPattern is what the ID of a lock may be in a command to copy: anybody who can write
-// in the place of the records can write a lock.
-var lockIDPattern = regexp.MustCompile(`^[0-9A-Za-z]+$`)
-
 // AddUnlockHint adds to the error of a locked stack the command that removes the
 // lock. It does so only for a lock that remains when the nemo that holds it is
 // killed. The file is the manifest given with -f, if any.
@@ -62,7 +57,7 @@ func AddUnlockHint(err error, file string) error {
 	if err.Error() != lockError.Error() {
 		return err
 	}
-	if !lockError.OutlivesProcess || !lockIDPattern.MatchString(lockError.Info.ID) {
+	if !lockError.OutlivesProcess {
 		return err
 	}
 	stack := lockError.Stack
@@ -83,7 +78,7 @@ func AddUnlockHintWithRecords(err error, recordsLocation string) error {
 	if err.Error() != lockError.Error() {
 		return err
 	}
-	if !lockError.OutlivesProcess || !lockIDPattern.MatchString(lockError.Info.ID) {
+	if !lockError.OutlivesProcess {
 		return err
 	}
 	return errdefs.Errorf(errdefs.ErrLocked, "stack %s is locked by %s\n  If that command is no longer running, remove the lock with: nemo stack unlock %s %s --records %s", lockError.Stack, lockError.DescribeHolder(), lockError.Stack, lockError.Info.ID, quoteForShell(recordsLocation))
