@@ -32,7 +32,11 @@ func PlanDown(input Input) (*plan.Plan, error) {
 		if recordedInstallation.IsPresent() || isNeverInstalled {
 			continue
 		}
-		downPlanner.problems = append(downPlanner.problems, errdefs.NewErrorDiagnostic(installationName, errdefs.ErrInvalid, "installation %s not found in the records", installationName))
+		problem := errdefs.NewErrorDiagnostic(installationName, errdefs.ErrInvalid, "installation %s not found in the records", installationName)
+		if targetNames := downPlanner.listTargetsWithInstallation(installationName); len(targetNames) > 0 {
+			problem = errdefs.NewErrorDiagnostic(installationName, errdefs.ErrInvalid, "installation %s is not on %s: it is on %s", installationName, input.Target, strings.Join(targetNames, " and "))
+		}
+		downPlanner.problems = append(downPlanner.problems, problem)
 	}
 
 	if input.Records != nil {
@@ -57,6 +61,8 @@ func PlanDown(input Input) (*plan.Plan, error) {
 			Subject:  input.Stack,
 			Summary:  fmt.Sprintf("%s: nothing to uninstall", reason),
 		})
+		// The address in the manifest may have changed since the last up.
+		downPlanner.warnOtherTargets()
 	}
 	// An installation that leaves nothing on a target is shared by all the targets of the
 	// stack. It is not uninstalled while another target has a part of the stack.

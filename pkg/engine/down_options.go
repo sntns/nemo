@@ -18,6 +18,9 @@ type DownOptions struct {
 	RemoveVolumes    bool
 	RemoveImages     bool
 	PreviousTargetID records.TargetID
+	// RequiredTarget is the name of a target, such as "swarm:k2x9" or its first characters.
+	// The down is refused if the manifest leads to another one. It is optional.
+	RequiredTarget string
 }
 
 // newDownRequest checks the options of a down, and returns the request of its plan.

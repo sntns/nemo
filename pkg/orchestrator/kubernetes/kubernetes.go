@@ -33,7 +33,10 @@ type Orchestrator struct {
 	client kubernetes.Interface
 }
 
-var _ orchestrator.Orchestrator = (*Orchestrator)(nil)
+var (
+	_ orchestrator.Orchestrator  = (*Orchestrator)(nil)
+	_ orchestrator.AddressReader = (*Orchestrator)(nil)
+)
 
 // Option changes how New opens an orchestrator.
 type Option func(*Orchestrator)
@@ -81,6 +84,23 @@ func (cluster *Orchestrator) connect() (kubernetes.Interface, error) {
 	}
 	cluster.client = client
 	return cluster.client, nil
+}
+
+// ReadAddress returns the context of the kubeconfig: that of the settings, or else the one
+// that kubectl uses.
+func (cluster *Orchestrator) ReadAddress() (target.Address, error) {
+	if cluster.clusterSettings.Context != "" {
+		return target.Address{Context: cluster.clusterSettings.Context}, nil
+	}
+	clientConfig, err := cluster.clusterSettings.LoadClientConfig(cluster.config)
+	if err != nil {
+		return target.Address{}, err
+	}
+	kubeconfigFile, err := clientConfig.RawConfig()
+	if err != nil {
+		return target.Address{}, errdefs.NewInvalidFieldError(cluster.config.Settings.Place, "%v", err)
+	}
+	return target.Address{Context: kubeconfigFile.CurrentContext}, nil
 }
 
 // Capabilities reports that the target has no Docker.

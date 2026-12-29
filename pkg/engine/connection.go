@@ -15,6 +15,8 @@ import (
 type targetConnection struct {
 	orchestrator orchestrator.Orchestrator
 	targetID     records.TargetID
+	// address is empty if the orchestrator does not say it.
+	address target.Address
 	// getAccess returns what an installer needs to reach the target. It asks the target
 	// only once.
 	getAccess func() (target.Access, error)

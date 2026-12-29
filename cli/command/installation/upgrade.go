@@ -67,7 +67,7 @@ func runUpgrade(ctx context.Context, nemoCli *command.NemoCli, opts upgradeOptio
 	if err != nil {
 		return err
 	}
-	progressPrinter := opts.output.NewProgressPrinter(nemoCli)
+	progressPrinter := command.NewWarningExplainer(opts.output.NewProgressPrinter(nemoCli), opts.stack)
 	if opts.stack.File == "" {
 		unlockManifest, err := nemoCli.LockManifest(ctx, stack.Manifest.Name, "installation upgrade", opts.lock, progressPrinter)
 		if err != nil {

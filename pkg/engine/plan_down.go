@@ -43,6 +43,9 @@ func (e *Engine) PlanDown(ctx context.Context, stack Stack, options DownOptions)
 	if err != nil {
 		return nil, err
 	}
+	if err := session.checkRequiredTarget(connection, options.RequiredTarget); err != nil {
+		return nil, err
+	}
 	// SelectTarget does nothing without records, or if targetID is empty.
 	stackRecords.SelectTarget(connection.targetID)
 

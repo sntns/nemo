@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/sntns/nemo/pkg/records"
+	"github.com/sntns/nemo/pkg/target"
 )
 
 // The stack that is merged is on two targets. Nothing is installed on the other one
@@ -98,6 +99,10 @@ func TestMergeTargetRandomStacks(t *testing.T) {
 				original.Installations["bucket"] = newInstallation(records.TargetID{}, "1")
 			}
 			original.LastOperation = records.Operation{Name: "up", User: targetID.String()}
+			if original.Addresses == nil {
+				original.Addresses = map[string]target.Address{}
+			}
+			original.Addresses[targetID.String()] = target.Address{Context: targetID.String()}
 		}
 
 		wholeStack := &records.StackRecords{}
@@ -110,6 +115,9 @@ func TestMergeTargetRandomStacks(t *testing.T) {
 			targetStack, _ := original.SplitTarget(targetID)
 			if targetID.IsZero() || targetStack == nil {
 				continue
+			}
+			if len(targetStack.Addresses) != 1 {
+				t.Fatalf("expected only the address of %s, got %v", targetID, targetStack.Addresses)
 			}
 			_, isMerged := stackByTarget.MergeTarget(targetStack, targetID)
 			if !isMerged {
@@ -127,6 +135,9 @@ func TestMergeTargetRandomStacks(t *testing.T) {
 				}
 				if !reflect.DeepEqual(mergedStack.Installations, expectedStack.Installations) {
 					t.Fatalf("%s: expected %+v on %s, got %+v", name, expectedStack.Installations, targetID, mergedStack.Installations)
+				}
+				if mergedStack.Addresses[targetID.String()] != original.Addresses[targetID.String()] {
+					t.Fatalf("%s: expected the address of %s, got %v", name, targetID, mergedStack.Addresses)
 				}
 			}
 		}

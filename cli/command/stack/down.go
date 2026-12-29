@@ -15,6 +15,9 @@ import (
 type downOptions struct {
 	installations []string
 	stack         command.StackOptions
+	host          string
+	context       string
+	target        string
 	inputs        command.InputOptions
 	lock          command.LockOptions
 	output        command.OutputOptions
@@ -32,18 +35,33 @@ func NewDownCommand(nemoCli *command.NemoCli) *cobra.Command {
 		Short: "Uninstall a stack, or only the given installations",
 		Long: `Uninstall a stack, or only the given installations. The manifest and the records of the stack stay:
 nemo up installs it again, and nemo stack rm removes them. The volumes stay too, unless --volumes
-is given.`,
+is given.
+
+The stack is uninstalled from the target of the manifest. If the manifest now gives another
+address, --host or --context uninstalls the stack from the former one. Add --target to be sure
+of what this address leads to: if it is another target, nothing is changed.`,
 		Example: `  nemo down -f shop.yaml
-  nemo down --stack shop --volumes`,
+  nemo down --stack shop --volumes
+  nemo down -f shop.yaml --host ssh://old.example.com --target swarm:k2x9`,
 		Args:              cobra.ArbitraryArgs,
 		ValidArgsFunction: completion.InstallationNames(nemoCli),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.installations = args
+			for _, flagName := range []string{"host", "context", "target"} {
+				flag := cmd.Flags().Lookup(flagName)
+				if flag.Changed && flag.Value.String() == "" {
+					return errdefs.Errorf(errdefs.ErrInvalid, "--%s is empty", flagName)
+				}
+			}
 			err := runDown(cmd.Context(), nemoCli, opts)
 			return opts.output.HandleError(nemoCli, command.AddUnlockHint(err, opts.stack.File))
 		},
 	}
 	opts.stack.AddFlags(cmd.Flags())
+	cmd.Flags().StringVar(&opts.host, "host", "", "the `ADDRESS` of the Docker to uninstall from, instead of the target of the manifest")
+	cmd.Flags().StringVar(&opts.context, "context", "", "the docker or kubectl `CONTEXT` to uninstall from, instead of the target of the manifest")
+	cmd.Flags().StringVar(&opts.target, "target", "", "refuse to uninstall from another target than this `TARGET`, written as in nemo stack ls: swarm:k2x9")
+	cmd.MarkFlagsMutuallyExclusive("host", "context")
 	opts.inputs.AddFlags(cmd.Flags())
 	cmd.Flags().BoolVar(&opts.dryRun, "dry-run", false, "print the plan without changing anything")
 	cmd.Flags().BoolVarP(&opts.removeVolumes, "volumes", "v", false, "also remove the volumes, with their data")
@@ -71,7 +89,7 @@ func runDown(ctx context.Context, nemoCli *command.NemoCli, opts downOptions) er
 	if err != nil {
 		return err
 	}
-	progressPrinter := opts.output.NewProgressPrinter(nemoCli)
+	progressPrinter := command.NewWarningExplainer(opts.output.NewProgressPrinter(nemoCli), opts.stack)
 	if opts.stack.File == "" && !opts.dryRun {
 		unlockManifest, err := nemoCli.LockManifest(ctx, stack.Manifest.Name, "down", opts.lock, progressPrinter)
 		if err != nil {
@@ -85,12 +103,18 @@ func runDown(ctx context.Context, nemoCli *command.NemoCli, opts downOptions) er
 		}
 	}
 
+	stack, err = changeAddress(nemoEngine, stack, opts.host, opts.context)
+	if err != nil {
+		return err
+	}
+
 	engineOptions := engine.DownOptions{
-		Events:        progressPrinter,
-		Installations: opts.installations,
-		CallerInputs:  callerInputs,
-		RemoveVolumes: opts.removeVolumes,
-		RemoveImages:  opts.removeImages == "all",
+		Events:         progressPrinter,
+		Installations:  opts.installations,
+		CallerInputs:   callerInputs,
+		RemoveVolumes:  opts.removeVolumes,
+		RemoveImages:   opts.removeImages == "all",
+		RequiredTarget: opts.target,
 	}
 
 	if opts.dryRun {
@@ -106,6 +130,9 @@ func runDown(ctx context.Context, nemoCli *command.NemoCli, opts downOptions) er
 		if err != nil {
 			return err
 		}
+		downPlan.Warnings = downPlan.Warnings.AddRemedyDetails(func(remedy errdefs.Remedy) string {
+			return command.ExplainWarning(remedy, opts.stack)
+		})
 		return opts.output.PrintResult(nemoCli, downPlan, downPlan.String())
 	}
 

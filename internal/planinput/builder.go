@@ -14,13 +14,16 @@ import (
 	"github.com/sntns/nemo/pkg/manifest"
 	"github.com/sntns/nemo/pkg/orchestrator"
 	"github.com/sntns/nemo/pkg/records"
+	"github.com/sntns/nemo/pkg/target"
 )
 
 // Builder builds the input of the planner, for an up or for a down.
 type Builder struct {
 	Manifest *manifest.Manifest
 	// TargetID is empty for a stack that needs no target.
-	TargetID         records.TargetID
+	TargetID records.TargetID
+	// Address is empty if it is not known.
+	Address          target.Address
 	InstallerSupport planner.InstallerSupport
 	// NetworkManager and VolumeManager are nil if nemo creates no network and no volume on
 	// the target, and ImageRemover if it removes no image there.

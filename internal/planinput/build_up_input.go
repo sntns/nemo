@@ -136,6 +136,7 @@ func (b Builder) BuildUpInput(ctx context.Context, request plan.Request, stackRe
 		Uninstalls:                  uninstallInputs,
 		Records:                     stackRecords,
 		Target:                      b.TargetID,
+		Address:                     b.Address,
 		InstallerSupport:            b.InstallerSupport,
 		InstallationsWithServices:   b.InstallationsWithServices,
 		ServicesWithoutInstallation: b.ServicesWithoutInstallation,

@@ -3,6 +3,8 @@ package kubernetes_test
 import (
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -123,6 +125,44 @@ func TestOpenErrors(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), testCase.expectedError) {
 				t.Errorf("expected an error with %q, got %v", testCase.expectedError, err)
+			}
+		})
+	}
+}
+
+func TestReadAddress(t *testing.T) {
+	kubeconfigPath := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(kubeconfigPath, []byte(kubeconfigYAML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("KUBECONFIG", kubeconfigPath)
+	for _, test := range []struct {
+		name            string
+		settings        string
+		expectedContext string
+	}{
+		{
+			name:            "the context that kubectl uses",
+			settings:        `{}`,
+			expectedContext: "staging",
+		},
+		{
+			name:            "the context of the manifest",
+			settings:        `{"context":"prod"}`,
+			expectedContext: "prod",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			kubernetesOrchestrator, err := kubernetes.New(newPluginConfig(test.settings))
+			if err != nil {
+				t.Fatal(err)
+			}
+			address, err := kubernetesOrchestrator.ReadAddress()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if address != (target.Address{Context: test.expectedContext}) {
+				t.Errorf("expected the context %s, got %s", test.expectedContext, address)
 			}
 		})
 	}

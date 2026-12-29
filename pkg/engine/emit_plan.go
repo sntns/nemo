@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/sntns/nemo/internal/load"
+	"github.com/sntns/nemo/pkg/errdefs"
 	"github.com/sntns/nemo/pkg/event"
 	"github.com/sntns/nemo/pkg/plan"
 )
@@ -38,10 +39,15 @@ func (s *stackSession) emitPlan(stackPlan *plan.Plan, manifestBundles load.Manif
 		// The event names the node: the text does not repeat it.
 		nodeID := s.getDiagnosticNodeID(warning.Subject)
 		warning.Subject = ""
+		var remedy *errdefs.Remedy
+		if warning.Remedy.Code != "" {
+			remedy = &warning.Remedy
+		}
 		s.events.Emit(event.Event{
 			Kind:   event.Warning,
 			NodeID: nodeID,
 			Text:   warning.Error(),
+			Remedy: remedy,
 		})
 	}
 }

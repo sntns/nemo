@@ -129,6 +129,9 @@ func formatRemedy(remedy errdefs.Remedy) string {
 		targetFlag := strings.Replace(remedy.Target, " ", ":", 1)
 		return fmt.Sprintf("Run nemo up on that target first, to read the result of the run. If %s no longer exists, run nemo stack rm %s --target %s --force, then check what the bundle created.", remedy.Target, remedy.Stack, targetFlag)
 
+	case errdefs.RemedyUninstallFromTarget:
+		return ExplainWarning(remedy, StackOptions{Name: remedy.Stack})
+
 	case errdefs.RemedyFindRecords:
 		return "Uninstall the stack where its records are: in the folder NEMO_HOME (by default ~/.nemo) of another user or computer, in a Terraform state, or in the location that a manifest gives in records. Or run nemo up, which records the installations here, then nemo down."
 

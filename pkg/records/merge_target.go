@@ -65,6 +65,10 @@ func (s *StackRecords) MergeTarget(targetStack *StackRecords, targetID TargetID)
 			mergedStack.Bundles = map[string]json.RawMessage{}
 		}
 		maps.Copy(mergedStack.Bundles, addedStack.Bundles)
+		if mergedStack.Addresses == nil && len(addedStack.Addresses) > 0 {
+			mergedStack.Addresses = map[string]target.Address{}
+		}
+		maps.Copy(mergedStack.Addresses, addedStack.Addresses)
 		mergedStack.LastOperation = addedStack.LastOperation
 		mergedStack.Serial = max(mergedStack.Serial, addedStack.Serial)
 	}

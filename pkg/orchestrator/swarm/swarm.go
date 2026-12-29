@@ -55,6 +55,7 @@ type Orchestrator struct {
 
 var (
 	_ orchestrator.Orchestrator   = (*Orchestrator)(nil)
+	_ orchestrator.AddressReader  = (*Orchestrator)(nil)
 	_ orchestrator.NetworkManager = (*Orchestrator)(nil)
 	_ orchestrator.VolumeManager  = (*Orchestrator)(nil)
 	_ orchestrator.ServiceReader  = (*Orchestrator)(nil)
@@ -133,6 +134,11 @@ func (cluster *Orchestrator) GetIdentity(ctx context.Context) (target.Identity, 
 	}
 	diagnostic := errdefs.NewErrorDiagnostic("target.orchestrator", errdefs.ErrPrecondition, "the Docker of %s is not a manager of a Swarm", info.Name)
 	return target.Identity{}, errdefs.Diagnostics{diagnostic.WithDetail(detail)}
+}
+
+// ReadAddress returns the address of the manager's Docker.
+func (cluster *Orchestrator) ReadAddress() (target.Address, error) {
+	return dockerhost.ReadAddress(cluster.endpoint)
 }
 
 // GetAccess returns what an installer needs to reach the manager's Docker.

@@ -118,9 +118,28 @@ These commands change the saved manifest. They never change a file given with `-
 | Records, saved manifest | Stay | `nemo stack rm shop` |
 
 - `nemo down api` uninstalls `api` alone.
-- `nemo down` needs the manifest, because the records do not have the address of the target.
+- `nemo down` needs the manifest: it says where the stack is, and gives the secrets again.
 - External networks and volumes always stay.
 - If a bundle needs a credential to uninstall, give it again.
+
+## Move a stack to another target
+
+Give the new address in the manifest, then run `nemo up`. nemo installs the stack on the new target and leaves the former one as it is. At each `up`, it says what is still there and how to remove it:
+
+```
+warning: shop: the stack is also installed on swarm k2x9 at ssh://deploy@old.example.com (api, database): only swarm p7q1 will change
+  To remove it from there: nemo down -f shop.yaml --host ssh://deploy@old.example.com --target swarm:k2x9
+```
+
+It is the same if the manifest gives no address and you change your docker context. The command then has `--context`.
+
+- **The data does not move.** The volumes stay on the former target, and the new ones are empty. Copy the data before you remove the volumes with `--volumes`.
+- `--target` protects you if the address now leads to another target, such as the new one: nemo then changes nothing.
+- Read the address before you run the command: it comes from the records, and nemo sends the credentials of the stack there.
+- `--host` uses the `tls` of the manifest, and not `DOCKER_CERT_PATH`. If the former target needs other files, or another orchestrator, give it in the manifest again and run `nemo down`.
+- If the former target no longer exists, remove its records: `nemo stack rm shop --target swarm:k2x9 --force`. If the stack is not saved and its records are in a bucket, add `--records s3://...`.
+- To move the records too, change `records` first and run `nemo up`, then change the address. With both changes at once, the records of the former target stay in the home, and `nemo up` does not mention it.
+- To keep the same stack on several targets, give each one its own name, such as `shop-staging`, and there is no warning.
 
 ## Parameters
 
@@ -291,7 +310,7 @@ installations:
 
 The records are what nemo remembers of a stack: for each installation, the bundle, the parameters, the outputs and the last runs. nemo needs them to know what to upgrade and what to uninstall.
 
-One file has the records of a stack, with a part for each target. If you deploy `shop` on two clusters, an `up` on one does not touch what is recorded for the other. nemo knows a target by its own ID, so changing its address changes nothing.
+One file has the records of a stack, with a part for each target. If you deploy `shop` on two clusters, an `up` on one does not touch what is recorded for the other. nemo knows a target by its own ID, so another address of the same target changes nothing. The records also have the last address of each target, without its password or its TLS files, to [show it when the stack moves](#move-a-stack-to-another-target).
 
 By default, the records are in `~/.nemo`, on your machine. Another machine does not see them. Put them in a shared place if several people, or a pipeline, deploy the stack.
 

@@ -6,8 +6,8 @@
 // the bundles that nemo built, that is gill, in pkg/installer.
 //
 // Every orchestrator implements Orchestrator. The other interfaces are
-// optional: NetworkManager, VolumeManager, ServiceReader, ImageRemover and
-// ImageLoader. nemo finds them with a type assertion, as database/sql does for
+// optional: AddressReader, NetworkManager, VolumeManager, ServiceReader,
+// ImageRemover and ImageLoader. nemo finds them with a type assertion, as database/sql does for
 // a driver. A new feature is a new optional interface, so that an orchestrator
 // written outside nemo still compiles.
 package orchestrator
@@ -34,6 +34,14 @@ type Orchestrator interface {
 	GetAccess(ctx context.Context) (target.Access, error)
 	// Close closes the connection. The services keep running.
 	Close() error
+}
+
+// AddressReader is implemented by an orchestrator that says where its target is. nemo
+// shows this address when the manifest gives another one and the stack is still there.
+type AddressReader interface {
+	// ReadAddress returns the address that this orchestrator connects to. It does not
+	// connect.
+	ReadAddress() (target.Address, error)
 }
 
 // NetworkManager is implemented by an orchestrator that manages the networks

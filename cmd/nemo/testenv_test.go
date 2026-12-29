@@ -67,7 +67,9 @@ type testEnv struct {
 	target *orchestratortest.FakeTarget
 	// targetError is the error of a connection to the target, or nil.
 	targetError error
-	registry    enginetest.Registry
+	// targetsByHost replaces target for the tests whose manifests give several hosts.
+	targetsByHost map[string]*orchestratortest.FakeTarget
+	registry      enginetest.Registry
 	// bundleFactory replaces the registry for the tests that need real bundles.
 	bundleFactory bundle.Factory
 	bucket        *s3fake.Bucket
@@ -321,6 +323,15 @@ func (env *testEnv) engineOptions() []engine.Option {
 				FakeOrchestrator: env.target.OpenStack(config.Stack),
 				connectionError:  env.targetError,
 			}, nil
+		}
+	}
+	if env.targetsByHost != nil {
+		plugins.Orchestrators["swarm"] = func(config plugin.Config) (orchestrator.Orchestrator, error) {
+			hostTarget := env.targetsByHost[config.Endpoint.Host]
+			if hostTarget == nil {
+				return nil, fmt.Errorf("no target at %q", config.Endpoint.Host)
+			}
+			return hostTarget.Open(config)
 		}
 	}
 	plugins.Records[s3.Scheme] = func(location records.Location) (records.Store, error) {
