@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.24.0](https://github.com/sntns/nemo/compare/v0.23.3...v0.24.0) (2026-12-29)
+
+
+### Features
+
+* Choose how much runs at once with --parallel ([02397bc](https://github.com/sntns/nemo/commit/02397bc646ac5e1e35f66e145c488d59b7b67152))
+
+
+### Bug Fixes
+
+* Report the logs of an installer that were cut as an error ([43276dc](https://github.com/sntns/nemo/commit/43276dc8e2b7106f1655358a1ada4aebc040f0b0))
+
 ## [0.23.3](https://github.com/sntns/nemo/compare/v0.23.2...v0.23.3) (2026-12-29)
 
 
