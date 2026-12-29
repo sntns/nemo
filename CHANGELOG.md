@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.22.0](https://github.com/sntns/nemo/compare/v0.21.0...v0.22.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* Take down every stack with nemo 0.21 first (nemo down): the new nemo refuses to touch it. The volumes stay, and nemo up finds them. Build the bundles again with this version. In a manifest, add schemaVersion: 1, move the keys of target.configuration under target, and replace records: target with a folder or s3://BUCKET/PREFIX.
+
+### Features
+
+* Replace nemo with its rewrite ([0278732](https://github.com/sntns/nemo/commit/027873249f34953905ea2a20315a18d1dd9fd8e2))
+
 ## [0.21.0](https://github.com/sntns/nemo/compare/v0.20.6...v0.21.0) (2026-12-18)
 
 
