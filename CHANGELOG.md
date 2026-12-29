@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.23.2](https://github.com/sntns/nemo/compare/v0.23.1...v0.23.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* Ask Docker only for the images that a stack needs ([aee19d9](https://github.com/sntns/nemo/commit/aee19d992a46c0cb0cd7cdf845464ac9ca924caf))
+* Install the first bundles while the images of the others are sent ([733fb70](https://github.com/sntns/nemo/commit/733fb70225eea0a31c04597079c0ceafa46bc868))
+* Keep the result of an installer that has ended when its job is stopped ([3b2dac2](https://github.com/sntns/nemo/commit/3b2dac2f1112bab76c2ff793bb8aa591d93d0897))
+* Quote the address of a bundle in the command that copies it ([bf8a30f](https://github.com/sntns/nemo/commit/bf8a30f2131736e564a0ada5d7a6668bbb58c8f7))
+* Read a lock as if anybody could have written it ([a634f5c](https://github.com/sntns/nemo/commit/a634f5cb0ba127cdb07fc8c526310f20245e2b53))
+* Refuse an uninstall that lacks an output before anything is removed ([2fb8602](https://github.com/sntns/nemo/commit/2fb86027fb3697bb077d8677b1d8f1cabc8129c7))
+* Write nothing when the stack to create already exists ([ca322b7](https://github.com/sntns/nemo/commit/ca322b774601d8bd2b3131467f8aebc1536e0637))
+
 ## [0.23.1](https://github.com/sntns/nemo/compare/v0.23.0...v0.23.1) (2026-12-29)
 
 
