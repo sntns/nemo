@@ -170,16 +170,31 @@ func (p *planner) listDependentUninstalls(installationName string) []string {
 
 // sortNodes returns the nodes in the order a person reads them: each after those
 // that it waits for, then by kind and by name. The images are in the order in which the
-// installations need them, and are loaded in this order.
+// installations need them, those with the longest chain of nodes after them first, and
+// are loaded in this order.
 func (p *planner) sortNodes() []plan.Node {
 	nodes := make([]plan.Node, 0, len(p.nodes))
 	graphNodes := make([]graph.Node, 0, len(p.nodes))
+	dependentIDs := map[string][]string{}
 	for _, nodeID := range slices.Sorted(maps.Keys(p.nodes)) {
 		node := p.nodes[nodeID]
 		nodes = append(nodes, *node)
 		graphNodes = append(graphNodes, graph.Node{ID: nodeID, DependsOn: node.DependsOn})
+		for _, dependencyID := range node.DependsOn {
+			dependentIDs[dependencyID] = append(dependentIDs[dependencyID], nodeID)
+		}
 	}
+	reversedNodes := make([]graph.Node, 0, len(p.nodes))
+	for _, node := range nodes {
+		reversedNodes = append(reversedNodes, graph.Node{ID: node.ID, DependsOn: dependentIDs[node.ID]})
+	}
+	// chainLengths has the length of the longest chain of nodes after each node: its depth in
+	// the graph where each node waits for those that wait for it.
+	chainLengths := map[string]int{}
 	depths, err := graph.ComputeDepths(graphNodes)
+	if err == nil {
+		chainLengths, err = graph.ComputeDepths(reversedNodes)
+	}
 	if err != nil {
 		p.problems = append(p.problems, errdefs.NewErrorDiagnostic(p.input.Stack, errdefs.ErrPrecondition, "the plan is not valid: %v", err))
 	}
@@ -199,8 +214,17 @@ func (p *planner) sortNodes() []plan.Node {
 			cmp.Compare(depths[a.ID], depths[b.ID]),
 			cmp.Compare(slices.Index(kinds, a.Kind), slices.Index(kinds, b.Kind)),
 			cmp.Compare(neededAtDepths[a.ID], neededAtDepths[b.ID]),
+			compareImageChains(a, b, chainLengths),
 			cmp.Compare(a.Name, b.Name),
 		)
 	})
 	return nodes
+}
+
+// compareImageChains puts first the image with the longest chain of nodes after it.
+func compareImageChains(a, b plan.Node, chainLengths map[string]int) int {
+	if a.Kind != plan.KindImage || b.Kind != plan.KindImage {
+		return 0
+	}
+	return cmp.Compare(chainLengths[b.ID], chainLengths[a.ID])
 }
