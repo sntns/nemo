@@ -67,7 +67,8 @@ func TestPlanDown(t *testing.T) {
 				input.Target = otherTarget
 				input.Records.SelectTarget(otherTarget)
 			},
-			expectedNodes: nil,
+			expectedNodes:   nil,
+			expectedWarning: "shop: no installation of the stack is installed: nothing to uninstall",
 		},
 		{
 			name: "one installation: the object stays for the other",

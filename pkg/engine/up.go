@@ -81,7 +81,7 @@ func (e *Engine) Up(ctx context.Context, stack Stack, options UpOptions) (_ *Res
 		}
 	}
 	if request.CreateOnly {
-		if err := session.checkStackIsNew(stackRecords, recoveredRuns.RunningInstallers, services); err != nil {
+		if err := session.checkStackIsNew(stackRecords, recoveredRuns, services); err != nil {
 			return nil, err
 		}
 	}

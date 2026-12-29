@@ -167,6 +167,9 @@ func (r Recoverer) RecoverRuns(ctx context.Context, manifestBundles load.Manifes
 	}
 	recoveredRuns.RemovableRunObjects = append(recoveredRuns.RemovableRunObjects, removableRunObjects...)
 	recoveredRuns.Warnings = warnings
+	for _, warning := range warnings {
+		recoveredRuns.UnknownInstallations = append(recoveredRuns.UnknownInstallations, warning.Subject)
+	}
 
 	// Pending runs that have no run object on this target
 	missingRunNotes, err := r.recordMissingRuns(ctx, installationsWithFoundRun)

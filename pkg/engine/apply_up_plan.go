@@ -90,7 +90,7 @@ func (e *Engine) applyUpPlan(ctx context.Context, stack Stack, reviewedPlan *pla
 		}
 	}
 	if request.CreateOnly {
-		if err := session.checkStackIsNew(stackRecords, recoveredRuns.RunningInstallers, services); err != nil {
+		if err := session.checkStackIsNew(stackRecords, recoveredRuns, services); err != nil {
 			return nil, err
 		}
 	}
