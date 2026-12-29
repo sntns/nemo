@@ -153,6 +153,54 @@ func TestPlanDown(t *testing.T) {
 			expectedKind: errdefs.ErrPrecondition,
 		},
 		{
+			name: "an uninstall that needs an output that is not in the records",
+			changeInput: func(input *planner.Input) {
+				setDown(input)
+				input.Uninstalls["api"] = planner.UninstallInput{
+					DependencySources: map[string]string{"db-url": "database"},
+					UnknownParameters: []string{"db-url"},
+				}
+			},
+			expectedError: "api: parameter db-url takes an output of database, but this output is not in the records\n  The uninstall of api needs this parameter.",
+			expectedRemedy: errdefs.Remedy{
+				Code:         errdefs.RemedyGiveParameterAgain,
+				Installation: "api",
+				Inputs:       []string{"db-url"},
+			},
+			expectedKind: errdefs.ErrPrecondition,
+		},
+		{
+			name: "an uninstall that needs an output whose recorded value is not valid",
+			changeInput: func(input *planner.Input) {
+				setDown(input)
+				input.Uninstalls["api"] = planner.UninstallInput{
+					DependencySources: map[string]string{"db-port": "database"},
+					UnknownParameters: []string{"db-port"},
+					InvalidOutputs:    map[string]string{"db-port": "not an integer"},
+				}
+			},
+			expectedError: "api: parameter db-port takes an output of database, which is not valid: not an integer",
+			expectedKind:  errdefs.ErrPrecondition,
+		},
+		{
+			name: "an uninstall that needs an output that an external installation does not give",
+			changeInput: func(input *planner.Input) {
+				setDown(input)
+				delete(input.Records.Installations, "database")
+				input.ExternalInstallations = []string{"database"}
+				input.Uninstalls["api"] = planner.UninstallInput{
+					DependencySources: map[string]string{"db-url": "database"},
+					UnknownParameters: []string{"db-url"},
+				}
+			},
+			expectedError: "api: parameter db-url takes an output of database, which is external and does not give this output",
+			expectedRemedy: errdefs.Remedy{
+				Code:         errdefs.RemedyGiveOutput,
+				Installation: "database",
+			},
+			expectedKind: errdefs.ErrPrecondition,
+		},
+		{
 			name: "an uninstall that starts from no outputs says so",
 			changeInput: func(input *planner.Input) {
 				setDown(input)

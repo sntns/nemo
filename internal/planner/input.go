@@ -126,6 +126,11 @@ type UninstallInput struct {
 	ServiceNames     []string
 	// OutputSources maps a parameter to the output of its own bundle that is its value.
 	OutputSources map[string]string
+	// DependencySources, UnknownParameters and InvalidOutputs are as in
+	// DesiredInstallation.
+	DependencySources map[string]string
+	UnknownParameters []string
+	InvalidOutputs    map[string]string
 	// MissingImages has the image of its installer, if the target does not have it any
 	// more.
 	MissingImages []string

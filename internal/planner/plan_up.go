@@ -57,6 +57,7 @@ func PlanUp(input Input) (*plan.Plan, error) {
 	upPlanner.planImageLoads()
 	upPlanner.planNetworkRemovals()
 	upPlanner.orderUpNodes()
+	upPlanner.checkUninstallSources()
 
 	// If only the address of a bundle changed, only the records are updated.
 	notes := slices.Clone(input.Notes)

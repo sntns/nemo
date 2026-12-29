@@ -34,6 +34,9 @@ func (b Builder) readUninstallInput(stackRecords *records.StackRecords, installa
 	if err != nil {
 		return uninstallInput, err
 	}
+	uninstallInput.DependencySources = resolvedInputs.DependencySources
+	uninstallInput.UnknownParameters = resolvedInputs.UnknownParameters
+	uninstallInput.InvalidOutputs = resolvedInputs.InvalidOutputs
 	uninstallInput.ParametersDigest = planner.DigestParameters(resolvedInputs.RecordedInputs.Parameters, resolvedInputs.DependencySources)
 	return uninstallInput, nil
 }
