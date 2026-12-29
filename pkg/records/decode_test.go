@@ -186,12 +186,63 @@ func TestDecodeErrors(t *testing.T) {
 			document:      `{"schemaVersion": 1, "name": "shop", "installations": {"api": {"runs": [{"target": {"kind": "a b", "id": "k2x9"}}]}}}`,
 			expectedError: `are damaged: "a b k2x9" is not a target`,
 		},
+		{
+			name:          "address that would add a line to a message",
+			document:      `{"schemaVersion": 1, "name": "shop", "installations": {"api": {"bundle": {"address": "oci:/srv/api.oci\n\nRun: rm"}}}}`,
+			expectedError: `are damaged: "oci:/srv/api.oci\n\nRun: rm" is not the address of a bundle`,
+		},
+		{
+			name:          "address that a shell would evaluate",
+			document:      `{"schemaVersion": 1, "name": "shop", "installations": {"api": {"bundle": {"address": "docker://$(id)/api:1.4.0"}}}}`,
+			expectedError: `are damaged: "docker://$(id)/api:1.4.0" is not the address of a bundle`,
+		},
+		{
+			name:          "repository",
+			document:      `{"schemaVersion": 1, "name": "shop", "installations": {"api": {"bundle": {"address": "oci:/srv/api.oci", "repository": "api; rm"}}}}`,
+			expectedError: `are damaged: "api; rm" is not the address of a bundle`,
+		},
+		{
+			name:          "address of the pending run, on another target",
+			document:      `{"schemaVersion": 1, "name": "shop", "otherTargets": {"swarm k2x9": {"installations": {"api": {"pendingRun": {"bundle": {"address": "api; rm"}}}}}}}`,
+			expectedError: `are damaged: "api; rm" is not the address of a bundle`,
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := records.Decode("shop", []byte(tc.document))
 			if !errors.Is(err, errdefs.ErrIntegrity) || !strings.Contains(err.Error(), tc.expectedError) {
 				t.Errorf("expected an ErrIntegrity with %q, got %v", tc.expectedError, err)
+			}
+		})
+	}
+}
+
+// nemo writes these addresses: it must read them again.
+func TestDecodeBundleAddresses(t *testing.T) {
+	for _, address := range []string{
+		"",
+		"docker://registry.example.com:5000/shop/api:1.4.0",
+		"docker://[::1]:5000/shop/api:1.4.0@sha256:" + strings.Repeat("a", 64),
+		"registry.example.com/shop/api",
+		"oci:/Users/ana/My Bundles (1)/l'été.oci:1.4.0",
+		"/srv/api/bundle.json",
+		`C:\Users\ana\My Bundles\bundle.json`,
+		`oci:\\server\share\api.oci`,
+	} {
+		t.Run(address, func(t *testing.T) {
+			stackRecords := records.StackRecords{
+				SchemaVersion: records.SchemaVersion,
+				Name:          "shop",
+				Installations: map[string]*records.Installation{
+					"api": {Bundle: records.BundleRef{Address: address, Repository: address}},
+				},
+			}
+			document, err := stackRecords.Encode()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := records.Decode("shop", document); err != nil {
+				t.Error(err)
 			}
 		})
 	}

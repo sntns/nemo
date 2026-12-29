@@ -126,8 +126,8 @@ func (escapingServiceOrchestrator) ListServices(context.Context) ([]orchestrator
 	return services, nil
 }
 
-// replaceRecordedNames gives valid names to the installations and the targets, because
-// records.Decode refuses the others.
+// replaceRecordedNames gives valid names to the installations and the targets, and valid
+// addresses to the bundles, because records.Decode refuses the others.
 func replaceRecordedNames(stackRecords *records.StackRecords) {
 	k2x9 := records.TargetID{Kind: "swarm", ID: "k2x9"}
 	p7q1 := records.TargetID{Kind: "swarm", ID: "p7q1"}
@@ -136,6 +136,10 @@ func replaceRecordedNames(stackRecords *records.StackRecords) {
 		for _, installation := range installations {
 			installation.LastAppliedRun.Target = targetID
 			installation.PendingRun.Target = targetID
+			for _, recordedBundle := range []*records.BundleRef{&installation.Bundle, &installation.PendingRun.Bundle} {
+				recordedBundle.Address = "docker://registry.example.com/shop/api:1.4.0"
+				recordedBundle.Repository = "registry.example.com/shop/api"
+			}
 			for i := range installation.Runs {
 				installation.Runs[i].Target = targetID
 			}

@@ -90,21 +90,21 @@ func formatRemedy(remedy errdefs.Remedy) string {
 	case errdefs.RemedyGiveCredential:
 		flags := []string{}
 		for _, credential := range remedy.Inputs {
-			flags = append(flags, "--credential "+credential+"=env:VARIABLE")
+			flags = append(flags, "--credential "+quoteForShell(credential)+"=env:VARIABLE")
 		}
 		return fmt.Sprintf("Add %s to the credentials of the stack or of %s in the manifest, or pass %s.", strings.Join(remedy.Inputs, ", "), remedy.Installation, strings.Join(flags, " "))
 
 	case errdefs.RemedyGiveCredentialAgain:
 		flags := []string{}
 		for _, credential := range remedy.Inputs {
-			flags = append(flags, "--credential "+credential+"=env:VARIABLE")
+			flags = append(flags, "--credential "+quoteForShell(credential)+"=env:VARIABLE")
 		}
 		return fmt.Sprintf("Pass %s, or add %s back to the credentials of the stack in the manifest until %s is uninstalled.", strings.Join(flags, " "), strings.Join(remedy.Inputs, ", "), remedy.Installation)
 
 	case errdefs.RemedyGiveParameterAgain:
 		flags := []string{}
 		for _, parameter := range remedy.Inputs {
-			flags = append(flags, "--param "+parameter+"=VALUE")
+			flags = append(flags, "--param "+quoteForShell(parameter)+"=VALUE")
 		}
 		return fmt.Sprintf("Pass %s, or add %s back to the parameters of the stack in the manifest until %s is uninstalled.", strings.Join(flags, " "), strings.Join(remedy.Inputs, ", "), remedy.Installation)
 
@@ -116,6 +116,9 @@ func formatRemedy(remedy errdefs.Remedy) string {
 
 	case errdefs.RemedyKeepImages:
 		return "Run the command without --rmi all, and remove the images on the target yourself."
+
+	case errdefs.RemedyCopyBundle:
+		return "To copy the bundle: nemo bundle copy " + quoteForShell(remedy.BundleAddress) + " docker://REGISTRY/REPOSITORY"
 
 	case errdefs.RemedyRestoreInstaller:
 		return fmt.Sprintf("If the bundle no longer exists anywhere, remove by hand the resources with the label %s=%s, then run nemo stack rm --force %s to remove the records of the whole stack.", labels.Installation, remedy.Installation, remedy.Stack)
@@ -142,8 +145,23 @@ func quoteForShell(argument string) string {
 		return argument
 	}
 	if runtime.GOOS == "windows" {
-		// cmd.exe does not know the single quote. It reads two double quotes as one.
-		return `"` + strings.ReplaceAll(argument, `"`, `""`) + `"`
+		return quoteForWindows(argument)
 	}
 	return "'" + strings.ReplaceAll(argument, "'", `'\''`) + "'"
+}
+
+// quoteForWindows quotes an argument for cmd.exe and for PowerShell, since nemo does not know
+// which one the user has.
+func quoteForWindows(argument string) string {
+	// PowerShell runs what is in $(...), even between double quotes. It also reads curly quotes
+	// as straight ones.
+	if !strings.ContainsAny(argument, "$`“”„‘’‚‛") {
+		// cmd.exe does not know the single quote. Both read two double quotes as one.
+		return `"` + strings.ReplaceAll(argument, `"`, `""`) + `"`
+	}
+	// No quote is right for both shells, and cmd.exe would run what follows such a character
+	if strings.ContainsAny(argument, "&|<>^\"‘’‚‛") {
+		return "ARGUMENT"
+	}
+	return "'" + strings.ReplaceAll(argument, "'", "''") + "'"
 }
