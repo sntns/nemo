@@ -1,5 +1,7 @@
 package records
 
+import "github.com/sntns/nemo/pkg/target"
+
 // SplitTarget returns two copies. targetStack has the records of the target, and
 // the installations that are on no target. remainingStack has the records of the
 // other targets.
@@ -29,6 +31,12 @@ func (s *StackRecords) SplitTarget(targetID TargetID) (targetStack, remainingSta
 	}
 
 	targetStack.OtherTargets = nil
+	targetStack.Addresses = nil
+	address, hasAddress := s.Addresses[targetID.String()]
+	if hasAddress {
+		targetStack.Addresses = map[string]target.Address{targetID.String(): address}
+	}
+	delete(remainingStack.Addresses, targetID.String())
 	remainingStack.SelectTarget(targetID)
 	remainingStack.Installations = map[string]*Installation{}
 	remainingStack.LastOperation = Operation{}

@@ -42,6 +42,7 @@ type Orchestrator struct {
 
 var (
 	_ orchestrator.Orchestrator   = (*Orchestrator)(nil)
+	_ orchestrator.AddressReader  = (*Orchestrator)(nil)
 	_ orchestrator.NetworkManager = (*Orchestrator)(nil)
 	_ orchestrator.VolumeManager  = (*Orchestrator)(nil)
 	_ orchestrator.ServiceReader  = (*Orchestrator)(nil)
@@ -104,6 +105,11 @@ func (compose *Orchestrator) GetIdentity(ctx context.Context) (target.Identity, 
 		return target.Identity{}, err
 	}
 	return target.Identity{Kind: Name, ID: info.ID}, nil
+}
+
+// ReadAddress returns the address of the Docker.
+func (compose *Orchestrator) ReadAddress() (target.Address, error) {
+	return dockerhost.ReadAddress(compose.endpoint)
 }
 
 // GetAccess returns what an installer needs to reach the Docker.

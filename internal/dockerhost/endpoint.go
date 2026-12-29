@@ -64,6 +64,26 @@ func ResolveEndpoint(endpoint target.Endpoint) (target.Endpoint, error) {
 	return endpoint, nil
 }
 
+// ReadAddress returns the address of an endpoint: a host, or a docker context. The
+// context "default" gives its host, because it follows DOCKER_HOST.
+func ReadAddress(endpoint target.Endpoint) (target.Address, error) {
+	isInEndpoint := endpoint.Host != "" || (endpoint.Context == "" && endpoint.Socket != "")
+	if !isInEndpoint {
+		contextName, err := findContextName(endpoint)
+		if err != nil {
+			return target.Address{}, err
+		}
+		if contextName != defaultContextName {
+			return target.Address{Context: contextName}, nil
+		}
+	}
+	resolvedEndpoint, err := ResolveEndpoint(endpoint)
+	if err != nil {
+		return target.Address{}, err
+	}
+	return target.Address{Host: resolvedEndpoint.Host}, nil
+}
+
 // DescribeEndpoint returns what a person calls the Docker of an endpoint: its
 // address, or its docker context.
 func DescribeEndpoint(endpoint target.Endpoint) string {

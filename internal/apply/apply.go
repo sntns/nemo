@@ -21,11 +21,14 @@ import (
 	"github.com/sntns/nemo/pkg/orchestrator"
 	"github.com/sntns/nemo/pkg/plan"
 	"github.com/sntns/nemo/pkg/records"
+	"github.com/sntns/nemo/pkg/target"
 )
 
 // Applier applies the plans of a stack on one target.
 type Applier struct {
 	TargetID records.TargetID
+	// Address is recorded with the target. It is empty if it is not known.
+	Address target.Address
 	// IsDockerTarget is true if the target is a Docker. A bundle that does not use
 	// this Docker leaves nothing on the target.
 	IsDockerTarget bool
@@ -68,6 +71,12 @@ func (a Applier) Apply(ctx context.Context, appliedPlan *plan.Plan, manifestBund
 	}
 	err := a.Recorder.Update(ctx, func(stackRecords *records.StackRecords) {
 		stackRecords.LastOperation = lastOperation
+		if !a.TargetID.IsZero() && !a.Address.IsZero() {
+			if stackRecords.Addresses == nil {
+				stackRecords.Addresses = map[string]target.Address{}
+			}
+			stackRecords.Addresses[a.TargetID.String()] = a.Address
+		}
 		// Record the new address of a bundle that was copied to another registry: its digest
 		// is the same, and the former address may not have it any more. An installation that
 		// has a node is recorded with its bundle when it runs.
@@ -144,6 +153,9 @@ func (a Applier) Apply(ctx context.Context, appliedPlan *plan.Plan, manifestBund
 			}
 			if appliedPlan.Direction == plan.DirectionUp && len(appliedPlan.Installations) == 0 {
 				delete(stackRecords.OtherTargets, appliedPlan.PreviousTarget)
+				if appliedPlan.PreviousTarget != a.TargetID.String() {
+					delete(stackRecords.Addresses, appliedPlan.PreviousTarget)
+				}
 			}
 		}
 		lastOperation.Status = result.Status

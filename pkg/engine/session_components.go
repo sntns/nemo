@@ -96,6 +96,7 @@ func (s *stackSession) newPlanInputBuilder(connection targetConnection, bundleLo
 	return planinput.Builder{
 		Manifest:                    s.manifest,
 		TargetID:                    connection.targetID,
+		Address:                     connection.address,
 		InstallerSupport:            connection.installerSupport(),
 		NetworkManager:              connection.networkManager,
 		VolumeManager:               connection.volumeManager,
@@ -126,6 +127,7 @@ func (s *stackSession) newStatusReader(connection targetConnection) statuses.Rea
 func (s *stackSession) newApplier(connection targetConnection, recorder *store.Recorder, previousRunIDs map[string]string) apply.Applier {
 	return apply.Applier{
 		TargetID:         connection.targetID,
+		Address:          connection.address,
 		IsDockerTarget:   connection.isDocker(),
 		NetworkManager:   connection.networkManager,
 		VolumeManager:    connection.volumeManager,

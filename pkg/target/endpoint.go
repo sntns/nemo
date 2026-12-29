@@ -61,6 +61,25 @@ func (endpoint Endpoint) String() string {
 // GoString does not show the TLS files either.
 func (endpoint Endpoint) GoString() string { return "target.Endpoint{" + endpoint.String() + "}" }
 
+// Address is the host or the context of a target, for a person. nemo never connects to
+// an address that it reads in the records.
+type Address struct {
+	Host string `json:"host,omitempty"`
+	// Context is a docker context, or a context of a kubeconfig.
+	Context string `json:"context,omitempty"`
+}
+
+// IsZero reports whether the address is empty.
+func (address Address) IsZero() bool { return address == Address{} }
+
+// String returns the host or the context, such as "ssh://vm1" or "context prod".
+func (address Address) String() string {
+	if address.Context != "" {
+		return "context " + address.Context
+	}
+	return address.Host
+}
+
 // Access is what an installer needs to reach the target. There are two ways: an
 // address, which works from anywhere, and a socket, which only works on the
 // target itself. An orchestrator gives the ways that its target has. A driver

@@ -25,8 +25,10 @@ type Input struct {
 	ExternalInstallations []string
 	// Records have the end of every run that ended. For a stack without records, the engine
 	// gives empty ones, whose serial is 0. The planner takes nil for the same.
-	Records          *records.StackRecords
-	Target           records.TargetID
+	Records *records.StackRecords
+	Target  records.TargetID
+	// Address is how this command reaches Target. It is empty if it is not known.
+	Address          target.Address
 	InstallerSupport InstallerSupport
 	// Uninstalls is what each uninstall of the plan needs, by installation.
 	Uninstalls map[string]UninstallInput

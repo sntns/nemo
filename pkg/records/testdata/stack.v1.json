@@ -283,6 +283,12 @@
       }
     }
   },
+  "addresses": {
+    "x": {
+      "host": "x",
+      "context": "x"
+    }
+  },
   "bundles": {
     "x": "x"
   }

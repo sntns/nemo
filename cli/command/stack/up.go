@@ -9,6 +9,7 @@ import (
 	"github.com/sntns/nemo/cli/command"
 	"github.com/sntns/nemo/cli/command/completion"
 	"github.com/sntns/nemo/pkg/engine"
+	"github.com/sntns/nemo/pkg/errdefs"
 	"github.com/sntns/nemo/pkg/plan"
 )
 
@@ -77,7 +78,7 @@ func runUp(ctx context.Context, nemoCli *command.NemoCli, opts upOptions) error 
 	if err != nil {
 		return err
 	}
-	progressPrinter := opts.output.NewProgressPrinter(nemoCli)
+	progressPrinter := command.NewWarningExplainer(opts.output.NewProgressPrinter(nemoCli), opts.stack)
 	if opts.stack.File == "" && !opts.dryRun {
 		unlockManifest, err := nemoCli.LockManifest(ctx, stack.Manifest.Name, "up", opts.lock, progressPrinter)
 		if err != nil {
@@ -124,6 +125,9 @@ func runUp(ctx context.Context, nemoCli *command.NemoCli, opts upOptions) error 
 		if err != nil {
 			return err
 		}
+		upPlan.Warnings = upPlan.Warnings.AddRemedyDetails(func(remedy errdefs.Remedy) string {
+			return command.ExplainWarning(remedy, opts.stack)
+		})
 		return opts.output.PrintResult(nemoCli, upPlan, upPlan.String())
 	}
 

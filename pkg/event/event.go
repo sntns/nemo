@@ -17,7 +17,11 @@
 // node, or by the command. A step inside a node only reports that it failed.
 package event
 
-import "time"
+import (
+	"time"
+
+	"github.com/sntns/nemo/pkg/errdefs"
+)
 
 // Event is one thing that happened. A component fills the fields that it knows.
 // The event bus of the command adds the time, the stack, the operation, and the node
@@ -44,6 +48,9 @@ type Event struct {
 	// the installer reported none, and only its last log lines can then tell
 	// why it failed.
 	Reason string `json:"reason,omitempty"`
+	// Remedy is what to do about a warning, or nil. Each front end writes it in its
+	// own words.
+	Remedy *errdefs.Remedy `json:"remedy,omitempty"`
 	// Current and Total are how far the step is. In a Plan event, Total is the number of
 	// services of the installation.
 	Current int64 `json:"current,omitempty"`

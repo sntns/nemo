@@ -732,7 +732,7 @@ func TestPlanUpOnChange(t *testing.T) {
 			expectedNodes: []string{"installation:api upgrade parameter log-level: info → debug"},
 		},
 		{
-			name: "what another target has is not here: it is said, once",
+			name: "what another target has is not here: a warning says it",
 			changeInput: func(input *planner.Input) {
 				setReadyStatuses(input)
 				input.Target = otherTarget
@@ -745,12 +745,17 @@ func TestPlanUpOnChange(t *testing.T) {
 			expectedWarning: "shop: the stack is also installed on swarm k2x9 (api, database): only swarm p7q1 will change",
 		},
 		{
-			name: "once some of it is here, nothing more is said of the other",
+			name: "each up warns of each other target, with its address",
 			changeInput: func(input *planner.Input) {
 				setReadyStatuses(input)
-				input.Records.OtherTargets = map[string]*records.TargetRecords{"swarm p7q1": {Installations: map[string]*records.Installation{"api": {LastAppliedRun: records.Run{Action: "install", Target: otherTarget}}}}}
+				input.Records.OtherTargets = map[string]*records.TargetRecords{
+					"swarm p7q1": {Installations: map[string]*records.Installation{"api": {LastAppliedRun: records.Run{Action: "install", Target: otherTarget}}}},
+					"swarm z1":   {Installations: map[string]*records.Installation{"api": {LastAppliedRun: records.Run{Action: "install", Target: records.TargetID{Kind: "swarm", ID: "z1"}}}}},
+				}
+				input.Records.Addresses = map[string]target.Address{"swarm z1": {Host: "ssh://vm2"}}
 			},
-			expectedNodes: nil,
+			expectedNodes:   nil,
+			expectedWarning: "shop: the stack is also installed on swarm z1 at ssh://vm2 (api): only swarm k2x9 will change",
 		},
 		{
 			name: "a stack that moves is installed here, and each up says what stays there",

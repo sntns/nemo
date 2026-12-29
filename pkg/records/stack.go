@@ -2,7 +2,8 @@
 // that it installed. There is one JSON document per stack, like the state of
 // Terraform. The document has what is installed, the inputs, the last runs, and
 // the outputs in clear. It never has the value of a credential or of a secret
-// parameter, nor how to reach the target.
+// parameter, nor what is needed to reach a target: it only has its address, to
+// show it.
 //
 // Store is the interface to the place where the document is saved. The
 // package internal/store reads and writes the document through it.
@@ -40,6 +41,10 @@ type StackRecords struct {
 	// of its ID, such as "swarm k2x9". The same stack on two Dockers is two
 	// separate stacks, as with docker compose.
 	OtherTargets map[string]*TargetRecords `json:"otherTargets,omitempty"`
+	// Addresses has the address that the last up or down of each target used. The
+	// key is the text of its ID. nemo shows it to the user and never connects to it:
+	// anybody who can write the records can change it.
+	Addresses map[string]target.Address `json:"addresses,omitempty"`
 	// Bundles has the bundle.json of the installations, by digest.
 	Bundles map[string]json.RawMessage `json:"bundles,omitempty"`
 }

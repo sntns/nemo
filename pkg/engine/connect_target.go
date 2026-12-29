@@ -40,6 +40,10 @@ func (s *stackSession) connectTarget(ctx context.Context, subject string) (targe
 		return targetConnection{}, err
 	}
 
+	address, err := s.readTargetAddress()
+	if err != nil {
+		return targetConnection{}, err
+	}
 	networkManager, _ := s.orchestrator.(orchestrator.NetworkManager)
 	volumeManager, _ := s.orchestrator.(orchestrator.VolumeManager)
 	serviceReader, _ := s.orchestrator.(orchestrator.ServiceReader)
@@ -48,6 +52,7 @@ func (s *stackSession) connectTarget(ctx context.Context, subject string) (targe
 	return targetConnection{
 		orchestrator: s.orchestrator,
 		targetID:     targetID,
+		address:      address,
 		getAccess: sync.OnceValues(func() (target.Access, error) {
 			return s.orchestrator.GetAccess(ctx)
 		}),

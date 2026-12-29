@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/sntns/nemo/pkg/records"
+	"github.com/sntns/nemo/pkg/target"
 )
 
 // The stack would be listed with the last command of a target that it does not have
@@ -18,6 +19,10 @@ func TestRemoveTargetForgetsItsLastOperation(t *testing.T) {
 				"api": {LastAppliedRun: records.Run{Action: records.ActionInstall, Status: records.Succeeded, Target: dev}},
 			},
 			LastOperation: records.Operation{Name: "up", User: "ana"},
+			Addresses: map[string]target.Address{
+				"swarm dev":  {Host: "ssh://dev"},
+				"swarm prod": {Host: "ssh://prod"},
+			},
 		}
 		stackRecords.SelectTarget(prod)
 		stackRecords.Installations["api"] = &records.Installation{
@@ -44,6 +49,9 @@ func TestRemoveTargetForgetsItsLastOperation(t *testing.T) {
 		stackRecords.RemoveTarget(dev)
 		if stackRecords.LastOperation.User != "bob" {
 			t.Errorf("expected the last operation of prod, got %+v", stackRecords.LastOperation)
+		}
+		if len(stackRecords.Addresses) != 1 || stackRecords.Addresses["swarm prod"].Host != "ssh://prod" {
+			t.Errorf("expected only the address of prod, got %v", stackRecords.Addresses)
 		}
 	})
 

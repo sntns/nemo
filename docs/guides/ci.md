@@ -29,7 +29,7 @@ A pipeline often runs on a new machine each time. The records in the home of nem
 ```yaml
 # deploy/staging.yaml
 schemaVersion: 1
-name: shop
+name: shop-staging
 records: s3://shop-deployments/records?region=eu-west-1
 target:
   orchestrator: swarm
@@ -56,7 +56,7 @@ Give the access keys of the bucket in the variables of the job, such as `AWS_ACC
 nemo up -f deploy/staging.yaml
 ```
 
-Keep one manifest for each environment in Git. To deploy a new version, change it in the manifest and run `nemo up`. To deploy one bundle alone, name it: `nemo up -f deploy/staging.yaml api`.
+Keep one manifest for each environment in Git, and give each stack its own name, such as `shop-staging`. To deploy a new version, change it in the manifest and run `nemo up`. To deploy one bundle alone, name it: `nemo up -f deploy/staging.yaml api`.
 
 ### Show the plan in a pull request
 

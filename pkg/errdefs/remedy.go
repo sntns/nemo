@@ -9,6 +9,10 @@ type Remedy struct {
 	Installation string     `json:"installation,omitempty"`
 	// Target is the kind and the ID of a target, such as "swarm k2x9".
 	Target string `json:"target,omitempty"`
+	// Host or Context is the last known address of Target. Both are empty if it is
+	// not known.
+	Host    string `json:"host,omitempty"`
+	Context string `json:"context,omitempty"`
 	// Inputs are the names of the credentials or of the parameters to give.
 	Inputs []string `json:"inputs,omitempty"`
 	// Dependency is the alias of a dependency in the bundle of Installation.
@@ -40,6 +44,10 @@ const (
 	// RemedyReadRunResult: use Target, which has the end of a run of Stack, so that
 	// nemo can read it.
 	RemedyReadRunResult RemedyCode = "read run result"
+	// RemedyUninstallFromTarget: uninstall Stack from Target, which is at Host or in
+	// Context, if it is no longer wanted there. If both are empty, the manifest has to
+	// give this target again.
+	RemedyUninstallFromTarget RemedyCode = "uninstall from target"
 	// RemedyFindRecords: use the records of what is running, which are in another
 	// place.
 	RemedyFindRecords RemedyCode = "find records"

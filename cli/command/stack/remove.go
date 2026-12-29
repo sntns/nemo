@@ -15,14 +15,16 @@ import (
 	"github.com/sntns/nemo/pkg/engine"
 	"github.com/sntns/nemo/pkg/errdefs"
 	"github.com/sntns/nemo/pkg/event"
+	"github.com/sntns/nemo/pkg/manifest"
 	"github.com/sntns/nemo/pkg/records"
 )
 
 type removeOptions struct {
-	name   string
-	target string
-	force  bool
-	lock   command.LockOptions
+	name    string
+	target  string
+	records string
+	force   bool
+	lock    command.LockOptions
 }
 
 func newRemoveCommand(nemoCli *command.NemoCli) *cobra.Command {
@@ -34,9 +36,11 @@ func newRemoveCommand(nemoCli *command.NemoCli) *cobra.Command {
 		Short:   "Remove the saved manifest and the records of a stack, without uninstalling anything",
 		Long: `Remove the saved manifest of a stack, and its records for all its targets. Nothing is uninstalled:
 run nemo down first, or add --force to leave what is installed. With --target, only the records of
-this target are removed, and the manifest stays saved. This is for a target that no longer exists.`,
+this target are removed, and the manifest stays saved. This is for a target that no longer exists.
+With --records, only the records of that place are removed. This is for a stack that is not saved.`,
 		Example: `  nemo stack rm shop
-  nemo stack rm shop --target swarm:k2x9 --force`,
+  nemo stack rm shop --target swarm:k2x9 --force
+  nemo stack rm shop --target swarm:k2x9 --force --records s3://shop-deployments/records`,
 		Args:              command.ExactArgs(1),
 		ValidArgsFunction: completion.StackNames(nemoCli),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -48,6 +52,7 @@ this target are removed, and the manifest stays saved. This is for a target that
 
 	flags := cmd.Flags()
 	flags.StringVar(&opts.target, "target", "", "remove only the records of this `TARGET`, written as in nemo stack ls: swarm:k2x9")
+	flags.StringVar(&opts.records, "records", "", "the `LOCATION` of the records, such as s3://BUCKET/PREFIX, if no saved manifest gives it")
 	flags.BoolVar(&opts.force, "force", false, "remove the records even if the stack is installed: its services keep running, but nemo no longer manages them")
 	opts.lock.AddFlags(flags)
 	return cmd
@@ -62,7 +67,13 @@ func runRemove(ctx context.Context, nemoCli *command.NemoCli, opts removeOptions
 	if err != nil {
 		return err
 	}
-	if stack.Manifest == nil {
+	if opts.records != "" {
+		stack = engine.Stack{Manifest: &manifest.Manifest{
+			Name:    opts.name,
+			Records: opts.records,
+		}}
+	}
+	if stack.Manifest == nil || opts.records != "" {
 		stackRecords, _, err := nemoEngine.GetRecords(ctx, stack)
 		if err == nil && stackRecords == nil {
 			return errdefs.Errorf(errdefs.ErrNotFound, "stack %s not found: to list the stacks, run nemo stack ls", opts.name)
@@ -76,15 +87,17 @@ func runRemove(ctx context.Context, nemoCli *command.NemoCli, opts removeOptions
 		return err
 	}
 	defer unlockManifest()
-	stack, err = nemoCli.GetStack(command.StackOptions{Name: opts.name})
-	if err != nil {
-		return err
+	if opts.records == "" {
+		stack, err = nemoCli.GetStack(command.StackOptions{Name: opts.name})
+		if err != nil {
+			return err
+		}
 	}
 
 	// Find the records. They are in the place that the manifest gives. The home still has
 	// those of the targets where no command ran since the manifest gives this place.
 	places := []engine.Stack{stack}
-	if stack.Manifest != nil && stack.Manifest.Records != "" {
+	if stack.Manifest != nil && stack.Manifest.Records != "" && opts.records == "" {
 		places = append(places, engine.Stack{Name: opts.name})
 	}
 	recordedStacks := []engine.Stack{}
@@ -131,12 +144,15 @@ func runRemove(ctx context.Context, nemoCli *command.NemoCli, opts removeOptions
 		})
 		if errors.Is(err, errdefs.ErrPrecondition) {
 			downCommand := "nemo down -f FILE"
-			if stack.Manifest != nil {
+			if stack.Manifest != nil && opts.records == "" {
 				downCommand = "nemo down --stack " + opts.name
 			}
 			removeCommand := "nemo stack rm " + opts.name
 			if opts.target != "" {
 				removeCommand += " --target " + opts.target
+			}
+			if opts.records != "" {
+				removeCommand += " --records " + opts.records
 			}
 			return fmt.Errorf("%w\n  Uninstall the stack first: %s\n  To remove the records without uninstalling anything: %s --force", err, downCommand, removeCommand)
 		}
@@ -155,7 +171,7 @@ func runRemove(ctx context.Context, nemoCli *command.NemoCli, opts removeOptions
 			return err
 		}
 	}
-	if opts.target != "" {
+	if opts.target != "" || opts.records != "" {
 		return nil
 	}
 	return nemoCli.ManifestStore().Remove(opts.name)

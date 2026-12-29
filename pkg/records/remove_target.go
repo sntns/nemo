@@ -22,6 +22,7 @@ func (s *StackRecords) RemoveTarget(targetID TargetID) {
 		s.LastOperation = Operation{}
 	}
 	delete(s.OtherTargets, targetID.String())
+	delete(s.Addresses, targetID.String())
 	for installationName, installation := range s.Installations {
 		if installation.TargetID() == targetID {
 			delete(s.Installations, installationName)

@@ -51,10 +51,12 @@ type FakeTarget struct {
 type FakeOrchestrator struct {
 	*FakeTarget
 	stackName string
+	endpoint  target.Endpoint
 }
 
 var (
 	_ orchestrator.Orchestrator   = (*FakeOrchestrator)(nil)
+	_ orchestrator.AddressReader  = (*FakeOrchestrator)(nil)
 	_ orchestrator.NetworkManager = (*FakeOrchestrator)(nil)
 	_ orchestrator.VolumeManager  = (*FakeOrchestrator)(nil)
 	_ orchestrator.ServiceReader  = (*FakeOrchestrator)(nil)
@@ -80,7 +82,9 @@ func NewFakeTarget(identity target.Identity) *FakeTarget {
 
 // Open opens the fake for the stack of a manifest.
 func (fake *FakeTarget) Open(config plugin.Config) (orchestrator.Orchestrator, error) {
-	return fake.OpenStack(config.Stack), nil
+	openedOrchestrator := fake.OpenStack(config.Stack)
+	openedOrchestrator.endpoint = config.Endpoint
+	return openedOrchestrator, nil
 }
 
 // OpenStack opens the fake for a stack.
@@ -112,6 +116,11 @@ func (fake *FakeTarget) Capabilities() target.Capabilities {
 // GetIdentity returns the identity given to NewFakeTarget.
 func (fake *FakeTarget) GetIdentity(context.Context) (target.Identity, error) {
 	return fake.identity, nil
+}
+
+// ReadAddress returns the address of the manifest, if any.
+func (fake *FakeOrchestrator) ReadAddress() (target.Address, error) {
+	return target.Address{Host: fake.endpoint.Host, Context: fake.endpoint.Context}, nil
 }
 
 // GetAccess returns the socket of a Docker.

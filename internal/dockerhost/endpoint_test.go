@@ -251,3 +251,54 @@ func createContext(t *testing.T, name, host, ca string) {
 		t.Fatal(err)
 	}
 }
+
+func TestReadAddress(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		environment string
+		endpoint    target.Endpoint
+		expected    target.Address
+	}{
+		{
+			name:     "the host of the manifest",
+			endpoint: target.Endpoint{Host: "ssh://vm1"},
+			expected: target.Address{Host: "ssh://vm1"},
+		},
+		{
+			name:     "the socket of the manifest",
+			endpoint: target.Endpoint{Socket: "/run/docker.sock"},
+			expected: target.Address{Host: "unix:///run/docker.sock"},
+		},
+		{
+			name:     "the context of the manifest",
+			endpoint: target.Endpoint{Context: "prod"},
+			expected: target.Address{Context: "prod"},
+		},
+		{
+			name:        "DOCKER_HOST without a scheme",
+			environment: "vm1:2375",
+			expected:    target.Address{Host: "tcp://vm1:2375"},
+		},
+		{
+			name:        "the default context, which follows DOCKER_HOST",
+			environment: "ssh://prod",
+			endpoint:    target.Endpoint{Context: "default"},
+			expected:    target.Address{Host: "ssh://prod"},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("DOCKER_CONFIG", t.TempDir())
+			t.Setenv("DOCKER_CONTEXT", "")
+			t.Setenv("DOCKER_TLS_VERIFY", "")
+			t.Setenv("DOCKER_TLS", "")
+			t.Setenv("DOCKER_HOST", test.environment)
+			address, err := dockerhost.ReadAddress(test.endpoint)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if address != test.expected {
+				t.Errorf("expected %+v, got %+v", test.expected, address)
+			}
+		})
+	}
+}

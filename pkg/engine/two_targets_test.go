@@ -247,12 +247,16 @@ func TestUpStackThatMovesToAnotherTarget(t *testing.T) {
 	// Given a stack on a first target
 	world := newFakeWorld(t)
 	stack := Stack{
-		Manifest: decodeManifest(t, shopManifest),
+		Manifest: decodeManifest(t, strings.Replace(shopManifest, "  orchestrator: swarm\n", "  orchestrator: swarm\n  host: ssh://vm1\n", 1)),
 		Records:  memory.New(nil),
 	}
 	options := UpOptions{Policy: plan.PolicyOnChange, PreviousTargetID: testTargetID}
 	if _, err := world.engine.Up(t.Context(), stack, options); err != nil {
 		t.Fatal(err)
+	}
+
+	if _, hasAddress := loadStackRecords(t, world, stack).Addresses["swarm k2x9"]; !hasAddress {
+		t.Error("expected the address of the first target")
 	}
 
 	// When its install on another target fails, then the records have both targets
@@ -275,7 +279,7 @@ func TestUpStackThatMovesToAnotherTarget(t *testing.T) {
 	if len(reviewedPlan.Warnings) != 1 {
 		t.Fatalf("expected one warning, got %v", reviewedPlan.Warnings)
 	}
-	checkErrorContains(t, reviewedPlan.Warnings, "the stack is also installed on swarm k2x9 (api, database)")
+	checkErrorContains(t, reviewedPlan.Warnings, "the stack is also installed on swarm k2x9 at ssh://vm1 (api, database)")
 
 	// When its install succeeds, then the records forget the first
 	if _, err := world.engine.Apply(t.Context(), stack, reviewedPlan, ApplyOptions{}); err != nil {

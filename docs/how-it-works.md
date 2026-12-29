@@ -157,7 +157,7 @@ If the declaration of a network changes, nemo creates the network again and puts
 
 ## Taking a stack down
 
-`nemo down` uninstalls the installations of the stack, each one after those that depend on it. It uses the bundles that are recorded, not those of the manifest: they know what they installed. It still needs the manifest, because the records do not have the address of the target.
+`nemo down` uninstalls the installations of the stack, each one after those that depend on it. It uses the bundles that are recorded, not those of the manifest: they know what they installed. It still needs the manifest, which says where the stack is and gives the secrets again.
 
 | After `nemo down` | To remove it too |
 |---|---|
@@ -184,6 +184,7 @@ nemo reads the secrets when a command needs them, and does not write them:
 
 - For a credential or a sensitive parameter, the records have a salted digest. It tells nemo that the secret changed, not what it is.
 - In what the installers print, nemo replaces the secrets of the run.
+- For each target, the records have the last address, without its password. nemo shows it, and never connects to it by itself.
 - `nemo up` uses the logins of `docker login` to pull images, and does not record them.
 
 While an installer runs, its container or its job has the secrets that it needs. nemo removes it at the end of the run.

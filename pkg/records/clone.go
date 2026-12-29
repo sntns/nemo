@@ -12,6 +12,7 @@ func (s *StackRecords) Clone() *StackRecords {
 	}
 	clone := *s
 	clone.Bundles = maps.Clone(s.Bundles)
+	clone.Addresses = maps.Clone(s.Addresses)
 	clone.Installations = cloneInstallations(s.Installations)
 	clone.OtherTargets = nil
 	if len(s.OtherTargets) > 0 {

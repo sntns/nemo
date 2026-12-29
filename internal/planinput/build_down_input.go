@@ -66,6 +66,7 @@ func (b Builder) BuildDownInput(ctx context.Context, request plan.Request, stack
 		Uninstalls:                  uninstallInputs,
 		Records:                     stackRecords,
 		Target:                      b.TargetID,
+		Address:                     b.Address,
 		InstallerSupport:            b.InstallerSupport,
 		InstallationsWithServices:   b.InstallationsWithServices,
 		ServicesWithoutInstallation: b.ServicesWithoutInstallation,
