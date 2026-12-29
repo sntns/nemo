@@ -265,6 +265,65 @@ func TestUpCreateOnly(t *testing.T) {
 	}
 }
 
+// A stack that exists is another one's, such as that of another Terraform configuration: to
+// record how its runs ended is not for the command that is refused.
+func TestCreateOnlyWritesNothingOnStackThatExists(t *testing.T) {
+	createOptions := UpOptions{CreateOnly: true}
+	tests := []struct {
+		name   string
+		create func(t *testing.T, engine *Engine, stack Stack) error
+	}{
+		{
+			name: "up",
+			create: func(t *testing.T, engine *Engine, stack Stack) error {
+				t.Helper()
+				_, err := engine.Up(t.Context(), stack, createOptions)
+				return err
+			},
+		},
+		{
+			name: "apply of a plan",
+			create: func(t *testing.T, engine *Engine, stack Stack) error {
+				t.Helper()
+				reviewedPlan, err := engine.PlanUp(t.Context(), stack, createOptions)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, err = engine.Apply(t.Context(), stack, reviewedPlan, ApplyOptions{})
+				return err
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Given a stack whose last upgrade was killed, and ended
+			world := newFakeWorld(t)
+			recordsStore := memory.New(nil)
+			stack := Stack{
+				Manifest: decodeManifest(t, manifestWithoutAPI),
+				Records:  recordsStore,
+			}
+			if _, err := world.engine.Up(t.Context(), stack, UpOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			recordKilledRun(t, world, recordsStore, "database", "16.2.0", "01KILLED", "upgrade")
+			addRunObject(world, "database", "01KILLED", "upgrade", driver.StateExited, driver.Exit{})
+			formerDocument := string(recordsStore.Document())
+
+			// When it is created
+			err := test.create(t, world.engine, stack)
+
+			// Then it is refused, and the records are the same
+			if !errors.Is(err, errdefs.ErrAlreadyExists) {
+				t.Errorf("expected error %v, got %v", errdefs.ErrAlreadyExists, err)
+			}
+			if document := string(recordsStore.Document()); document != formerDocument {
+				t.Errorf("expected the same records, got %s", document)
+			}
+		})
+	}
+}
+
 // The bundle of web is not published yet: only an up of web needs it.
 func TestUpOneInstallationOfAnIncompleteStack(t *testing.T) {
 	world := newFakeWorld(t)
