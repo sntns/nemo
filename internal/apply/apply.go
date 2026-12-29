@@ -24,6 +24,9 @@ import (
 	"github.com/sntns/nemo/pkg/target"
 )
 
+// maxParallelLoads is how many images are sent to the target at once.
+const maxParallelLoads = 4
+
 // Applier applies the plans of a stack on one target.
 type Applier struct {
 	TargetID records.TargetID
@@ -103,12 +106,17 @@ func (a Applier) Apply(ctx context.Context, appliedPlan *plan.Plan, manifestBund
 	}
 	graphNodes := []graph.Node{}
 	for _, node := range appliedPlan.Nodes {
-		graphNodes = append(graphNodes, graph.Node{
+		graphNode := graph.Node{
 			ID:        node.ID,
 			DependsOn: node.DependsOn,
-		})
+		}
+		if node.Action == plan.ActionLoad {
+			graphNode.Group = string(node.Action)
+		}
+		graphNodes = append(graphNodes, graphNode)
 	}
-	_, err = graph.Walk(ctx, graphNodes, execution.onNodeEnded, execution.runNode)
+	maxRunningByGroup := map[string]int{string(plan.ActionLoad): maxParallelLoads}
+	_, err = graph.Walk(ctx, graphNodes, maxRunningByGroup, execution.onNodeEnded, execution.runNode)
 	if err != nil {
 		// The nodes cannot be put in order, as in a cycle: none ran. A node that fails is not
 		// an error here, but in its result.

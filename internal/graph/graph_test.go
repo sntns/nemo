@@ -20,7 +20,7 @@ func TestWalkRunsDependenciesFirst(t *testing.T) {
 	}
 	var mu sync.Mutex
 	var startedNodes []string
-	results, err := graph.Walk(t.Context(), nodes, nil, func(_ context.Context, id string) error {
+	results, err := graph.Walk(t.Context(), nodes, nil, nil, func(_ context.Context, id string) error {
 		mu.Lock()
 		defer mu.Unlock()
 		startedNodes = append(startedNodes, id)
@@ -41,6 +41,53 @@ func TestWalkRunsDependenciesFirst(t *testing.T) {
 	}
 }
 
+// Many images are loaded while the installers run: the first installer starts as soon as its
+// own images are there.
+func TestWalkWithALimitedGroup(t *testing.T) {
+	nodes := []graph.Node{
+		{ID: "image of database", Group: "images"},
+		{ID: "image of cache", Group: "images"},
+		{ID: "image of api", Group: "images"},
+		{ID: "api", DependsOn: []string{"database", "image of api"}},
+		{ID: "database", DependsOn: []string{"image of database"}},
+		{ID: "cache", DependsOn: []string{"image of cache"}},
+	}
+	var mu sync.Mutex
+	var startedImages []string
+	runningImages := 0
+	databaseStarted := make(chan struct{})
+	_, err := graph.Walk(t.Context(), nodes, map[string]int{"images": 1}, nil, func(ctx context.Context, id string) error {
+		if id == "database" {
+			close(databaseStarted)
+		}
+		if !strings.HasPrefix(id, "image of ") {
+			return nil
+		}
+		mu.Lock()
+		startedImages = append(startedImages, id)
+		runningImages++
+		if runningImages > 1 {
+			t.Errorf("expected one image at once, got %d", runningImages)
+		}
+		mu.Unlock()
+		if id == "image of api" {
+			<-databaseStarted
+		}
+		mu.Lock()
+		runningImages--
+		mu.Unlock()
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	expectedImages := []string{"image of database", "image of cache", "image of api"}
+	if !slices.Equal(startedImages, expectedImages) {
+		t.Errorf("expected the images to start in the order given, %v, got %v", expectedImages, startedImages)
+	}
+}
+
 func TestWalkWhenANodeFails(t *testing.T) {
 	apiError := errors.New("api failed")
 	nodes := []graph.Node{
@@ -50,7 +97,7 @@ func TestWalkWhenANodeFails(t *testing.T) {
 		{ID: "database"},
 		{ID: "cache", DependsOn: []string{"database"}},
 	}
-	results, err := graph.Walk(t.Context(), nodes, nil, func(_ context.Context, id string) error {
+	results, err := graph.Walk(t.Context(), nodes, nil, nil, func(_ context.Context, id string) error {
 		if id == "api" {
 			return apiError
 		}
@@ -82,7 +129,7 @@ func TestWalkWhenCanceled(t *testing.T) {
 		{ID: "upgrade", DependsOn: []string{"recreate"}},
 		{ID: "report", DependsOn: []string{"upgrade"}},
 	}
-	results, err := graph.Walk(ctx, nodes, nil, func(ctx context.Context, _ string) error {
+	results, err := graph.Walk(ctx, nodes, nil, nil, func(ctx context.Context, _ string) error {
 		cancel()
 		<-ctx.Done()
 		return ctx.Err()
@@ -102,7 +149,7 @@ func TestWalkWhenCanceled(t *testing.T) {
 func TestWalkWhenANodeFailsAfterACancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	apiError := errors.New("no space left on device")
-	results, err := graph.Walk(ctx, []graph.Node{{ID: "api"}}, nil, func(context.Context, string) error {
+	results, err := graph.Walk(ctx, []graph.Node{{ID: "api"}}, nil, nil, func(context.Context, string) error {
 		cancel()
 		return apiError
 	})
@@ -141,7 +188,7 @@ func TestWalkRefusesAnInvalidGraph(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := graph.Walk(t.Context(), test.nodes, nil, func(context.Context, string) error {
+			_, err := graph.Walk(t.Context(), test.nodes, nil, nil, func(context.Context, string) error {
 				t.Error("expected no node to run")
 				return nil
 			})
