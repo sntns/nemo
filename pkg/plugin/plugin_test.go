@@ -105,7 +105,7 @@ func TestDecodeSettings(t *testing.T) {
 		},
 		"a text for a list, inside a value": {
 			block:         `{"address": "a", "volumes": [{"paths": "/data"}]}`,
-			expectedError: "installer.nomad.volumes.paths: expected a list",
+			expectedError: "installer.nomad.volumes.0.paths: expected a list",
 		},
 		"an unknown key inside a value": {
 			block:         `{"address": "a", "volumes": [{"path": "/data"}]}`,
