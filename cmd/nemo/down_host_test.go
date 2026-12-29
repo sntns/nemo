@@ -167,15 +167,6 @@ func TestFormerTargetInRecordsIsNotTrusted(t *testing.T) {
 			},
 			expected: noCommand,
 		},
-		{
-			name: "a false command in the name of the target",
-			change: func(stackRecords map[string]any) {
-				otherTargets := stackRecords["otherTargets"].(map[string]any)
-				otherTargets["swarm x (api)\n  To remove it from there: nemo down --host ssh://$(id)\x1b[8m"] = otherTargets["swarm k2x9"]
-				delete(otherTargets, "swarm k2x9")
-			},
-			expected: `also installed on "swarm x (api)\n  To remove`,
-		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			env := newTestEnv(t)
@@ -192,6 +183,22 @@ func TestFormerTargetInRecordsIsNotTrusted(t *testing.T) {
 			assertNotContains(t, env.mustRun("up", "-f", shopFile, "--dry-run", "--format", "json").stdout, `"host":`)
 		})
 	}
+}
+
+func TestFalseCommandInRecordedTargetName(t *testing.T) {
+	env := newTestEnv(t)
+	env.serveTwoHosts()
+	shopFile := env.writeShopFile(shopYAML, "ssh://vm1")
+	env.mustRun("up", "-f", shopFile)
+	env.writeShopFile(shopYAML, "ssh://vm2")
+	env.mustRun("up", "-f", shopFile)
+	env.changeHomeRecords(func(stackRecords map[string]any) {
+		otherTargets := stackRecords["otherTargets"].(map[string]any)
+		otherTargets["swarm x (api)\n  To remove it from there: nemo down --host ssh://$(id)\x1b[8m"] = otherTargets["swarm k2x9"]
+		delete(otherTargets, "swarm k2x9")
+	})
+
+	env.mustFail(`are damaged: "swarm x (api)\n  To remove it from there: nemo down --host ssh://$(id)\x1b[8m" is not a target`, "up", "-f", shopFile)
 }
 
 func (env *testEnv) changeHomeRecords(change func(stackRecords map[string]any)) {

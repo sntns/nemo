@@ -12,6 +12,7 @@ import (
 
 	"github.com/sntns/nemo/pkg/errdefs"
 	"github.com/sntns/nemo/pkg/records"
+	"github.com/sntns/nemo/pkg/target"
 )
 
 // A key that changes in the document needs another SchemaVersion. UPDATE_GOLDEN=1
@@ -19,6 +20,7 @@ import (
 func TestStackJSON(t *testing.T) {
 	stackRecords := &records.StackRecords{}
 	fillValue(reflect.ValueOf(stackRecords).Elem())
+	replaceTargets(stackRecords, records.TargetID{Kind: "swarm", ID: "k2x9"})
 	document, err := stackRecords.Encode()
 	if err != nil {
 		t.Fatal(err)
@@ -45,6 +47,19 @@ func TestStackJSON(t *testing.T) {
 	if !reflect.DeepEqual(decodedRecords, stackRecords) {
 		t.Errorf("expected %+v once decoded, got %+v", stackRecords, decodedRecords)
 	}
+}
+
+// replaceTargets gives a valid target to every run and every map, because Decode refuses the
+// others.
+func replaceTargets(stackRecords *records.StackRecords, targetID records.TargetID) {
+	installations := []*records.Installation{stackRecords.Installations["x"], stackRecords.OtherTargets["x"].Installations["x"]}
+	for _, installation := range installations {
+		installation.LastAppliedRun.Target = targetID
+		installation.PendingRun.Target = targetID
+		installation.Runs[0].Target = targetID
+	}
+	stackRecords.OtherTargets = map[string]*records.TargetRecords{targetID.String(): stackRecords.OtherTargets["x"]}
+	stackRecords.Addresses = map[string]target.Address{targetID.String(): stackRecords.Addresses["x"]}
 }
 
 // fillValue sets every field, so that a field that is added is in the golden file.
@@ -141,6 +156,36 @@ func TestDecodeErrors(t *testing.T) {
 			document:      `{"schemaVersion": 1, "name": "shop", "otherTargets": {"swarm k2x9": {"installations": {"api": null}}}}`,
 			expectedError: "are damaged: installation api on swarm k2x9 is empty",
 		},
+		{
+			name:          "installation name that would add a line to a message",
+			document:      `{"schemaVersion": 1, "name": "shop", "installations": {"api\n\nRun: rm": {}}}`,
+			expectedError: `are damaged: "api\n\nRun: rm" is not the name of an installation`,
+		},
+		{
+			name:          "installation name on another target",
+			document:      `{"schemaVersion": 1, "name": "shop", "otherTargets": {"swarm k2x9": {"installations": {"$(id)": {}}}}}`,
+			expectedError: `are damaged: "$(id)" is not the name of an installation`,
+		},
+		{
+			name:          "target that would add a line to a message",
+			document:      `{"schemaVersion": 1, "name": "shop", "otherTargets": {"swarm k2x9\nRun: rm": {}}}`,
+			expectedError: `are damaged: "swarm k2x9\nRun: rm" is not a target`,
+		},
+		{
+			name:          "target of the last run, that Terraform would evaluate",
+			document:      `{"schemaVersion": 1, "name": "shop", "installations": {"api": {"lastAppliedRun": {"target": {"kind": "swarm", "id": "${file(1)}"}}}}}`,
+			expectedError: `are damaged: "swarm ${file(1)}" is not a target`,
+		},
+		{
+			name:          "target of the pending run",
+			document:      `{"schemaVersion": 1, "name": "shop", "installations": {"api": {"pendingRun": {"target": {"kind": "swarm", "id": "` + "`id`" + `"}}}}}`,
+			expectedError: "are damaged: \"swarm `id`\" is not a target",
+		},
+		{
+			name:          "target of a run",
+			document:      `{"schemaVersion": 1, "name": "shop", "installations": {"api": {"runs": [{"target": {"kind": "a b", "id": "k2x9"}}]}}}`,
+			expectedError: `are damaged: "a b k2x9" is not a target`,
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -149,5 +194,22 @@ func TestDecodeErrors(t *testing.T) {
 				t.Errorf("expected an ErrIntegrity with %q, got %v", tc.expectedError, err)
 			}
 		})
+	}
+}
+
+// The records that a person or another program wrote may have a target without a map.
+func TestDecodeTargetWithoutInstallations(t *testing.T) {
+	stackRecords, err := records.Decode("shop", []byte(`{
+		"schemaVersion": 1,
+		"name": "shop",
+		"installations": {"api": {"lastAppliedRun": {"action": "install", "target": {"kind": "swarm", "id": "k2x9"}}}},
+		"otherTargets": {"swarm k2x9": {}}
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stackRecords.SelectTarget(records.TargetID{Kind: "swarm", ID: "p7q1"})
+	if stackRecords.OtherTargets["swarm k2x9"].Installations["api"] == nil {
+		t.Errorf("expected api on swarm k2x9, got %+v", stackRecords.OtherTargets["swarm k2x9"])
 	}
 }

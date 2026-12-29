@@ -100,7 +100,8 @@ func describeVolumeChange(volume Volume) string {
 }
 
 // listVolumeChanges returns the driver and the options that differ between a volume as it
-// is and as it is declared.
+// is and as it is declared. An option may have a password, such as those of a CIFS volume, so
+// its value is not shown.
 func listVolumeChanges(volume Volume) []string {
 	formerVolume := volume.Inspection.Volume
 	var changes []string
@@ -112,7 +113,7 @@ func listVolumeChanges(volume Volume) []string {
 	slices.Sort(options)
 	for _, option := range slices.Compact(options) {
 		if formerVolume.Options[option] != volume.Options[option] {
-			changes = append(changes, fmt.Sprintf("option %s %q, now %q", option, formerVolume.Options[option], volume.Options[option]))
+			changes = append(changes, "option "+option)
 		}
 	}
 	return changes

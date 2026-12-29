@@ -2,8 +2,17 @@ package records
 
 import (
 	"encoding/json"
+	"fmt"
+	"regexp"
 
 	"github.com/sntns/nemo/pkg/errdefs"
+)
+
+// Other people can write the records. Their names are shown in messages, some of them in a
+// command to copy, so they have no space, no line break and no quote.
+var (
+	installationNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]*$`)
+	targetPattern           = regexp.MustCompile(`^[a-z0-9_-]+ [a-zA-Z0-9._:@/+-]+$`)
 )
 
 // Decode reads the document of a stack. It returns an error if the document is
@@ -33,23 +42,58 @@ func Decode(stackName string, document []byte) (*StackRecords, error) {
 		return nil, errdefs.Errorf(errdefs.ErrIntegrity, "the records of stack %s are those of stack %s", stackName, stackRecords.Name)
 	}
 
-	// null instead of an installation or a target
 	for installationName, installation := range stackRecords.Installations {
-		if installation == nil {
-			return nil, newDamagedError(stackName, "installation "+installationName+" is empty")
+		if err := checkInstallation(stackName, installationName, "", installation); err != nil {
+			return nil, err
 		}
 	}
 	for targetName, otherTarget := range stackRecords.OtherTargets {
+		if !targetPattern.MatchString(targetName) {
+			return nil, newDamagedError(stackName, fmt.Sprintf("%q is not a target", targetName))
+		}
 		if otherTarget == nil {
 			return nil, newDamagedError(stackName, "target "+targetName+" is empty")
 		}
+		if otherTarget.Installations == nil {
+			otherTarget.Installations = map[string]*Installation{}
+		}
 		for installationName, installation := range otherTarget.Installations {
-			if installation == nil {
-				return nil, newDamagedError(stackName, "installation "+installationName+" on "+targetName+" is empty")
+			if err := checkInstallation(stackName, installationName, " on "+targetName, installation); err != nil {
+				return nil, err
 			}
 		}
 	}
+	for targetName := range stackRecords.Addresses {
+		if !targetPattern.MatchString(targetName) {
+			return nil, newDamagedError(stackName, fmt.Sprintf("%q is not a target", targetName))
+		}
+	}
 	return &stackRecords, nil
+}
+
+// checkInstallation returns an error if the document has null instead of an installation,
+// or a name that nemo never gives. place is where the installation is in the document, such
+// as " on swarm k2x9".
+func checkInstallation(stackName, installationName, place string, installation *Installation) error {
+	if !installationNamePattern.MatchString(installationName) {
+		return newDamagedError(stackName, fmt.Sprintf("%q is not the name of an installation", installationName))
+	}
+	if installation == nil {
+		return newDamagedError(stackName, "installation "+installationName+place+" is empty")
+	}
+	targetIDs := []TargetID{installation.LastAppliedRun.Target}
+	if installation.PendingRun != nil {
+		targetIDs = append(targetIDs, installation.PendingRun.Target)
+	}
+	for _, run := range installation.Runs {
+		targetIDs = append(targetIDs, run.Target)
+	}
+	for _, targetID := range targetIDs {
+		if !targetID.IsZero() && !targetPattern.MatchString(targetID.String()) {
+			return newDamagedError(stackName, fmt.Sprintf("%q is not a target", targetID))
+		}
+	}
+	return nil
 }
 
 func newDamagedError(stackName, reason string) error {

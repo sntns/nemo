@@ -126,6 +126,33 @@ func (escapingServiceOrchestrator) ListServices(context.Context) ([]orchestrator
 	return services, nil
 }
 
+// replaceRecordedNames gives valid names to the installations and the targets, because
+// records.Decode refuses the others.
+func replaceRecordedNames(stackRecords *records.StackRecords) {
+	k2x9 := records.TargetID{Kind: "swarm", ID: "k2x9"}
+	p7q1 := records.TargetID{Kind: "swarm", ID: "p7q1"}
+	rename := func(installations map[string]*records.Installation, targetID records.TargetID) map[string]*records.Installation {
+		renamedInstallations := map[string]*records.Installation{}
+		for _, installation := range installations {
+			installation.LastAppliedRun.Target = targetID
+			installation.PendingRun.Target = targetID
+			for i := range installation.Runs {
+				installation.Runs[i].Target = targetID
+			}
+			renamedInstallations["api"] = installation
+		}
+		return renamedInstallations
+	}
+	stackRecords.Installations = rename(stackRecords.Installations, k2x9)
+	for _, otherTargetRecords := range stackRecords.OtherTargets {
+		otherTargetRecords.Installations = rename(otherTargetRecords.Installations, p7q1)
+		stackRecords.OtherTargets = map[string]*records.TargetRecords{p7q1.String(): otherTargetRecords}
+	}
+	for _, address := range stackRecords.Addresses {
+		stackRecords.Addresses = map[string]target.Address{k2x9.String(): address}
+	}
+}
+
 // A field that is added to the records is checked too.
 func TestSanitizeEveryTextOfTheRecords(t *testing.T) {
 	// Given records with an escape sequence in each of their texts
@@ -133,6 +160,7 @@ func TestSanitizeEveryTextOfTheRecords(t *testing.T) {
 	recordsStore := memory.New(nil)
 	filledRecords := &records.StackRecords{}
 	fillWithEscapes(reflect.ValueOf(filledRecords).Elem(), 0)
+	replaceRecordedNames(filledRecords)
 	recorder := store.NewRecorder(store.NewStackRecordsStore(recordsStore, "shop", textWithEscape, nil), filledRecords, 10, time.Now)
 	if err := recorder.Update(t.Context(), func(*records.StackRecords) {}); err != nil {
 		t.Fatal(err)

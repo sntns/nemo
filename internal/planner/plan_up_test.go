@@ -479,7 +479,7 @@ func TestPlanUpConverge(t *testing.T) {
 					},
 				}
 			},
-			expectedError: `volume shop_data: the declaration changed (option o "size=10g", now "size=20g"), but nemo never recreates a volume`,
+			expectedError: `volume shop_data: the declaration changed (option o), but nemo never recreates a volume`,
 			expectedKind:  errdefs.ErrPrecondition,
 		},
 		{
@@ -516,7 +516,7 @@ func TestPlanUpConverge(t *testing.T) {
 					},
 				}
 			},
-			expectedError: `volume shop_data: the declaration changed (option o "size=10g", now "size=20g"), but nemo never recreates a volume`,
+			expectedError: `volume shop_data: the declaration changed (option o), but nemo never recreates a volume`,
 			expectedKind:  errdefs.ErrPrecondition,
 		},
 		{
