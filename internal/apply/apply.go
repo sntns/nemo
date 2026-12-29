@@ -25,7 +25,7 @@ import (
 )
 
 // maxParallelLoads is how many images are sent to the target at once.
-const maxParallelLoads = 4
+const maxParallelLoads = 10
 
 // Applier applies the plans of a stack on one target.
 type Applier struct {
