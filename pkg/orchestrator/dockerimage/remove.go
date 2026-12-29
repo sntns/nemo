@@ -33,9 +33,17 @@ func (store *Store) RemoveImage(ctx context.Context, imageName string) error {
 	if err != nil {
 		return nil // nemo loads no image without a digest
 	}
-	images, err := store.dockerClient.API().ImageList(ctx, client.ImageListOptions{})
+	taggedNamePattern, err := buildTaggedNamePattern(imageName)
 	if err != nil {
-		return fmt.Errorf("listing images: %w", err)
+		return err
+	}
+	// Docker reads the content of the images that it lists, and fails if another
+	// removal deletes it at the same time. So this list only has this image.
+	images, err := store.dockerClient.API().ImageList(ctx, client.ImageListOptions{
+		Filters: client.Filters{}.Add("reference", taggedNamePattern),
+	})
+	if err != nil {
+		return fmt.Errorf("listing the names of image %s: %w", imageName, err)
 	}
 	for _, foundImage := range images.Items {
 		for _, repoTag := range foundImage.RepoTags {

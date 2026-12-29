@@ -1,6 +1,8 @@
 package dockerimage
 
 import (
+	"strings"
+
 	"github.com/distribution/reference"
 
 	"github.com/sntns/nemo/pkg/errdefs"
@@ -28,6 +30,24 @@ func buildTaggedNamePrefix(imageName string) (string, error) {
 		return "", errdefs.Errorf(errdefs.ErrInvalid, "image %s has no digest", imageName)
 	}
 	return namedImage.Name() + ":" + loadedTagStart + pinnedImage.Digest().Encoded()[:tagDigestLength] + "-", nil
+}
+
+// buildTaggedNamePattern returns the pattern of the names that nemo gives to an image
+// that it loads, for the filter "reference" of Docker. Docker compares it with the short
+// name of an image, such as busybox:1 for docker.io/library/busybox:1.
+func buildTaggedNamePattern(imageName string) (string, error) {
+	taggedNamePrefix, err := buildTaggedNamePrefix(imageName)
+	if err != nil {
+		return "", err
+	}
+	namedImage, err := reference.ParseNormalizedNamed(imageName)
+	if err != nil {
+		return "", err
+	}
+	tagPrefix := strings.TrimPrefix(taggedNamePrefix, namedImage.Name())
+	// The host of a registry can be an IPv6 address in brackets, which a pattern escapes.
+	shortName := strings.ReplaceAll(reference.FamiliarName(namedImage), "[", `\[`)
+	return shortName + tagPrefix + "*", nil
 }
 
 // normalizeImageName returns the full name of an image, such as
