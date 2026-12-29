@@ -15,6 +15,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/distribution/reference"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/image"
 	"github.com/moby/moby/api/types/system"
@@ -45,6 +46,9 @@ type imageDocker struct {
 	loadCount int
 	// containers are those of the images that are in use.
 	containers []container.Summary
+	// isRemovingAnotherImage says that another image loses its content while Docker
+	// lists the images. Docker reads the content of those that it lists.
+	isRemovingAnotherImage bool
 }
 
 func (fake *imageDocker) ServeHTTP(response http.ResponseWriter, request *http.Request) {
@@ -59,8 +63,18 @@ func (fake *imageDocker) ServeHTTP(response http.ResponseWriter, request *http.R
 	case path == "containers/json":
 		_ = json.NewEncoder(response).Encode(fake.containers)
 	case path == "images/json":
+		var filters struct{ Reference map[string]bool }
+		_ = json.Unmarshal([]byte(request.URL.Query().Get("filters")), &filters)
+		if fake.isRemovingAnotherImage && len(filters.Reference) == 0 {
+			response.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(response).Encode(map[string]string{"message": "content digest sha256:2c29: not found"})
+			return
+		}
 		images := map[string]*image.Summary{}
 		for _, tag := range slices.Sorted(maps.Keys(fake.tags)) {
+			if !matchesReference(tag, filters.Reference) {
+				continue
+			}
 			imageID := fake.tags[tag]
 			if images[imageID] == nil {
 				images[imageID] = &image.Summary{ID: imageID}
@@ -106,6 +120,23 @@ func (fake *imageDocker) ServeHTTP(response http.ResponseWriter, request *http.R
 		delete(fake.tags, name)
 		_, _ = response.Write([]byte("[]"))
 	}
+}
+
+// matchesReference reports whether the filter "reference" of a list keeps an image. Docker
+// compares each pattern with the short name of the image: server, for
+// docker.io/library/server.
+func matchesReference(tag string, patterns map[string]bool) bool {
+	namedImage, err := reference.ParseNormalizedNamed(tag)
+	if err != nil {
+		return false
+	}
+	for pattern := range patterns {
+		isMatch, err := reference.FamiliarMatch(pattern, namedImage)
+		if err == nil && isMatch {
+			return true
+		}
+	}
+	return len(patterns) == 0
 }
 
 // readArchive returns the tag of the image of an archive, and the ID that the
@@ -228,6 +259,27 @@ func TestLoadImage(t *testing.T) {
 			delete(expectedImages, image.Name)
 			if !maps.Equal(loadedImages, expectedImages) {
 				t.Errorf("expected the images %v without the first name, got %v", expectedImages, loadedImages)
+			}
+		})
+	}
+}
+
+// nemo down --rmi all removes many images at the same time.
+func TestRemoveImageDuringAnotherRemoval(t *testing.T) {
+	for _, repository := range []string{"registry.invalid/shop/api", "server", "[::1]:5000/shop/api"} {
+		t.Run(repository, func(t *testing.T) {
+			fakeDocker := &imageDocker{tags: map[string]string{}}
+			store := openStore(t, fakeDocker)
+			image := orchestratortest.NewImage(t, repository, "linux/arm64")
+			if err := store.LoadImage(t.Context(), image, func(int64) {}); err != nil {
+				t.Fatal(err)
+			}
+			fakeDocker.isRemovingAnotherImage = true
+			if err := store.RemoveImage(t.Context(), image.Name); err != nil {
+				t.Fatal(err)
+			}
+			if len(fakeDocker.tags) > 0 {
+				t.Errorf("expected no image, got %v", fakeDocker.tags)
 			}
 		})
 	}
