@@ -138,6 +138,7 @@ func (s *stackSession) newApplier(connection targetConnection, recorder *store.R
 		Events:           s.events,
 		InputResolver:    s.newInputResolver(connection),
 		OperationBuilder: s.newOperationBuilder(connection, previousRunIDs),
+		MaxParallelLoads: cap(s.engine.slots),
 		User:             s.engine.user,
 		Now:              s.engine.now,
 	}

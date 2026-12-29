@@ -20,6 +20,7 @@ type downOptions struct {
 	target        string
 	inputs        command.InputOptions
 	lock          command.LockOptions
+	parallel      command.ParallelOptions
 	output        command.OutputOptions
 	dryRun        bool
 	removeVolumes bool
@@ -67,6 +68,7 @@ of what this address leads to: if it is another target, nothing is changed.`,
 	cmd.Flags().BoolVarP(&opts.removeVolumes, "volumes", "v", false, "also remove the volumes, with their data")
 	cmd.Flags().StringVar(&opts.removeImages, "rmi", "", "remove the images too; the only value is `all`")
 	opts.lock.AddFlags(cmd.Flags())
+	opts.parallel.AddFlags(cmd.Flags())
 	opts.output.AddFlags(cmd.Flags())
 	opts.output.AddAllServicesFlag(cmd.Flags())
 
@@ -77,11 +79,15 @@ func runDown(ctx context.Context, nemoCli *command.NemoCli, opts downOptions) er
 	if opts.removeImages != "" && opts.removeImages != "all" {
 		return errdefs.Errorf(errdefs.ErrInvalid, "invalid --rmi %s: must be all", opts.removeImages)
 	}
+	parallelOption, err := opts.parallel.EngineOption()
+	if err != nil {
+		return err
+	}
 	stack, err := nemoCli.GetStackWithManifest(ctx, opts.stack)
 	if err != nil {
 		return err
 	}
-	nemoEngine, err := nemoCli.NewEngine(opts.lock.EngineOption())
+	nemoEngine, err := nemoCli.NewEngine(opts.lock.EngineOption(), parallelOption)
 	if err != nil {
 		return err
 	}

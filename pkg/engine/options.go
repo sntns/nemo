@@ -10,6 +10,11 @@ import (
 // DefaultLockTimeout is how long a command waits for the lock of a stack.
 const DefaultLockTimeout = time.Minute
 
+// DefaultParallelism is how many installers and changes of the target run at once, and how
+// many images are sent to the target at once. Terraform runs as many operations at once by
+// default.
+const DefaultParallelism = 10
+
 // Option is an option of New.
 type Option func(*Engine) error
 
@@ -45,6 +50,18 @@ func WithEvents(sink event.Sink) Option {
 func WithLockTimeout(timeout time.Duration) Option {
 	return func(e *Engine) error {
 		e.lockTimeout = timeout
+		return nil
+	}
+}
+
+// WithParallelism sets how many installers and changes of the target run at once, for all
+// the calls together, and how many images each call sends to the target at once.
+func WithParallelism(parallelism int) Option {
+	return func(e *Engine) error {
+		if parallelism < 1 {
+			return errdefs.Errorf(errdefs.ErrInvalid, "invalid parallelism %d: must be at least 1", parallelism)
+		}
+		e.slots = make(chan struct{}, parallelism)
 		return nil
 	}
 }

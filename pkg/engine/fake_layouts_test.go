@@ -44,6 +44,8 @@ type fakeLayouts struct {
 	bundles map[string]bundle.PulledBundle
 	// existingImages are the addresses of the images that can be opened.
 	existingImages map[string]bool
+	// onOpenBlob is called when a blob of an image is read, or is nil.
+	onOpenBlob func()
 	// damagedImages are the addresses of the images whose content cannot be read.
 	damagedImages map[string]bool
 }
@@ -234,6 +236,9 @@ func (l *fakeLayouts) newBlob(imageAddress, content string) target.Blob {
 		Digest: computeDigest([]byte(content)),
 		Size:   int64(len(content)),
 		Open: func() (io.ReadCloser, error) {
+			if l.onOpenBlob != nil {
+				l.onOpenBlob()
+			}
 			if l.damagedImages[imageAddress] {
 				return nil, errdefs.Errorf(errdefs.ErrIntegrity, "it is damaged")
 			}

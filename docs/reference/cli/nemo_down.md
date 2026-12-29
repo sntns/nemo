@@ -36,6 +36,7 @@ nemo down [INSTALLATION...] [flags]
   -h, --help[=true|false]        help for down
       --host ADDRESS             the ADDRESS of the Docker to uninstall from, instead of the target of the manifest
       --lock-timeout duration    how long to wait for another command on the same stack to end (default 1m0s)
+      --parallel int             how many installers run at once, and how many images are sent at once with images: load (default 10)
       --param NAME=VALUE         a parameter of the bundles, NAME=VALUE; it overrides the manifest (repeatable)
       --progress plain|json      how to print the progress on stderr: plain, for lines that do not change, or json, for one event per line (default: a live view on a terminal, and plain elsewhere)
       --rmi all                  remove the images too; the only value is all

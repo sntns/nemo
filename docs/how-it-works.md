@@ -84,7 +84,7 @@ All the problems are reported together, and nothing has changed yet. `nemo up --
 The plan is a list of actions, each with those that it waits for:
 
 1. The networks, the volumes and the images come first.
-2. An installation starts when its dependencies are installed. Installations that do not depend on each other run at the same time, up to 10 actions at once.
+2. An installation starts when its dependencies are installed. Installations that do not depend on each other run at the same time, up to 10 actions at once. `--parallel` changes this number.
 3. What left the manifest is uninstalled after the rest. If a new installation takes over the name of one of its services, it is uninstalled before.
 4. Networks that nothing uses any more are removed.
 

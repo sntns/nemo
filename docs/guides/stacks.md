@@ -74,6 +74,8 @@ nemo up -f shop.yaml --dry-run
 
 `--force-recreate` restarts the services even if nothing changed.
 
+nemo runs up to 10 installers at once and, with `images: load`, sends up to 10 images at once. If this is too much for the machine of Docker, lower it with `--parallel 4`. `nemo down` has the same flag.
+
 If an installation fails, those that depend on it do not run. The others continue. Correct the problem and run the same command again. Ctrl-C stops the installers. A second Ctrl-C kills nemo.
 
 ### One installation
