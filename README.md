@@ -80,7 +80,7 @@ cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-**From source**, with Go 1.26 or later:
+**From source**, with Go 1.27 or later:
 
 ```bash
 go install github.com/sntns/nemo/cmd/nemo@latest
