@@ -3,6 +3,7 @@ package planner_test
 import (
 	"net/netip"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -1093,5 +1094,36 @@ func TestPlanUpCreatedObjects(t *testing.T) {
 	}
 	if len(expectedObjects) > 0 {
 		t.Errorf("expected a plan that also creates %v", expectedObjects)
+	}
+}
+
+// Images are sent in the order of the nodes. Those of database come before those of cache,
+// because api waits for database and nothing waits for cache.
+func TestPlanUpOrdersImagesByLongestChain(t *testing.T) {
+	input := newShopInput(plan.PolicyConverge)
+	input.Records = nil
+	input.Desired = append(input.Desired, planner.DesiredInstallation{
+		Name:   "cache",
+		Bundle: newBundleRef("registry.example.com/shop/cache", "7.4.0", 'c'),
+	})
+	for i := range input.Desired {
+		installation := &input.Desired[i]
+		installation.MissingImages = []string{"gill:1", "shop/" + installation.Name + ":1"}
+	}
+
+	madePlan, err := planner.PlanUp(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var orderedImages []string
+	for _, node := range madePlan.Nodes {
+		if node.Action == plan.ActionLoad {
+			orderedImages = append(orderedImages, node.Name)
+		}
+	}
+	expectedImages := []string{"gill:1", "shop/database:1", "shop/cache:1", "shop/api:1"}
+	if !slices.Equal(orderedImages, expectedImages) {
+		t.Errorf("expected the images in the order %v, got %v", expectedImages, orderedImages)
 	}
 }
