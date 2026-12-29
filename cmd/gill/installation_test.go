@@ -289,6 +289,11 @@ func (installation *testInstallation) mustRun(action string) (hasChanged bool) {
 func (installation *testInstallation) checkFailure(action, expectedReason string) {
 	installation.stack.t.Helper()
 	result := installation.run(action)
+	// Swarm cancels the start of a task that it updates, and may take this for a failure of
+	// the task. The next task says why the service fails.
+	if strings.Contains(result.Reason, "Canceled: context canceled") {
+		result = installation.run(action)
+	}
 	if result.Status != records.Failed {
 		installation.stack.t.Errorf("expected %s to fail, got %+v\n%s", action, result, installation.stack.formatEvents())
 	}
