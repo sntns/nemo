@@ -205,6 +205,7 @@ func TestUpInstallerStillRunning(t *testing.T) {
 func TestUpCanceled(t *testing.T) {
 	env := newTestEnv(t)
 	shopFile := env.writeFile("shop.yaml", shopYAML)
+	env.mustRun("up", "-f", shopFile, "database", "web")
 	ctx, cancel := context.WithCancel(t.Context())
 	env.handleInstaller("api", func(ctx context.Context, _ driver.Operation, _ event.Sink) driver.Exit {
 		cancel()
@@ -212,7 +213,7 @@ func TestUpCanceled(t *testing.T) {
 		return driver.Exit{Code: 143, Message: "stopped"}
 	})
 
-	result := env.runCommandContext(ctx, "up", "-f", shopFile)
+	result := env.runCommandContext(ctx, "up", "-f", shopFile, "api")
 	if !result.failed {
 		t.Fatal("expected an interrupted up to fail, got success")
 	}
