@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.1](https://github.com/sntns/nemo/compare/v0.23.0...v0.23.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* Remove many images at the same time without a "not found" ([2fcc216](https://github.com/sntns/nemo/commit/2fcc2166e085de7142380c97ccb78f6d9404a352))
+
 ## [0.23.0](https://github.com/sntns/nemo/compare/v0.22.0...v0.23.0) (2026-12-29)
 
 
