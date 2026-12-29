@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.23.3](https://github.com/sntns/nemo/compare/v0.23.2...v0.23.3) (2026-12-29)
+
+
+### Bug Fixes
+
+* Send first the images of what the most bundles wait for ([0c15080](https://github.com/sntns/nemo/commit/0c150806843b4e8182bbee3ff3e5cfa30c04998b))
+* Send ten images at once ([65efb14](https://github.com/sntns/nemo/commit/65efb14d5343e1d7f82d38208351e3f858ab7900))
+
 ## [0.23.2](https://github.com/sntns/nemo/compare/v0.23.1...v0.23.2) (2026-12-29)
 
 
