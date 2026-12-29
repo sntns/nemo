@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sntns/nemo/pkg/driver"
 	"github.com/sntns/nemo/pkg/errdefs"
@@ -67,6 +68,56 @@ func decodeRelocationMapping(t *testing.T, operation driver.Operation) map[strin
 		t.Fatal(err)
 	}
 	return relocationMapping
+}
+
+// The images that the first installers need come first, so that these do not wait for the
+// images of the others.
+func TestPlanUpOrdersImagesByNeed(t *testing.T) {
+	world, _, shop := newWorldWithLayouts(t)
+
+	upPlan, err := world.engine.PlanUp(t.Context(), shop, UpOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var orderedImages []string
+	for _, node := range upPlan.Nodes {
+		if node.Action == plan.ActionLoad {
+			orderedImages = append(orderedImages, node.Name)
+		}
+	}
+	expectedImages := []string{
+		formatLoadedImage("gill", "1"),
+		formatLoadedImage("shop/database", "1"),
+		formatLoadedImage("shop/api", "1"),
+	}
+	if !slices.Equal(orderedImages, expectedImages) {
+		t.Errorf("expected the images of database, then those of api, which depends on it: %v, got %v", expectedImages, orderedImages)
+	}
+}
+
+// Installers keep their slot while their services start. The other images are sent meanwhile.
+func TestUpLoadsImagesWhileNoInstallerCanStart(t *testing.T) {
+	world, _, shop := newWorldWithLayouts(t)
+	world.engine.slots = make(chan struct{}, 1)
+	world.engine.slots <- struct{}{}
+	upError := make(chan error, 1)
+	go func() {
+		_, err := world.engine.Up(t.Context(), shop, UpOptions{})
+		upError <- err
+	}()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for len(world.listLoadedImages()) < 3 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if got := world.listLoadedImages(); len(got) != 3 {
+		t.Errorf("expected the 3 images to be loaded, got %v", got)
+	}
+	<-world.engine.slots
+	if err := <-upError; err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestUpLoadImages(t *testing.T) {

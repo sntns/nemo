@@ -169,7 +169,8 @@ func (p *planner) listDependentUninstalls(installationName string) []string {
 }
 
 // sortNodes returns the nodes in the order a person reads them: each after those
-// that it waits for, then by kind and by name.
+// that it waits for, then by kind and by name. The images are in the order in which the
+// installations need them, and are loaded in this order.
 func (p *planner) sortNodes() []plan.Node {
 	nodes := make([]plan.Node, 0, len(p.nodes))
 	graphNodes := make([]graph.Node, 0, len(p.nodes))
@@ -182,11 +183,22 @@ func (p *planner) sortNodes() []plan.Node {
 	if err != nil {
 		p.problems = append(p.problems, errdefs.NewErrorDiagnostic(p.input.Stack, errdefs.ErrPrecondition, "the plan is not valid: %v", err))
 	}
+	// neededAtDepths has the depth of the first node that needs each image.
+	neededAtDepths := map[string]int{}
+	for _, node := range nodes {
+		for _, dependencyID := range node.DependsOn {
+			neededAtDepth, isNeeded := neededAtDepths[dependencyID]
+			if p.nodes[dependencyID].Kind == plan.KindImage && (!isNeeded || depths[node.ID] < neededAtDepth) {
+				neededAtDepths[dependencyID] = depths[node.ID]
+			}
+		}
+	}
 	kinds := []plan.Kind{plan.KindNetwork, plan.KindVolume, plan.KindInstallation, plan.KindImage}
 	slices.SortStableFunc(nodes, func(a, b plan.Node) int {
 		return cmp.Or(
 			cmp.Compare(depths[a.ID], depths[b.ID]),
 			cmp.Compare(slices.Index(kinds, a.Kind), slices.Index(kinds, b.Kind)),
+			cmp.Compare(neededAtDepths[a.ID], neededAtDepths[b.ID]),
 			cmp.Compare(a.Name, b.Name),
 		)
 	})

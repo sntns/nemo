@@ -45,15 +45,18 @@ func (e installerError) Error() string {
 	return fmt.Sprintf("%s: %s %s: %s", e.installationName, e.run.Action, e.run.Status, e.run.Message)
 }
 
-// runNode does what a node of the plan says, once a slot is free.
+// runNode does what a node of the plan says, once a slot is free. An image is loaded without
+// a slot, because the installers keep theirs while their services start.
 func (e *planExecution) runNode(ctx context.Context, nodeID string) error {
-	releaseSlot, err := e.Runner.AcquireSlot(ctx)
-	if err != nil {
-		return err
-	}
-	defer releaseSlot()
-
 	node, _ := e.plan.Node(nodeID)
+	if node.Action != plan.ActionLoad {
+		releaseSlot, err := e.Runner.AcquireSlot(ctx)
+		if err != nil {
+			return err
+		}
+		defer releaseSlot()
+	}
+
 	e.Events.Emit(event.Event{
 		Kind:   event.Step,
 		NodeID: nodeID,
@@ -62,6 +65,7 @@ func (e *planExecution) runNode(ctx context.Context, nodeID string) error {
 	})
 
 	isUnchanged := false
+	var err error
 	switch {
 	case node.Kind == plan.KindInstallation && node.Action == plan.ActionInstall:
 		isUnchanged, err = e.installBundle(ctx, node)

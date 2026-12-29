@@ -27,6 +27,8 @@ const (
 type Node struct {
 	ID        string
 	DependsOn []string
+	// Group is what Walk limits together. It is empty for a node without a limit.
+	Group string
 }
 
 // Result is how a node ended, and why.
@@ -37,19 +39,20 @@ type Result struct {
 	BlockedBy string
 }
 
-// Walk calls runNode for each node, in parallel, and returns the result of each.
+// Walk calls runNode for each node, in parallel, and returns the result of each. It runs at
+// most maxRunningByGroup nodes of a group at once, and starts them in the order of nodes.
 // If onNodeEnded is given, it is called at each end, from the goroutine that
 // called Walk. No node starts once ctx is done. The error is that of a graph
 // that cannot run.
-func Walk(ctx context.Context, nodes []Node, onNodeEnded func(id string, result Result), runNode func(ctx context.Context, id string) error) (map[string]Result, error) {
+func Walk(ctx context.Context, nodes []Node, maxRunningByGroup map[string]int, onNodeEnded func(id string, result Result), runNode func(ctx context.Context, id string) error) (map[string]Result, error) {
 	depths, err := ComputeDepths(nodes)
 	if err != nil {
 		return nil, err
 	}
 	// With the dependencies first, one pass is enough to see that a node is
 	// blocked, and all those that depend on it.
-	waitingNodes := slices.SortedFunc(slices.Values(nodes), func(a, b Node) int {
-		return cmp.Or(cmp.Compare(depths[a.ID], depths[b.ID]), cmp.Compare(a.ID, b.ID))
+	waitingNodes := slices.SortedStableFunc(slices.Values(nodes), func(a, b Node) int {
+		return cmp.Compare(depths[a.ID], depths[b.ID])
 	})
 
 	results := map[string]Result{}
@@ -61,11 +64,13 @@ func Walk(ctx context.Context, nodes []Node, onNodeEnded func(id string, result 
 	}
 
 	type finishedNode struct {
-		id  string
-		err error
+		id    string
+		group string
+		err   error
 	}
 	finishedNodes := make(chan finishedNode)
 	runningCount := 0
+	runningCountByGroup := map[string]int{}
 	for {
 		var stillWaitingNodes []Node
 		for _, node := range waitingNodes {
@@ -100,10 +105,16 @@ func Walk(ctx context.Context, nodes []Node, onNodeEnded func(id string, result 
 				recordResult(node.ID, Result{State: Canceled, Err: ctx.Err()})
 				continue
 			}
+			maxRunning, isLimited := maxRunningByGroup[node.Group]
+			if isLimited && runningCountByGroup[node.Group] >= maxRunning {
+				stillWaitingNodes = append(stillWaitingNodes, node)
+				continue
+			}
 			runningCount++
+			runningCountByGroup[node.Group]++
 			go func() {
 				err := runNode(ctx, node.ID)
-				finishedNodes <- finishedNode{id: node.ID, err: err}
+				finishedNodes <- finishedNode{id: node.ID, group: node.Group, err: err}
 			}()
 		}
 		waitingNodes = stillWaitingNodes
@@ -113,6 +124,7 @@ func Walk(ctx context.Context, nodes []Node, onNodeEnded func(id string, result 
 		}
 		finished := <-finishedNodes
 		runningCount--
+		runningCountByGroup[finished.group]--
 		// A node may fail on its own after the cancellation.
 		isCanceled := ctx.Err() != nil && errors.Is(finished.err, ctx.Err())
 		switch {

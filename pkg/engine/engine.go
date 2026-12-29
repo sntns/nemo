@@ -67,7 +67,7 @@ type Engine struct {
 	renderer     load.Renderer
 	newRunID     func() string
 	// slots limits how many installers and changes of the target run at once, for
-	// all the calls together.
+	// all the calls together. The images are loaded without a slot.
 	slots chan struct{}
 }
 
