@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sync"
 
 	"github.com/moby/moby/client"
 	"github.com/moby/moby/client/pkg/jsonmessage"
 	"github.com/opencontainers/go-digest"
 
+	"github.com/sntns/nemo/pkg/docker"
 	"github.com/sntns/nemo/pkg/errdefs"
 	"github.com/sntns/nemo/pkg/target"
 )
@@ -87,15 +89,42 @@ func (store *Store) LoadImage(ctx context.Context, image target.Image, reportSen
 // content, for the same platform, under any name. It returns an empty string if
 // there is none.
 func (store *Store) findImageContent(ctx context.Context, image target.Image) (string, error) {
-	foundImages, err := store.dockerClient.API().ImageList(ctx, client.ImageListOptions{Manifests: true})
+	// The ID of an image is the digest of its manifest in the containerd store, and the
+	// digest of its config in the older one.
+	imageIDs := []string{image.Manifests[0].Digest, image.Config.Digest}
+	isFound := false
+	filters := client.Filters{}
+	for _, imageID := range imageIDs {
+		inspectResult, err := store.dockerClient.API().ImageInspect(ctx, imageID)
+		if docker.IsNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return "", fmt.Errorf("inspecting image %s: %w", imageID, err)
+		}
+		isFound = true
+		for _, foundName := range slices.Concat(inspectResult.RepoTags, inspectResult.RepoDigests) {
+			repositoryPattern, err := buildRepositoryPattern(foundName)
+			if err != nil {
+				return "", err
+			}
+			filters.Add("reference", repositoryPattern)
+		}
+	}
+	if !isFound {
+		return "", nil
+	}
+
+	foundImages, err := store.dockerClient.API().ImageList(ctx, client.ImageListOptions{
+		Manifests: true,
+		Filters:   filters,
+	})
 	if err != nil {
 		return "", fmt.Errorf("listing images: %w", err)
 	}
 	platformManifest := image.Manifests[len(image.Manifests)-1]
 	for _, foundImage := range foundImages.Items {
-		// The ID of an image is the digest of its manifest in the containerd store,
-		// and the digest of its config in the older one.
-		if foundImage.ID != image.Manifests[0].Digest && foundImage.ID != image.Config.Digest {
+		if !slices.Contains(imageIDs, foundImage.ID) {
 			continue
 		}
 		// The containerd store may have the image for another platform only.

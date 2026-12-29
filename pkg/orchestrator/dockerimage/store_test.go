@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -82,6 +83,9 @@ func (fake *imageDocker) ServeHTTP(response http.ResponseWriter, request *http.R
 			images[imageID].RepoTags = append(images[imageID].RepoTags, tag)
 		}
 		for name, imageID := range fake.pulledNames {
+			if !matchesReference(name, filters.Reference) {
+				continue
+			}
 			if images[imageID] == nil {
 				images[imageID] = &image.Summary{ID: imageID}
 			}
@@ -93,6 +97,25 @@ func (fake *imageDocker) ServeHTTP(response http.ResponseWriter, request *http.R
 			}
 		}
 		_ = json.NewEncoder(response).Encode(slices.Collect(maps.Values(images)))
+	case request.Method == http.MethodGet && strings.HasPrefix(path, "images/"):
+		imageID, _ := url.PathUnescape(strings.TrimSuffix(strings.TrimPrefix(path, "images/"), "/json"))
+		inspectedImage := image.InspectResponse{ID: imageID}
+		for tag, taggedID := range fake.tags {
+			if taggedID == imageID {
+				inspectedImage.RepoTags = append(inspectedImage.RepoTags, tag)
+			}
+		}
+		for name, pulledID := range fake.pulledNames {
+			if pulledID == imageID {
+				inspectedImage.RepoDigests = append(inspectedImage.RepoDigests, name)
+			}
+		}
+		if len(inspectedImage.RepoTags)+len(inspectedImage.RepoDigests) == 0 {
+			response.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(response).Encode(map[string]string{"message": "No such image"})
+			return
+		}
+		_ = json.NewEncoder(response).Encode(inspectedImage)
 	case path == "images/load":
 		fake.loadCount++
 		tag, imageID, err := fake.readArchive(request.Body)
@@ -282,6 +305,43 @@ func TestRemoveImageDuringAnotherRemoval(t *testing.T) {
 				t.Errorf("expected no image, got %v", fakeDocker.tags)
 			}
 		})
+	}
+}
+
+// Docker reads the content of all the images that it lists: a list of all of them is slow,
+// and fails if another command removes one at the same time.
+func TestLoadImageDuringAnotherRemoval(t *testing.T) {
+	for _, isLegacyStore := range []bool{false, true} {
+		for _, repository := range []string{"registry.invalid/shop/api", "server", "[::1]:5000/shop/api"} {
+			t.Run(fmt.Sprintf("%s, older store: %t", repository, isLegacyStore), func(t *testing.T) {
+				fakeDocker := &imageDocker{
+					isLegacyStore:          isLegacyStore,
+					tags:                   map[string]string{},
+					isRemovingAnotherImage: true,
+				}
+				store := openStore(t, fakeDocker)
+				image := orchestratortest.NewImage(t, repository, "linux/arm64")
+				_, digest, _ := strings.Cut(image.Name, "@")
+				sameImage := image
+				sameImage.Name = "worker@" + digest
+
+				for _, loadedImage := range []target.Image{image, sameImage} {
+					if err := store.LoadImage(t.Context(), loadedImage, func(int64) {}); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if fakeDocker.loadCount != 1 {
+					t.Errorf("expected the content to be loaded once, got %d", fakeDocker.loadCount)
+				}
+				loadedImages, err := store.FindImages(t.Context(), []string{image.Name, sameImage.Name})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(loadedImages) != 2 {
+					t.Errorf("expected both names to be found, got %v", loadedImages)
+				}
+			})
+		}
 	}
 }
 
