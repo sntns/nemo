@@ -73,6 +73,7 @@ func TestOpenImage(t *testing.T) {
 						t.Fatal(err)
 					}
 					content, err := io.ReadAll(reader)
+					reader.Close()
 					if err != nil {
 						t.Fatal(err)
 					}
