@@ -83,7 +83,7 @@ func (b Builder) BuildUpInput(ctx context.Context, request plan.Request, stackRe
 	// Inputs that no bundle takes. An input of the command is refused. An input that the
 	// manifest gives to the whole stack is only a warning. If a bundle could not be read, it
 	// may take the input: nothing is checked.
-	warnings := slices.Clone(b.Warnings)
+	warnings := slices.Concat(b.Warnings, manifestBundles.Warnings)
 	isEveryBundleRead := len(installedBundles.Problems) == 0
 	for _, installation := range b.Manifest.Installations {
 		if installation.External != nil {

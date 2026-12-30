@@ -24,6 +24,8 @@ var (
 	// ErrPrecondition is something to do first: give a credential, wait for an
 	// installer.
 	ErrPrecondition error = cerrdefs.ErrFailedPrecondition
+	// ErrUnavailable is a server that does not answer, or that says that it is broken.
+	ErrUnavailable error = cerrdefs.ErrUnavailable
 	// ErrIntegrity is content that is damaged or that does not have its digest, or
 	// records that this nemo cannot read.
 	ErrIntegrity error = cerrdefs.ErrDataLoss

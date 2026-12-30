@@ -1,9 +1,12 @@
 package oci
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/url"
 
@@ -63,5 +66,34 @@ func describeError(err error, failedAddress bundleAddress) error {
 			return errdefs.Errorf(errdefs.ErrPrecondition, "%s: access denied by the registry, log in with docker login %s (%w)", failedAddress.givenAddress, registryDomain, err)
 		}
 	}
+	if failedAddress.isInRegistry() && isRegistryUnavailable(err) {
+		return errdefs.Errorf(errdefs.ErrUnavailable, "%s: the registry does not answer (%w)", failedAddress.givenAddress, err)
+	}
 	return fmt.Errorf("%s: %w", failedAddress.givenAddress, err)
+}
+
+// isRegistryUnavailable reports whether nemo could not reach the registry, or whether the
+// registry answered that it is broken. A certificate that one of the two refuses is another
+// problem: the registry is there.
+func isRegistryUnavailable(err error) bool {
+	if errors.Is(err, context.Canceled) {
+		return false
+	}
+	var registryError *transport.Error
+	if errors.As(err, &registryError) {
+		return registryError.StatusCode >= http.StatusInternalServerError
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
+	var requestError *url.Error
+	if errors.As(err, &requestError) && requestError.Timeout() {
+		return true
+	}
+	var connectionError *net.OpError
+	if errors.As(err, &connectionError) {
+		return connectionError.Op != "remote error" // the registry refused the TLS connection
+	}
+	var nameError *net.DNSError
+	return errors.As(err, &nameError)
 }

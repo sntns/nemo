@@ -3,6 +3,7 @@ package load
 import (
 	"cmp"
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/distribution/reference"
@@ -11,11 +12,14 @@ import (
 	"github.com/sntns/nemo/pkg/errdefs"
 	"github.com/sntns/nemo/pkg/event"
 	"github.com/sntns/nemo/pkg/manifest"
+	"github.com/sntns/nemo/pkg/records"
 	"github.com/sntns/nemo/pkg/target"
 )
 
-// LoadBundle reads the bundle of an installation, where the manifest says it is.
-func (l BundleLoader) LoadBundle(ctx context.Context, installation manifest.Installation) (Bundle, error) {
+// LoadBundle reads the bundle of an installation, where the manifest says it is. If its
+// registry does not answer, it returns the one that the records have for this address, with
+// the RegistryError. stackRecords can be nil.
+func (l BundleLoader) LoadBundle(ctx context.Context, stackRecords *records.StackRecords, installation manifest.Installation) (Bundle, error) {
 	address, err := l.Manifest.BundleAddress(installation)
 	if err != nil {
 		return Bundle{}, err
@@ -23,6 +27,7 @@ func (l BundleLoader) LoadBundle(ctx context.Context, installation manifest.Inst
 	digest := cmp.Or(installation.Bundle.Digest, l.Digests[installation.Name])
 
 	var pulledBundle bundle.PulledBundle
+	var registryError error
 	pullEvent := event.Event{
 		Action:   event.ActionRead,
 		Resource: "bundle:" + strings.TrimPrefix(address, "docker://"),
@@ -30,7 +35,16 @@ func (l BundleLoader) LoadBundle(ctx context.Context, installation manifest.Inst
 	err = event.RunStep(l.Events, pullEvent, func() error {
 		var err error
 		pulledBundle, err = l.Source.Pull(ctx, address, digest)
-		return err
+		if !errors.Is(err, errdefs.ErrUnavailable) || ctx.Err() != nil {
+			return err
+		}
+		recordedBundle, isRecorded := findRecordedBundle(stackRecords, installation.Name, address, digest)
+		if !isRecorded {
+			return err
+		}
+		pulledBundle = recordedBundle
+		registryError = err
+		return nil
 	})
 	if err != nil {
 		return Bundle{}, err
@@ -56,6 +70,7 @@ func (l BundleLoader) LoadBundle(ctx context.Context, installation manifest.Inst
 		return Bundle{}, errdefs.Errorf(errdefs.ErrConflict, "%s has version %s, but version %s is required", address, loadedBundle.Version, installation.Bundle.Version)
 	}
 
+	loadedBundle.RegistryError = registryError
 	loadedBundle.Images = pulledBundle.Images
 	if l.Manifest.Target.Images != target.ImagesLoad {
 		return loadedBundle, nil

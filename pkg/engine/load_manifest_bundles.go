@@ -7,12 +7,13 @@ import (
 
 	"github.com/sntns/nemo/internal/load"
 	"github.com/sntns/nemo/pkg/errdefs"
+	"github.com/sntns/nemo/pkg/records"
 )
 
 // loadManifestBundles loads the bundles of the manifest for an up. What this nemo
 // cannot do with them is added to their problems.
-func (s *stackSession) loadManifestBundles(ctx context.Context, bundleLoader load.BundleLoader, installationNames []string) load.ManifestBundles {
-	manifestBundles := bundleLoader.LoadManifestBundles(ctx, installationNames)
+func (s *stackSession) loadManifestBundles(ctx context.Context, bundleLoader load.BundleLoader, stackRecords *records.StackRecords, installationNames []string) load.ManifestBundles {
+	manifestBundles := bundleLoader.LoadManifestBundles(ctx, stackRecords, installationNames)
 
 	var problems errdefs.Diagnostics
 	problems = append(problems, manifestBundles.Problems...)

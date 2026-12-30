@@ -58,7 +58,7 @@ func (r Recoverer) findRunToRecord(ctx context.Context, manifestBundles load.Man
 	}
 	manifestInstallation, isInManifest := r.Manifest.FindInstallation(installationName)
 	if resultBundle.JSON == nil && isInManifest && manifestInstallation.External == nil {
-		pulledBundle, err := r.BundleLoader.LoadBundle(ctx, manifestInstallation)
+		pulledBundle, err := r.BundleLoader.LoadBundle(ctx, stackRecords, manifestInstallation)
 		if err != nil {
 			return nil, fmt.Errorf("%s: run %s ended while nemo was not running, and its bundle cannot be read: %w", installationName, runObject.RunID, err)
 		}

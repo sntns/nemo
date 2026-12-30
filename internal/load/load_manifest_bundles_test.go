@@ -60,7 +60,7 @@ func TestLoadManifestBundles(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			loader := newLoader(tc.registry, manifest.Installation{Name: "api", Bundle: tc.bundle})
 
-			manifestBundles := loader.LoadManifestBundles(t.Context(), nil)
+			manifestBundles := loader.LoadManifestBundles(t.Context(), nil, nil)
 
 			if tc.expectedError == "" {
 				if len(manifestBundles.Problems) > 0 || len(manifestBundles.Installations) != 1 {
@@ -90,7 +90,7 @@ func TestLoadManifestBundlesOfNamedInstallations(t *testing.T) {
 		manifest.Installation{Name: "web", Bundle: manifest.BundleRef{Version: "1.4.0"}},
 	)
 
-	manifestBundles := loader.LoadManifestBundles(t.Context(), []string{"api"})
+	manifestBundles := loader.LoadManifestBundles(t.Context(), nil, []string{"api"})
 
 	if len(manifestBundles.Problems) > 0 || len(manifestBundles.Bundles) != 1 {
 		t.Errorf("expected one bundle, got %v and %v", manifestBundles.Bundles, manifestBundles.Problems)
@@ -126,7 +126,7 @@ func TestLoadManifestBundlesOfPlan(t *testing.T) {
 			})
 			loader.Digests = map[string]string{"api": "sha256:planned"}
 
-			manifestBundles := loader.LoadManifestBundles(t.Context(), nil)
+			manifestBundles := loader.LoadManifestBundles(t.Context(), nil, nil)
 
 			if len(manifestBundles.Problems) > 0 {
 				t.Fatal(manifestBundles.Problems)
@@ -153,7 +153,7 @@ func TestLoadManifestBundlesUnresolvedVariable(t *testing.T) {
 	})
 	loader.Renderer = unresolvedRenderer{}
 
-	manifestBundles := loader.LoadManifestBundles(t.Context(), nil)
+	manifestBundles := loader.LoadManifestBundles(t.Context(), nil, nil)
 
 	const expectedProblem = "api: variable NETWORK_NAME is used in the declaration of a network or a volume of the stack: write the value of its parameter as text in the manifest, not with a source such as {env: NAME} or {path: FILE}"
 	if manifestBundles.Problems.Error() != expectedProblem {

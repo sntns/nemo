@@ -116,6 +116,14 @@ docker image inspect --format '{{json .Config.Volumes}}' postgres:17
 
 ## Images
 
+### `the registry does not answer`
+
+The registry is down, or this machine does not reach it. If the stack already has this bundle, nemo uses the one that the records have, and this is a warning: a stack that did not change has an empty plan, and you can still change a parameter. But if somebody pushed another bundle under the same tag since the last run, nemo does not see it. Run the command again once the registry answers.
+
+It is an error for a new installation, or for another version: only the registry has their bundle.
+
+nemo cannot check a recorded bundle against the digest of the manifest. Keep records in a place where only the people who deploy can write.
+
 ### `access denied by the registry, log in with docker login`
 
 nemo could not read the bundle. Run `docker login` with this registry, on the machine where nemo runs.

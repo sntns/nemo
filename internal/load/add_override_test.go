@@ -57,7 +57,7 @@ func loadOverriddenBundle(t *testing.T, bundleJSON, override string, parameters 
 		Parameters: parameters,
 	})
 	loader.Renderer = load.ComposeRenderer{}
-	manifestBundles := loader.LoadManifestBundles(t.Context(), nil)
+	manifestBundles := loader.LoadManifestBundles(t.Context(), nil, nil)
 	return manifestBundles.Bundles["proxy"], manifestBundles.Problems.Err()
 }
 

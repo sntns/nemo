@@ -24,6 +24,9 @@ type Bundle struct {
 	JSON            []byte
 	Document        cnab.ExtendedBundle
 	ContractVersion int
+	// RegistryError is why the registry did not answer, if the bundle comes from the records
+	// instead.
+	RegistryError error
 	// Images are where the target finds the images, by the name that the
 	// bundle.json gives each.
 	Images map[string]string
