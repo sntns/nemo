@@ -41,7 +41,7 @@ func (e *Engine) Up(ctx context.Context, stack Stack, options UpOptions) (_ *Res
 		return nil, err
 	}
 	bundleLoader := session.newBundleLoader()
-	manifestBundles := session.loadManifestBundles(ctx, bundleLoader, request.Installations)
+	manifestBundles := session.loadManifestBundles(ctx, bundleLoader, stackRecords, request.Installations)
 
 	// Connect the target, if something needs it, and select its part of the records
 	connection, err := session.connectTargetIfNeeded(ctx, request, stackRecords, manifestBundles)

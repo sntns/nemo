@@ -2,12 +2,15 @@ package load
 
 import (
 	"context"
+	"fmt"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/sntns/nemo/pkg/cnab"
 	"github.com/sntns/nemo/pkg/errdefs"
 	"github.com/sntns/nemo/pkg/manifest"
+	"github.com/sntns/nemo/pkg/records"
 )
 
 // ManifestBundles are the bundles of the manifest, for the installations that a command
@@ -18,13 +21,15 @@ type ManifestBundles struct {
 	// installation. Problems says why the others are not.
 	Installations map[string]Installation
 	Problems      errdefs.Diagnostics
+	Warnings      errdefs.Diagnostics
 }
 
 // LoadManifestBundles reads the bundles that the manifest lists, all at once, and
 // binds their dependencies. Without names, it reads those of all the installations.
 // A bundle that cannot be read is a problem of its installation, and the others
-// are read.
-func (l BundleLoader) LoadManifestBundles(ctx context.Context, installationNames []string) ManifestBundles {
+// are read. If a registry does not answer, the bundle that the records have is used, with a
+// warning.
+func (l BundleLoader) LoadManifestBundles(ctx context.Context, stackRecords *records.StackRecords, installationNames []string) ManifestBundles {
 	manifestBundles := ManifestBundles{
 		Bundles:       map[string]RenderedBundle{},
 		Installations: map[string]Installation{},
@@ -41,7 +46,7 @@ func (l BundleLoader) LoadManifestBundles(ctx context.Context, installationNames
 			continue
 		}
 		waitGroup.Go(func() {
-			renderedBundle, err := l.loadManifestBundle(ctx, installation)
+			renderedBundle, err := l.loadManifestBundle(ctx, stackRecords, installation)
 			if err != nil {
 				loadErrors[i] = err
 				return
@@ -53,12 +58,28 @@ func (l BundleLoader) LoadManifestBundles(ctx context.Context, installationNames
 	}
 	waitGroup.Wait()
 
-	// The problems are in the order of the manifest.
+	// The problems are in the order of the manifest. When a registry is down, it often has
+	// every bundle: there is one warning for all of them.
+	var recordedNames []string
+	var registryErrors []error
 	for i, installation := range l.Manifest.Installations {
 		err := loadErrors[i]
 		if err != nil {
 			manifestBundles.Problems = append(manifestBundles.Problems, errdefs.NewErrorDiagnostic(installation.Name, err, "%v", err))
 		}
+		registryError := manifestBundles.Bundles[installation.Name].RegistryError
+		if registryError != nil {
+			recordedNames = append(recordedNames, installation.Name)
+			registryErrors = append(registryErrors, registryError)
+		}
+	}
+	if len(recordedNames) > 0 {
+		manifestBundles.Warnings = append(manifestBundles.Warnings, errdefs.Diagnostic{
+			Severity: errdefs.SeverityWarning,
+			Subject:  l.Manifest.Name,
+			Summary:  "the registry does not answer: the bundles of the records are used for " + strings.Join(recordedNames, ", "),
+			Detail:   fmt.Sprintf("If another bundle was pushed under the same tag since the last run, it is not used.\n%v", registryErrors[0]),
+		})
 	}
 
 	boundDependencies, problems := BindDependencies(l.Manifest, manifestBundles.Bundles)
@@ -75,8 +96,8 @@ func (l BundleLoader) LoadManifestBundles(ctx context.Context, installationNames
 
 // loadManifestBundle reads the bundle of one installation, adds its override, and finds what
 // it deploys.
-func (l BundleLoader) loadManifestBundle(ctx context.Context, installation manifest.Installation) (RenderedBundle, error) {
-	bundle, err := l.LoadBundle(ctx, installation)
+func (l BundleLoader) loadManifestBundle(ctx context.Context, stackRecords *records.StackRecords, installation manifest.Installation) (RenderedBundle, error) {
+	bundle, err := l.LoadBundle(ctx, stackRecords, installation)
 	if err != nil {
 		return RenderedBundle{}, err
 	}

@@ -33,7 +33,7 @@ func TestLoadBundleRefusesAnImageWithoutDigest(t *testing.T) {
 	loader := newLoader(untaggedImageSource{singleBundleSource{bundleJSON: proxyBundleJSON}}, installation)
 	loader.Manifest.Target.Images = target.ImagesLoad
 
-	_, err := loader.LoadBundle(t.Context(), installation)
+	_, err := loader.LoadBundle(t.Context(), nil, installation)
 	if !errors.Is(err, errdefs.ErrInvalid) {
 		t.Errorf("expected a refusal, got %v", err)
 	}

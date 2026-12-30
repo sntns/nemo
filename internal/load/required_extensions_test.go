@@ -21,7 +21,7 @@ func TestLoadBundleWithUnsupportedRequiredExtension(t *testing.T) {
 	}
 	loader := newLoader(singleBundleSource{bundleJSON: bundleJSON}, installation)
 
-	_, err := loader.LoadBundle(t.Context(), installation)
+	_, err := loader.LoadBundle(t.Context(), nil, installation)
 	if !errors.Is(err, errdefs.ErrUnsupported) {
 		t.Fatalf("expected an unsupported bundle, got %v", err)
 	}

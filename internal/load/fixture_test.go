@@ -25,6 +25,7 @@ const (
 type fakeRegistry struct {
 	mutex  sync.Mutex
 	digest string
+	images map[string]string
 	err    error
 	pulls  []string
 }
@@ -37,6 +38,7 @@ func (r *fakeRegistry) Pull(_ context.Context, address, digest string) (bundle.P
 		Address: address,
 		Digest:  r.digest,
 		JSON:    []byte(apiBundleJSON),
+		Images:  r.images,
 	}, r.err
 }
 

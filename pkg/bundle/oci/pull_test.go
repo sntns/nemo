@@ -2,12 +2,15 @@ package oci
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -20,6 +23,7 @@ import (
 	"github.com/cnabio/cnab-to-oci/remotes"
 	"github.com/distribution/reference"
 	"github.com/docker/cli/cli/config/configfile"
+	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/empty"
@@ -441,5 +445,69 @@ func TestPullRefusesAFileThatIsNotRegular(t *testing.T) {
 	_, err := bench.Pull(t.Context(), "/dev/zero", "")
 	if !errors.Is(err, errdefs.ErrInvalid) || !strings.Contains(err.Error(), "this is not a regular file") {
 		t.Errorf("expected the device refused, got %v", err)
+	}
+}
+
+// The registry has no bundle to give: it does not answer, or it says that it is broken.
+func TestPullWhenTheRegistryDoesNotAnswer(t *testing.T) {
+	stoppedServer := httptest.NewServer(http.NotFoundHandler())
+	stoppedHost := strings.TrimPrefix(stoppedServer.URL, "http://")
+	stoppedServer.Close()
+	brokenServer := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(brokenServer.Close)
+
+	for name, host := range map[string]string{
+		"stopped":      stoppedHost,
+		"unknown name": "registry.invalid",
+		"broken":       strings.TrimPrefix(brokenServer.URL, "http://"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			address := "docker://" + host + "/shop/api:1.4.0"
+			_, err := Open(authn.NewMultiKeychain()).Pull(t.Context(), address, "")
+			if !errors.Is(err, errdefs.ErrUnavailable) {
+				t.Errorf("expected an ErrUnavailable, got %v", err)
+			}
+			if err != nil && !strings.Contains(err.Error(), address+": the registry does not answer") {
+				t.Errorf("expected the address and what happened, got %v", err)
+			}
+		})
+	}
+}
+
+// The user stops the command: the registry is not to blame.
+func TestPullCanceled(t *testing.T) {
+	bench := newTestBench(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := bench.Pull(ctx, bench.registryAddress+"/shop/api:1.4.0", "")
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("expected a canceled context, got %v", err)
+	}
+	if errors.Is(err, errdefs.ErrUnavailable) {
+		t.Errorf("expected no ErrUnavailable, got %v", err)
+	}
+}
+
+// Something answered, and nobody reads the bundle of the records instead: the user has a
+// certificate to repair.
+func TestPullWithRefusedCertificate(t *testing.T) {
+	server := httptest.NewUnstartedServer(http.NotFoundHandler())
+	server.TLS = &tls.Config{ClientAuth: tls.RequireAnyClientCert}
+	server.StartTLS()
+	t.Cleanup(server.Close)
+
+	trustingClient := server.Client()
+	_, refusedClientError := trustingClient.Get(server.URL)
+	_, refusedServerError := http.Get(server.URL)
+	for name, err := range map[string]error{
+		"client": refusedClientError,
+		"server": refusedServerError,
+	} {
+		if err == nil || isRegistryUnavailable(err) {
+			t.Errorf("%s: expected an error of a registry that is there, got %v", name, err)
+		}
 	}
 }

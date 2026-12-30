@@ -21,7 +21,7 @@ func (s *stackSession) findInstallationToInvoke(ctx context.Context, connection 
 		return s.newInputResolver(connection).RestoreInstallation(stackRecords, installationName, installedBundles.Bundles[installationName])
 	}
 
-	manifestBundles := bundleLoader.LoadManifestBundles(ctx, []string{installationName})
+	manifestBundles := bundleLoader.LoadManifestBundles(ctx, nil, []string{installationName})
 	if len(manifestBundles.Problems) > 0 {
 		return load.Installation{}, manifestBundles.Problems
 	}

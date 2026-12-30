@@ -343,7 +343,7 @@ func TestNemoAndGillReadManifestTheSame(t *testing.T) {
 			loader.Renderer = load.ComposeRenderer{}
 			loader.Manifest.Networks = tc.networks
 			loader.Manifest.Volumes = tc.volumes
-			manifestBundles := loader.LoadManifestBundles(t.Context(), nil)
+			manifestBundles := loader.LoadManifestBundles(t.Context(), nil, nil)
 			if err := manifestBundles.Problems.Err(); err != nil {
 				t.Fatal(err)
 			}
