@@ -51,11 +51,6 @@ func (p *planner) warnOtherTargets() {
 			Subject:  p.input.Stack,
 			Summary:  fmt.Sprintf("the stack is also installed on %s (%s): only %s will change", place, strings.Join(installationNames, ", "), p.input.Target),
 		}
-		if targetName == p.input.PreviousTarget {
-			warning.Detail = "After the install on the new target, the records will no longer contain what stays on the previous one. To remove it, uninstall the stack from the previous target first."
-			p.warnings = append(p.warnings, warning)
-			continue
-		}
 		warning.Remedy = errdefs.Remedy{
 			Code:   errdefs.RemedyUninstallFromTarget,
 			Stack:  p.input.Stack,

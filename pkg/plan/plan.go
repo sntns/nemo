@@ -79,10 +79,11 @@ type Request struct {
 	RemoveImages bool `json:"removeImages,omitempty"`
 	// CreateOnly makes the up fail if the stack is already installed.
 	CreateOnly bool `json:"createOnly,omitempty"`
-	// PreviousTarget is the target that the stack was on, if it moves to another
-	// one. For example, the host of a Terraform resource changed. After a
-	// successful up, the records of PreviousTarget are removed.
-	PreviousTarget string `json:"previousTarget,omitempty"`
+	// PreviousTargets are the targets that the caller left, the last one first. For
+	// example, the host of a Terraform resource changed. What is there stays, and so do its
+	// records. But it is no reason to keep an installation that is on no target, such as a
+	// bucket: nobody else uses it.
+	PreviousTargets []string `json:"previousTargets,omitempty"`
 }
 
 // Plan is the plan of an up or of a down of a stack.

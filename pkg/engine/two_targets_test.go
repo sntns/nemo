@@ -241,8 +241,8 @@ func TestRemoveRecordsOfStackOnTwoTargets(t *testing.T) {
 	}
 }
 
-// Terraform has a stack on one target. Once it is installed on another, the state of
-// Terraform forgets the first. Until then, it has both.
+// The stack moves to another target. nemo leaves it on the first, and still knows what is
+// there: it is not installed over it if the stack comes back.
 func TestUpStackThatMovesToAnotherTarget(t *testing.T) {
 	// Given a stack on a first target
 	world := newFakeWorld(t)
@@ -250,7 +250,7 @@ func TestUpStackThatMovesToAnotherTarget(t *testing.T) {
 		Manifest: decodeManifest(t, strings.Replace(shopManifest, "  orchestrator: swarm\n", "  orchestrator: swarm\n  host: ssh://vm1\n", 1)),
 		Records:  memory.New(nil),
 	}
-	options := UpOptions{Policy: plan.PolicyOnChange, PreviousTargetID: testTargetID}
+	options := UpOptions{Policy: plan.PolicyOnChange, PreviousTargetIDs: []records.TargetID{testTargetID}}
 	if _, err := world.engine.Up(t.Context(), stack, options); err != nil {
 		t.Fatal(err)
 	}
@@ -281,16 +281,31 @@ func TestUpStackThatMovesToAnotherTarget(t *testing.T) {
 	}
 	checkErrorContains(t, reviewedPlan.Warnings, "the stack is also installed on swarm k2x9 at ssh://vm1 (api, database)")
 
-	// When its install succeeds, then the records forget the first
+	// When its install succeeds, then the records still have the first
 	if _, err := world.engine.Apply(t.Context(), stack, reviewedPlan, ApplyOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	stackRecords := loadStackRecords(t, world, stack)
-	if len(stackRecords.ListInstallationsByOtherTarget()) != 0 {
-		t.Errorf("expected no other target, got %v", stackRecords.ListInstallationsByOtherTarget())
+	if len(stackRecords.ListInstallationsByOtherTarget()["swarm k2x9"]) != 2 {
+		t.Errorf("expected two installations on the first target, got %v", stackRecords.ListInstallationsByOtherTarget())
 	}
 	if len(stackRecords.ListPresentVersions()) != 2 {
 		t.Errorf("expected two installations, got %v", stackRecords.ListPresentVersions())
+	}
+
+	// And nothing is installed again on the first, if the stack comes back
+	world.setTarget(world.target)
+	returnPlan, err := world.engine.PlanUp(t.Context(), stack, UpOptions{
+		Policy:            plan.PolicyOnChange,
+		PreviousTargetIDs: []records.TargetID{otherTargetID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, node := range returnPlan.Nodes {
+		if node.Action == plan.ActionInstall {
+			t.Errorf("expected no install on the first target, got %s", node.ID)
+		}
 	}
 }
 
@@ -431,6 +446,63 @@ func TestInstallationOnNoTargetSharedByTwoTargets(t *testing.T) {
 	}
 }
 
+// The stack left a Docker. What stays there does not keep the keeper, which nobody else
+// uses: it would be lost with the state of Terraform.
+func TestInstallationOnNoTargetAfterMove(t *testing.T) {
+	tests := map[string]struct {
+		runCommand      func(engine *Engine, stack Stack) error
+		expectedActions []string
+	}{
+		"down": {
+			runCommand: func(engine *Engine, stack Stack) error {
+				_, err := engine.Down(t.Context(), stack, DownOptions{PreviousTargetIDs: []records.TargetID{testTargetID}})
+				return err
+			},
+			expectedActions: []string{"uninstall database", "uninstall keeper"},
+		},
+		"up of a manifest without it": {
+			runCommand: func(engine *Engine, stack Stack) error {
+				stack.Manifest = decodeManifest(t, manifestWithoutAPI)
+				_, err := engine.Up(t.Context(), stack, UpOptions{
+					Policy:            plan.PolicyOnChange,
+					PreviousTargetIDs: []records.TargetID{testTargetID},
+				})
+				return err
+			},
+			expectedActions: []string{"uninstall keeper"},
+		},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			world := newKeeperWorld(t)
+			stack := Stack{
+				Manifest: decodeManifest(t, databaseAndKeeperManifest),
+				Records:  memory.New(nil),
+			}
+			if _, err := world.engine.Up(t.Context(), stack, UpOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			replaceTarget(world.fakeWorld, otherTargetID)
+			if _, err := world.engine.Up(t.Context(), stack, UpOptions{PreviousTargetIDs: []records.TargetID{testTargetID}}); err != nil {
+				t.Fatal(err)
+			}
+			actionCount := len(world.listActions())
+
+			if err := test.runCommand(world.engine, stack); err != nil {
+				t.Fatal(err)
+			}
+
+			actions := world.listActions()[actionCount:]
+			slices.Sort(actions)
+			checkActions(t, actions, test.expectedActions...)
+			remainingInstallations := loadStackRecords(t, world.fakeWorld, stack).ListInstallationsByOtherTarget()["swarm k2x9"]
+			if !slices.Equal(remainingInstallations, []string{"database"}) {
+				t.Errorf("expected the database still recorded on the first target, got %v", remainingInstallations)
+			}
+		})
+	}
+}
+
 // A run that was killed, or an action that was invoked, on one Docker does not tie the
 // keeper to that Docker.
 func TestUpInstallationOnNoTargetAfterKillOnAnotherTarget(t *testing.T) {
@@ -501,7 +573,7 @@ func TestUpInstallationOnNoTargetWithRunOnLostTarget(t *testing.T) {
 	checkErrorContains(t, err, "keeper: the last upgrade ran on swarm another and its result was not read yet")
 
 	// Unless the stack leaves that target
-	if _, err := world.engine.PlanUp(t.Context(), stack, UpOptions{PreviousTargetID: otherTargetID}); err != nil {
+	if _, err := world.engine.PlanUp(t.Context(), stack, UpOptions{PreviousTargetIDs: []records.TargetID{otherTargetID}}); err != nil {
 		t.Errorf("expected a plan for a stack that leaves the second target, got %v", err)
 	}
 
@@ -615,7 +687,7 @@ func TestUpClusterCreatedAgain(t *testing.T) {
 		}
 	})
 	stack := newKeeperStack(t, "1.0.0", memory.New(nil))
-	options := UpOptions{Policy: plan.PolicyOnChange, PreviousTargetID: testTargetID}
+	options := UpOptions{Policy: plan.PolicyOnChange, PreviousTargetIDs: []records.TargetID{testTargetID}}
 	if _, err := world.engine.Up(t.Context(), stack, options); err != nil {
 		t.Fatal(err)
 	}

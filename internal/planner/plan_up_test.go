@@ -807,15 +807,14 @@ func TestPlanUpOnChange(t *testing.T) {
 			changeInput: func(input *planner.Input) {
 				setReadyStatuses(input)
 				input.Target = otherTarget
-				input.PreviousTarget = thisTarget.String()
+				input.PreviousTargets = []string{thisTarget.String()}
 				input.Records.SelectTarget(otherTarget)
 			},
 			expectedNodes: []string{
 				"installation:database install target changed",
 				"installation:api install target changed; parameter db-url known after apply after: installation:database",
 			},
-			expectedWarning: "shop: the stack is also installed on swarm k2x9 (api, database): only swarm p7q1 will change\n" +
-				"  After the install on the new target, the records will no longer contain what stays on the previous one. To remove it, uninstall the stack from the previous target first.",
+			expectedWarning: "shop: the stack is also installed on swarm k2x9 (api, database): only swarm p7q1 will change",
 		},
 		{
 			name: "a last run that did not succeed plans an upgrade",
@@ -1016,7 +1015,7 @@ func TestPlanUpOtherTargetNotRequested(t *testing.T) {
 	input.Records.Installations["database"].LastAppliedRun.Target = otherTarget
 	input.Records.SelectTarget(thisTarget)
 	input.Installations = []string{"api"}
-	input.PreviousTarget = otherTarget.String()
+	input.PreviousTargets = []string{otherTarget.String()}
 
 	madePlan, err := planner.PlanUp(input)
 	if err != nil {

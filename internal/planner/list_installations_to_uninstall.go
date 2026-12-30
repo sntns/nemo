@@ -34,7 +34,7 @@ func ListInstallationsToUninstallForUp(request plan.Request, manifestName string
 		if !recordedInstallation.IsPresent() || !isRequested(request, installationName) {
 			continue
 		}
-		if stackRecords.IsSharedByTargets(installationName) && !slices.Contains(request.Installations, installationName) {
+		if len(stackRecords.ListTargetsThatShare(installationName, request.PreviousTargets)) > 0 && !slices.Contains(request.Installations, installationName) {
 			continue
 		}
 
@@ -74,7 +74,7 @@ func ListInstallationsToUninstallForDown(request plan.Request, stackRecords *rec
 		if !stackRecords.Installations[installationName].IsPresent() || !isRequested(request, installationName) {
 			continue
 		}
-		if stackRecords.IsSharedByTargets(installationName) && !slices.Contains(request.Installations, installationName) {
+		if len(stackRecords.ListTargetsThatShare(installationName, request.PreviousTargets)) > 0 && !slices.Contains(request.Installations, installationName) {
 			continue
 		}
 		installationNames = append(installationNames, installationName)

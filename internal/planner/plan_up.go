@@ -82,17 +82,21 @@ func PlanUp(input Input) (*plan.Plan, error) {
 
 	upPlanner.warnOtherTargets()
 	// An installation that leaves nothing on a target is shared by all the targets of the
-	// stack. It is not uninstalled while another target has a part of the stack.
+	// stack. It is not uninstalled while another target has a part of the stack, unless the
+	// caller left this target.
 	for _, installationName := range slices.Sorted(maps.Keys(upPlanner.recordedInstallations)) {
 		desiredInstallation, isDesired := upPlanner.desiredInstallations[installationName]
 		isDropped := !isDesired && len(input.Installations) == 0
 		if !isDropped && !desiredInstallation.External {
 			continue
 		}
-		if !isRequested(input.Request, installationName) || slices.Contains(input.Installations, installationName) || !input.Records.IsSharedByTargets(installationName) {
+		if !isRequested(input.Request, installationName) || slices.Contains(input.Installations, installationName) {
 			continue
 		}
-		otherTargets := slices.Sorted(maps.Keys(input.Records.ListInstallationsByOtherTarget()))
+		otherTargets := input.Records.ListTargetsThatShare(installationName, input.PreviousTargets)
+		if len(otherTargets) == 0 {
+			continue
+		}
 		upPlanner.warnings = append(upPlanner.warnings, errdefs.Diagnostic{
 			Severity: errdefs.SeverityWarning,
 			Subject:  installationName,
