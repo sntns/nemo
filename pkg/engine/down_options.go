@@ -12,12 +12,12 @@ import (
 type DownOptions struct {
 	// Events receives the events of this call. If it is nil, they go to the sink of the
 	// engine.
-	Events           event.Sink
-	Installations    []string
-	CallerInputs     manifest.CallerInputs
-	RemoveVolumes    bool
-	RemoveImages     bool
-	PreviousTargetID records.TargetID
+	Events            event.Sink
+	Installations     []string
+	CallerInputs      manifest.CallerInputs
+	RemoveVolumes     bool
+	RemoveImages      bool
+	PreviousTargetIDs []records.TargetID
 	// RequiredTarget is the name of a target, such as "swarm:k2x9" or its first characters.
 	// The down is refused if the manifest leads to another one. It is optional.
 	RequiredTarget string
@@ -29,11 +29,11 @@ func newDownRequest(options DownOptions) (plan.Request, error) {
 		return plan.Request{}, err
 	}
 	return plan.Request{
-		Direction:      plan.DirectionDown,
-		Policy:         plan.PolicyConverge,
-		Installations:  options.Installations,
-		RemoveVolumes:  options.RemoveVolumes,
-		RemoveImages:   options.RemoveImages,
-		PreviousTarget: options.PreviousTargetID.String(),
+		Direction:       plan.DirectionDown,
+		Policy:          plan.PolicyConverge,
+		Installations:   options.Installations,
+		RemoveVolumes:   options.RemoveVolumes,
+		RemoveImages:    options.RemoveImages,
+		PreviousTargets: formatTargetIDs(options.PreviousTargetIDs),
 	}, nil
 }

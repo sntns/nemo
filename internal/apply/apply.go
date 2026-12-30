@@ -158,12 +158,6 @@ func (a Applier) Apply(ctx context.Context, appliedPlan *plan.Plan, manifestBund
 					recordedInstallation.Inputs.ObjectIDs = nil
 				}
 			}
-			if appliedPlan.Direction == plan.DirectionUp && len(appliedPlan.Installations) == 0 {
-				delete(stackRecords.OtherTargets, appliedPlan.PreviousTarget)
-				if appliedPlan.PreviousTarget != a.TargetID.String() {
-					delete(stackRecords.Addresses, appliedPlan.PreviousTarget)
-				}
-			}
 		}
 		lastOperation.Status = result.Status
 		lastOperation.Time = a.Now()

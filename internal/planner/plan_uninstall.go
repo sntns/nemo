@@ -2,6 +2,7 @@ package planner
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/sntns/nemo/pkg/errdefs"
 	"github.com/sntns/nemo/pkg/plan"
@@ -20,7 +21,7 @@ func (p *planner) planUninstall(installationName string, cause plan.Cause) {
 		// The run leaves nothing on the target, but its result has to be read on the
 		// target that ran the installer.
 		pendingRun := recordedInstallation.PendingRun
-		isOnOtherTarget := !pendingRun.Target.IsZero() && pendingRun.Target != p.input.Target && pendingRun.Target.String() != p.input.PreviousTarget
+		isOnOtherTarget := !pendingRun.Target.IsZero() && pendingRun.Target != p.input.Target && !slices.Contains(p.input.PreviousTargets, pendingRun.Target.String())
 		if pendingRun.LeavesNothingOnTarget && isOnOtherTarget {
 			p.problems = append(p.problems, errdefs.NewErrorDiagnostic(installationName, errdefs.ErrPrecondition, "the last %s ran on %s and its result was not read yet, but the current target is %s", pendingRun.Action, pendingRun.Target, p.input.Target).
 				WithRemedy(errdefs.Remedy{

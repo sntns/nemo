@@ -24,7 +24,7 @@ func (p *planner) planInstallation(desiredInstallation DesiredInstallation) {
 		// The run leaves nothing on the target, but its result has to be read on the
 		// target that ran the installer.
 		pendingRun := recordedInstallation.PendingRun
-		isOnOtherTarget := !pendingRun.Target.IsZero() && pendingRun.Target != p.input.Target && pendingRun.Target.String() != p.input.PreviousTarget
+		isOnOtherTarget := !pendingRun.Target.IsZero() && pendingRun.Target != p.input.Target && !slices.Contains(p.input.PreviousTargets, pendingRun.Target.String())
 		if pendingRun.LeavesNothingOnTarget && isOnOtherTarget {
 			p.problems = append(p.problems, errdefs.NewErrorDiagnostic(desiredInstallation.Name, errdefs.ErrPrecondition, "the last %s ran on %s and its result was not read yet, but the current target is %s", pendingRun.Action, pendingRun.Target, p.input.Target).
 				WithRemedy(errdefs.Remedy{
@@ -61,10 +61,13 @@ func (p *planner) planInstallation(desiredInstallation DesiredInstallation) {
 
 	if SelectUpAction(p.input.Records, desiredInstallation.Name) == plan.ActionInstall {
 		cause := plan.Cause{Code: plan.CauseNew}
-		if !isPresent && slices.Contains(otherTargets, p.input.PreviousTarget) {
+		formerTargetIndex := slices.IndexFunc(p.input.PreviousTargets, func(targetName string) bool {
+			return slices.Contains(otherTargets, targetName)
+		})
+		if !isPresent && formerTargetIndex >= 0 {
 			cause = plan.Cause{
 				Code: plan.CauseTargetChanged,
-				From: p.input.PreviousTarget,
+				From: p.input.PreviousTargets[formerTargetIndex],
 				To:   p.input.Target.String(),
 			}
 		}

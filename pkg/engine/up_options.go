@@ -15,13 +15,13 @@ import (
 type UpOptions struct {
 	// Events receives the events of this call. If it is nil, they go to the sink of the
 	// engine.
-	Events           event.Sink
-	Installations    []string
-	Policy           plan.Policy
-	CallerInputs     manifest.CallerInputs
-	ForceRecreate    []string
-	CreateOnly       bool
-	PreviousTargetID records.TargetID
+	Events            event.Sink
+	Installations     []string
+	Policy            plan.Policy
+	CallerInputs      manifest.CallerInputs
+	ForceRecreate     []string
+	CreateOnly        bool
+	PreviousTargetIDs []records.TargetID
 	// CheckStatuses runs io.cnab.status on the installations, to upgrade those that
 	// drifted. It needs PolicyOnChange.
 	CheckStatuses bool
@@ -43,11 +43,19 @@ func newUpRequest(options UpOptions) (plan.Request, error) {
 		return plan.Request{}, err
 	}
 	return plan.Request{
-		Direction:      plan.DirectionUp,
-		Policy:         policy,
-		Installations:  options.Installations,
-		ForceRecreate:  options.ForceRecreate,
-		CreateOnly:     options.CreateOnly,
-		PreviousTarget: options.PreviousTargetID.String(),
+		Direction:       plan.DirectionUp,
+		Policy:          policy,
+		Installations:   options.Installations,
+		ForceRecreate:   options.ForceRecreate,
+		CreateOnly:      options.CreateOnly,
+		PreviousTargets: formatTargetIDs(options.PreviousTargetIDs),
 	}, nil
+}
+
+func formatTargetIDs(targetIDs []records.TargetID) []string {
+	var targetNames []string
+	for _, targetID := range targetIDs {
+		targetNames = append(targetNames, targetID.String())
+	}
+	return targetNames
 }

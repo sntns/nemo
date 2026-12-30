@@ -13,7 +13,9 @@
   "removeVolumes": true,
   "removeImages": true,
   "createOnly": true,
-  "previousTarget": "swarm old1",
+  "previousTargets": [
+    "swarm old1"
+  ],
   "serial": 7,
   "target": "swarm k2x9",
   "nodes": [
