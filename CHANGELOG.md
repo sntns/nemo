@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.25.0](https://github.com/sntns/nemo/compare/v0.24.0...v0.25.0) (2026-12-30)
+
+
+### Features
+
+* Keep the records of the targets that a stack left ([125778b](https://github.com/sntns/nemo/commit/125778bd56f7d7e42c6ffeb07ecc0187ccbe66f7))
+* Use the recorded bundle when the registry does not answer ([2bada8d](https://github.com/sntns/nemo/commit/2bada8d2bceb2a5faba558b4df86e29b07a92c3e))
+
 ## [0.24.0](https://github.com/sntns/nemo/compare/v0.23.3...v0.24.0) (2026-12-29)
 
 
