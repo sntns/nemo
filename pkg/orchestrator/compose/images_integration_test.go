@@ -19,6 +19,8 @@ import (
 // not taken for the other one, and is loaded again.
 func TestLoadImageAfterTagMoved(t *testing.T) {
 	env := newDockerEnv(t)
+	// This test failed once, without a known cause: an image was left at the end.
+	env.logEventsOnFailure()
 	shop := env.openStack("shop")
 	machine, err := shop.GetMachine(t.Context())
 	if err != nil {
