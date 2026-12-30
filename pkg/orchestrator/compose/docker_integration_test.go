@@ -5,8 +5,11 @@ package compose_test
 import (
 	"cmp"
 	"context"
+	"errors"
+	"io"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/network"
@@ -192,6 +195,34 @@ func (env *dockerEnv) removeContainer(containerID string) {
 	if _, err := env.dockerClient.ContainerRemove(env.t.Context(), containerID, client.ContainerRemoveOptions{Force: true}); err != nil {
 		env.t.Fatal(err)
 	}
+}
+
+// logEventsOnFailure prints what Docker did since now, if the test fails.
+func (env *dockerEnv) logEventsOnFailure() {
+	env.t.Helper()
+	startTime := time.Now()
+	env.t.Cleanup(func() {
+		if !env.t.Failed() {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		eventStream := env.dockerClient.Events(ctx, client.EventsListOptions{
+			Since: startTime.Format(time.RFC3339Nano),
+			Until: time.Now().Format(time.RFC3339Nano),
+		})
+		for {
+			select {
+			case dockerEvent := <-eventStream.Messages:
+				env.t.Logf("%s %s %s %s %v", time.Unix(0, dockerEvent.TimeNano).Format(time.StampMicro), dockerEvent.Type, dockerEvent.Action, dockerEvent.Actor.ID, dockerEvent.Actor.Attributes)
+			case err := <-eventStream.Err:
+				if !errors.Is(err, io.EOF) {
+					env.t.Logf("reading the events of Docker: %v", err)
+				}
+				return
+			}
+		}
+	})
 }
 
 func (env *dockerEnv) inspectContainer(containerID string) container.InspectResponse {
